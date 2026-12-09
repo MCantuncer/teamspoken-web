@@ -1,16 +1,9 @@
 import '@fontsource-variable/geist/wght.css'
 import '@fontsource-variable/geist-mono/wght.css'
 import './r3b.css'
-import {
-  AiMicIcon,
-  CallEnd01Icon,
-  ComputerScreenShareIcon,
-  HeadphonesIcon,
-  Mic01Icon,
-  MicOff01Icon,
-} from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react'
+import { AiMicIcon, HeadphonesIcon, Mic01Icon, MicOff01Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import {
   GlassActionButton,
@@ -60,6 +53,32 @@ const chat = [
 ]
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Every icon draws a 1.2 px line whatever its size, so a 12 px badge matches a 16 px control. */
+const STROKE = 1.2
+function Icon({ icon, size = 16 }: { icon: IconSvgElement; size?: number }) {
+  return <HugeiconsIcon icon={icon} size={size} strokeWidth={STROKE} absoluteStrokeWidth />
+}
+
+/** Hang up: the handset laid down, the one glyph every call app shares. Same line as the rest. */
+function HangUpIcon() {
+  return (
+    <svg
+      aria-hidden
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      // Its own colour: the glass sets the button's text colour from its tone.
+      stroke="var(--danger)"
+      strokeWidth={(STROKE * 24) / 18}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3.5 15.3l2.6-.9c.6-.2 1-.8 1-1.4v-1.6c2.9-1 6.9-1 9.8 0V13c0 .6.4 1.2 1 1.4l2.6.9c.7.2 1.4-.2 1.5-.9l.3-1.8c.1-.6-.1-1.2-.6-1.6C18.7 7.7 5.3 7.7 2.4 11c-.5.4-.7 1-.6 1.6l.3 1.8c.1.7.8 1.1 1.4.9z" />
+    </svg>
+  )
+}
 
 /* ------------------------------------------------------------------------------------------------
  * Live signals: the stream's average colour (the wash) and the speaker's voice level (the ring).
@@ -167,7 +186,7 @@ function usePhone() {
  * People
  * ---------------------------------------------------------------------------------------------- */
 
-function Avatar({ member, size = 32 }: { member: Member; size?: number }) {
+function Avatar({ member, size = 32, badges = true }: { member: Member; size?: number; badges?: boolean }) {
   return (
     <span className="relative inline-grid shrink-0 place-items-center" style={{ width: size, height: size }}>
       {member.speaking && <span aria-hidden className="ring" />}
@@ -177,18 +196,18 @@ function Avatar({ member, size = 32 }: { member: Member; size?: number }) {
       >
         {member.name[0]}
       </span>
-      {member.live && (
+      {badges && member.live && (
         <span
           aria-hidden
           className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-[var(--accent)] shadow-[0_0_0_2px_var(--tile)]"
         />
       )}
-      {member.muted && (
+      {badges && member.muted && (
         <span
           aria-hidden
           className="absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full bg-[var(--tile)] text-[var(--text-3)]"
         >
-          <HugeiconsIcon icon={MicOff01Icon} size={11} strokeWidth={2} />
+          <Icon icon={MicOff01Icon} size={12} />
         </span>
       )}
     </span>
@@ -270,17 +289,27 @@ function Empty() {
 }
 
 /** In a call: the plan folds into one row of rooms above the stage. */
-function RoomStrip({ rooms, className = '' }: { rooms: Room[]; className?: string }) {
+function RoomStrip({
+  rooms,
+  here: first = true,
+  className = '',
+}: {
+  rooms: Room[]
+  here?: boolean
+  className?: string
+}) {
+  const Wrap = first ? 'nav' : 'div'
   return (
-    <nav aria-label="Rooms" className={className}>
+    <Wrap aria-label={first ? 'Rooms' : undefined} className={className}>
       {rooms.map((room, i) => {
-        const here = i === 0
+        const here = first && i === 0
         return (
           <Tile key={room.name} here={here} className={here ? 'shrink-0' : ''}>
             <RoomHeader room={room} here={here} />
             <div className="mt-3 flex h-[58px] items-end">
               {room.members.length ? (
-                <ul className="flex gap-2">
+                // -ml-3: the first face, not its 56 px name slot, lines up with the room's name.
+                <ul className="-ml-3 flex gap-2">
                   {room.members.map((m) => (
                     <Person key={m.name} member={m} />
                   ))}
@@ -294,7 +323,7 @@ function RoomStrip({ rooms, className = '' }: { rooms: Room[]; className?: strin
           </Tile>
         )
       })}
-    </nav>
+    </Wrap>
   )
 }
 
@@ -336,22 +365,23 @@ function VoiceControls({ compact = false }: { compact?: boolean }) {
       className={`bg-[#1f1f23] text-[var(--text)] ${label}`}
     >
       <GlassButtonGroupItem aria-label="Mute microphone" className={`w-9 px-0! ${focus}`}>
-        <HugeiconsIcon icon={Mic01Icon} />
+        <Icon icon={Mic01Icon} />
       </GlassButtonGroupItem>
       <GlassButtonGroupItem aria-label="Deafen" className={`w-9 px-0! ${focus}`}>
-        <HugeiconsIcon icon={HeadphonesIcon} />
+        <Icon icon={HeadphonesIcon} />
       </GlassButtonGroupItem>
       <GlassButtonGroupSeparator />
       <GlassButtonGroupItem
         aria-label="Noise filter"
         aria-pressed={noise}
         onClick={() => setNoise((on) => !on)}
-        className={`${compact ? 'w-9 px-0!' : 'pr-3.5! pl-3!'} aria-pressed:bg-white/[0.09] ${focus}`}
+        // On is a filled well with full-strength text; off is the bare item in secondary text.
+        className={`${compact ? 'w-9 px-0!' : 'pr-3.5! pl-3!'} transition-colors duration-150 aria-pressed:bg-white/[0.14] aria-pressed:text-[var(--text)] not-aria-pressed:text-[var(--text-2)] ${focus}`}
       >
-        <HugeiconsIcon icon={AiMicIcon} />
+        <Icon icon={AiMicIcon} />
         {!compact && (
-          <span>
-            Noise filter <span className="text-[var(--text-3)]">{noise ? 'on' : 'off'}</span>
+          <span className="flex gap-1.5">
+            Noise filter <span>{noise ? 'On' : 'Off'}</span>
           </span>
         )}
       </GlassButtonGroupItem>
@@ -364,7 +394,6 @@ function ShareScreen() {
     <GlassActionButton
       material="tinted"
       className={`bg-[var(--accent)] text-[var(--bg)] ${label} ${focus}`}
-      icon={<HugeiconsIcon icon={ComputerScreenShareIcon} />}
       pendingLabel="Starting"
       successLabel="Sharing"
       onAction={() => wait(900)}
@@ -390,8 +419,8 @@ function JoinVoice() {
 
 function Leave() {
   return (
-    <GlassButton aria-label="Leave call" className={`w-10 px-0! ${focus}`}>
-      <HugeiconsIcon icon={CallEnd01Icon} color="var(--danger)" />
+    <GlassButton aria-label="Leave call" title="Leave call" className={`w-10 px-0! ${focus}`}>
+      <HangUpIcon />
     </GlassButton>
   )
 }
@@ -446,6 +475,12 @@ function Composer() {
 }
 
 function ChatPanel() {
+  // A chat opens at its newest message.
+  const scroller = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [])
   return (
     <aside
       aria-label="Chat"
@@ -454,7 +489,14 @@ function ChatPanel() {
       <header className="flex h-13 shrink-0 items-center border-b border-[var(--line)] px-4 text-[15px] font-medium">
         Game night
       </header>
-      <div className="flex min-h-0 flex-1 flex-col justify-end overflow-auto p-4">
+      <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-auto p-4">
+        {/* mt-auto, not justify-end: the history sits on the composer and still scrolls up. */}
+        <div className="mt-auto border-b border-[var(--line)] pb-4 mb-4">
+          <p className="text-[15px] font-medium">Start of Game night</p>
+          <p className="mt-1 text-[13px] leading-5 text-[var(--text-2)]">
+            Messages stay here after the call ends.
+          </p>
+        </div>
         <Messages />
       </div>
       <div className="p-4 pt-0">
@@ -496,14 +538,15 @@ function Wash({ tone, at = '50% 55%' }: { tone: string; at?: string }) {
 function DesktopCall({ tone }: { tone: string }) {
   const rooms = roomsFor(true)
   return (
-    <div className="relative grid h-full grid-cols-[minmax(0,1fr)_340px] grid-rows-[56px_minmax(0,1fr)] gap-x-3 px-3 pb-3">
+    <div className="relative grid h-full grid-cols-[minmax(0,1fr)_340px] grid-rows-[48px_minmax(0,1fr)] gap-x-3 px-3 pb-3">
       <Wash tone={tone} at="40% 62%" />
       <TopBar />
       <div className="relative flex min-h-0 flex-col">
         <RoomStrip rooms={rooms} className="grid grid-cols-[1.55fr_1fr_1fr_1fr] gap-3" />
+        {/* Bottom-aligned: the dock sits on the chat composer's line (panel border + 16 px). */}
         <main
           aria-label="Stage"
-          className="flex min-h-0 flex-1 flex-col items-center justify-center pt-3 [container-type:size]"
+          className="flex min-h-0 flex-1 flex-col items-center justify-end pt-3 pb-[17px] [container-type:size]"
         >
           <div className="flex flex-col gap-3" style={{ width: 'min(100cqw, (100cqh - 88px) * 16 / 9)' }}>
             <StreamCaption />
@@ -519,66 +562,71 @@ function DesktopCall({ tone }: { tone: string }) {
   )
 }
 
-/** A person as a 40 px row: face, name, and what they are doing in words. */
-function PersonRow({ member }: { member: Member }) {
+/** A person inline: face, name, and what they are doing as a glyph (speaking is the ring). */
+function PersonChip({ member }: { member: Member }) {
   const state = stateOf(member)
   return (
-    <li className="flex h-10 items-center gap-3 text-[13px] leading-5">
-      <Avatar member={member} size={24} />
-      <span className="text-[var(--text)]">{member.name}</span>
-      {state && <span className="ml-auto text-[var(--text-3)] first-letter:uppercase">{state}</span>}
+    <li className="flex items-center gap-2" aria-label={`${member.name}${state ? `, ${state}` : ''}`}>
+      <Avatar member={member} size={24} badges={false} />
+      <span
+        className={`text-[13px] leading-5 ${member.speaking ? 'text-[var(--text)]' : 'text-[var(--text-2)]'}`}
+      >
+        {member.name}
+      </span>
+      {member.live && (
+        <span aria-hidden className="flex items-center gap-1.5 text-[13px] leading-5 text-[var(--text-2)]">
+          <span className="size-1.5 rounded-full bg-[var(--accent)]" />
+          Live
+        </span>
+      )}
+      {member.muted && (
+        <span aria-hidden className="flex text-[var(--text-3)]">
+          <Icon icon={MicOff01Icon} size={14} />
+        </span>
+      )}
     </li>
   )
 }
 
+/**
+ * Before joining, the plan is the screen: the live room large with its stream inside, the other
+ * rooms as the same compact tiles the call folds them into. The room's people and Join voice share
+ * one row under the stream, the button's end on the stream's right edge: where the dock will be.
+ */
 function DesktopBefore({ tone }: { tone: string }) {
   const [game, ...rest] = roomsFor(false) as [Room, ...Room[]]
   return (
-    <div className="relative grid h-full grid-cols-[minmax(0,1fr)_340px] grid-rows-[56px_minmax(0,1fr)] gap-x-3 px-3 pb-3">
+    <div className="relative grid h-full grid-cols-[minmax(0,1fr)_340px] grid-rows-[48px_minmax(0,1fr)] gap-x-3 px-3 pb-3">
       <Wash tone={tone} at="38% 40%" />
       <TopBar />
-      <div className="relative flex min-h-0 flex-col">
-        <nav aria-label="Rooms" className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] gap-3">
-          <Tile className="flex flex-col gap-4">
-            <RoomHeader room={game} end="Not joined" />
-            <div className="grid grid-cols-[minmax(0,1fr)_248px] gap-6">
-              <div className="flex flex-col gap-3">
-                <Stream />
-                <StreamCaption />
-              </div>
-              <div className="flex flex-col">
-                <ul className="flex flex-col">
-                  {game.members.map((m) => (
-                    <PersonRow key={m.name} member={m} />
-                  ))}
-                </ul>
-                {/* Bottom on the stream's bottom edge, not the caption's. */}
-                <div className="mt-auto mb-8">
-                  <JoinVoice />
-                </div>
+      <nav aria-label="Rooms" className="relative flex min-h-0 flex-col gap-3">
+        <Tile className="min-h-0 flex-1 [container-type:size]">
+          {/* Header, stream and row share one width: the stream's, at 16:9, as tall as the tile allows. */}
+          <div className="mx-auto flex flex-col" style={{ width: 'min(100cqw, (100cqh - 88px) * 16 / 9)' }}>
+            <RoomHeader
+              room={game}
+              end={
+                <span className="flex items-center gap-3">
+                  <span>Leo's screen</span>
+                  <span className="mono text-[var(--text-3)]">1080p60</span>
+                </span>
+              }
+            />
+            <Stream className="mt-4" />
+            <div className="mt-3 flex h-10 shrink-0 items-center">
+              <ul aria-label="In voice" className="flex items-center gap-6">
+                {game.members.map((m) => (
+                  <PersonChip key={m.name} member={m} />
+                ))}
+              </ul>
+              <div className="ml-auto">
+                <JoinVoice />
               </div>
             </div>
-          </Tile>
-          <div className="grid min-h-0 grid-cols-3 gap-3">
-            {rest.map((room) => (
-              <Tile key={room.name} className="flex min-h-0 flex-col">
-                <RoomHeader room={room} />
-                <div className="grid flex-1 place-items-center">
-                  {room.members.length ? (
-                    <ul className="flex gap-2">
-                      {room.members.map((m) => (
-                        <Person key={m.name} member={m} />
-                      ))}
-                    </ul>
-                  ) : (
-                    <Empty />
-                  )}
-                </div>
-              </Tile>
-            ))}
           </div>
-        </nav>
-      </div>
+        </Tile>
+        <RoomStrip rooms={rest} here={false} className="grid shrink-0 grid-cols-3 gap-3" />
+      </nav>
       <ChatPanel />
     </div>
   )

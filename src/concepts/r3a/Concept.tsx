@@ -2,16 +2,21 @@ import '@fontsource-variable/geist'
 import '@fontsource-variable/geist-mono'
 import './r3a.css'
 import {
-  CallEnd02Icon,
   HeadphonesIcon,
   Mic01Icon,
   MicOff01Icon,
-  ScreenShareIcon,
   SidebarLeftIcon,
   VoiceIdIcon,
 } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
-import { type CSSProperties, type ReactNode, useState, useSyncExternalStore } from 'react'
+import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
+import {
+  type CSSProperties,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useSearchParams } from 'react-router'
 import {
   GlassActionButton,
@@ -42,7 +47,7 @@ const leo: Member = { id: 'leo', name: 'Leo', live: true }
 const sam: Member = { id: 'sam', name: 'Sam', muted: true }
 const alex: Member = { id: 'alex', name: 'Alex', you: true }
 
-const groupName = 'Evening crew'
+const groupName = 'Friday crew'
 
 function roomsFor(joined: boolean): Room[] {
   return [
@@ -51,25 +56,51 @@ function roomsFor(joined: boolean): Room[] {
       id: 'lounge',
       name: 'Lounge',
       members: [
-        { id: 'nora', name: 'Nora' },
-        { id: 'ben', name: 'Ben' },
+        { id: 'priya', name: 'Priya' },
+        { id: 'jonas', name: 'Jonas', muted: true },
       ],
     },
-    { id: 'study', name: 'Study', members: [{ id: 'priya', name: 'Priya', muted: true }] },
+    { id: 'study', name: 'Study', members: [{ id: 'kai', name: 'Kai', muted: true }] },
     { id: 'movies', name: 'Movies', members: [] },
   ]
 }
 
 const chat = [
-  { id: '1', name: 'Sam', time: '21:14', body: 'anyone up for one more round?' },
-  { id: '2', name: 'Maya', time: '21:14', body: 'yes, after this map' },
-  { id: '3', name: 'Leo', time: '21:16', body: 'sharing now, tell me if it lags' },
-  { id: '4', name: 'Alex', time: '21:17', body: 'looks crisp here' },
-  { id: '5', name: 'Maya', time: '21:18', body: 'Leo, left side 👀' },
-  { id: '6', name: 'Leo', time: '21:18', body: 'got it' },
+  { id: '1', name: 'Sam', time: '21:38', body: 'anyone up for one more round?' },
+  { id: '2', name: 'Maya', time: '21:38', body: 'yes, after this map' },
+  { id: '3', name: 'Leo', time: '21:40', body: 'sharing now, tell me if it lags' },
+  { id: '4', name: 'Alex', time: '21:40', body: 'looks crisp here' },
+  { id: '5', name: 'Maya', time: '21:41', body: 'Leo, left side 👀' },
+  { id: '6', name: 'Leo', time: '21:41', body: 'got it' },
 ]
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Every icon draws a 1.2 px line whatever its size, so a 14 px glyph matches a 16 px one. */
+const STROKE = 1.2
+function Icon({ icon, size = 16 }: { icon: IconSvgElement; size?: number }) {
+  return <HugeiconsIcon icon={icon} size={size} strokeWidth={STROKE} absoluteStrokeWidth />
+}
+
+/** Hang up: the handset laid down, the one glyph every call app shares. Same line as the rest. */
+function HangUpIcon() {
+  return (
+    <svg
+      aria-hidden
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      // Its own colour: the glass sets the button's text colour from its tone.
+      stroke="var(--r3a-danger)"
+      strokeWidth={(STROKE * 24) / 18}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3.5 15.3l2.6-.9c.6-.2 1-.8 1-1.4v-1.6c2.9-1 6.9-1 9.8 0V13c0 .6.4 1.2 1 1.4l2.6.9c.7.2 1.4-.2 1.5-.9l.3-1.8c.1-.6-.1-1.2-.6-1.6C18.7 7.7 5.3 7.7 2.4 11c-.5.4-.7 1-.6 1.6l.3 1.8c.1.7.8 1.1 1.4.9z" />
+    </svg>
+  )
+}
 
 const phoneQuery = '(max-width: 640px)'
 function useIsPhone() {
@@ -190,7 +221,7 @@ function MemberState({ member, push = true }: { member: Member; push?: boolean }
   if (member.muted)
     return (
       <span className={`${place} flex text-(--r3a-text-3)`} role="img" aria-label="Muted">
-        <HugeiconsIcon icon={MicOff01Icon} size={14} strokeWidth={1.75} />
+        <Icon icon={MicOff01Icon} size={14} />
       </span>
     )
   if (member.you) return <span className={`${place} text-[13px] text-(--r3a-text-3)`}>You</span>
@@ -226,7 +257,9 @@ function SelfRow({ joined }: { joined: boolean }) {
 function Stage({ joined }: { joined: boolean }) {
   const people = joined ? [maya, leo, sam, alex] : [maya, leo, sam]
   return (
-    <main className="flex min-h-0 flex-col justify-center py-4">
+    // Top and bottom rows line up with the side panels: the header with theirs (border + 16 px),
+    // the controls with the composer and the self row.
+    <main className="flex min-h-0 flex-col py-[17px]">
       <div className="flex flex-col">
         <header className="flex h-10 items-center justify-between">
           <h2 className="flex items-center gap-2 text-[15px] font-medium">
@@ -256,7 +289,7 @@ function Stage({ joined }: { joined: boolean }) {
           ))}
         </ul>
       </div>
-      <div className="mt-6 flex h-10 shrink-0 items-center justify-center">
+      <div className="mt-auto flex h-10 shrink-0 items-center justify-center">
         <Controls joined={joined} />
       </div>
     </main>
@@ -276,8 +309,21 @@ function Chat() {
 }
 
 function Messages() {
+  // A chat opens at its newest message.
+  const list = useRef<HTMLOListElement>(null)
+  useLayoutEffect(() => {
+    const el = list.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [])
   return (
-    <ol className="mt-2 flex min-h-0 flex-1 flex-col justify-end gap-4 overflow-auto">
+    <ol ref={list} className="mt-2 flex min-h-0 flex-1 flex-col gap-4 overflow-auto">
+      {/* mt-auto, not justify-end: the history sits on the composer and still scrolls up. */}
+      <li className="mt-auto border-b border-(--r3a-line) pb-4">
+        <p className="text-[15px] font-medium">Start of Game night</p>
+        <p className="mt-1 text-[13px] leading-5 text-(--r3a-text-2)">
+          Messages stay here after the call ends.
+        </p>
+      </li>
       {chat.map((message) => (
         <li key={message.id}>
           <div className="flex items-baseline gap-2">
@@ -339,7 +385,7 @@ function Controls({ joined, compact = false }: { joined: boolean; compact?: bool
           onClick={() => setMuted((m) => !m)}
           className={square}
         >
-          <HugeiconsIcon icon={muted ? MicOff01Icon : Mic01Icon} strokeWidth={1.75} />
+          <Icon icon={muted ? MicOff01Icon : Mic01Icon} />
         </GlassButtonGroupItem>
         <GlassButtonGroupItem
           aria-label={deafened ? 'Undeafen' : 'Deafen'}
@@ -347,7 +393,7 @@ function Controls({ joined, compact = false }: { joined: boolean; compact?: bool
           onClick={() => setDeafened((d) => !d)}
           className={square}
         >
-          <HugeiconsIcon icon={HeadphonesIcon} strokeWidth={1.75} />
+          <Icon icon={HeadphonesIcon} />
         </GlassButtonGroupItem>
         {!compact && <GlassButtonGroupSeparator />}
         <GlassButtonGroupItem
@@ -363,11 +409,11 @@ function Controls({ joined, compact = false }: { joined: boolean; compact?: bool
                 suppression ? 'bg-white/[0.14] text-(--r3a-text)' : 'text-(--r3a-text-3)'
               }`}
             >
-              <HugeiconsIcon icon={VoiceIdIcon} strokeWidth={1.75} />
+              <Icon icon={VoiceIdIcon} />
             </span>
           ) : (
             <>
-              <HugeiconsIcon icon={VoiceIdIcon} strokeWidth={1.75} />
+              <Icon icon={VoiceIdIcon} />
               <span>Noise suppression</span>
               <span className={suppression ? 'text-(--r3a-text)' : 'text-(--r3a-text-3)'}>
                 {suppression ? 'On' : 'Off'}
@@ -379,15 +425,14 @@ function Controls({ joined, compact = false }: { joined: boolean; compact?: bool
       <GlassActionButton
         material="tinted"
         className="bg-[#4FE3C1] !text-[13px] !font-medium text-[#0B0B0C]"
-        icon={<HugeiconsIcon icon={ScreenShareIcon} strokeWidth={1.75} />}
         pendingLabel="Starting"
         successLabel="Sharing"
         onAction={() => wait(900)}
       >
         Share screen
       </GlassActionButton>
-      <GlassButton aria-label="Leave" tint={0.35} className="w-10 !px-0">
-        <HugeiconsIcon icon={CallEnd02Icon} strokeWidth={1.75} color="#FF5A5F" />
+      <GlassButton aria-label="Leave call" title="Leave call" tint={0.35} className="w-10 !px-0">
+        <HangUpIcon />
       </GlassButton>
     </div>
   )
@@ -411,7 +456,7 @@ function Phone({ joined, style }: { joined: boolean; style: CSSProperties }) {
     >
       <header className="flex h-14 shrink-0 items-center gap-3 px-4">
         <GlassButton aria-label="Rooms" tint={0.35} className="w-10 !px-0 text-(--r3a-text)">
-          <HugeiconsIcon icon={SidebarLeftIcon} strokeWidth={1.75} />
+          <Icon icon={SidebarLeftIcon} />
         </GlassButton>
         <h1 className="text-[15px] font-medium">Game night</h1>
         <span className="r3a-mono ml-auto text-(--r3a-text-3)">1080p60</span>
