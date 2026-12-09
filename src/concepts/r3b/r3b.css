@@ -1,0 +1,62 @@
+/* Concept B, "Spatial, professional". Scoped to .r3b so nothing leaks into other concepts. */
+
+.r3b {
+  --bg: #0b0b0c;
+  --surface: #121214;
+  --raised: #18181b;
+  --line: rgb(255 255 255 / 0.07);
+  --text: #ededef;
+  --text-2: #a1a1a8;
+  --text-3: #6b6b73;
+  --accent: #4fe3c1;
+  --danger: #ff5a5f;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Voice level of whoever speaks, 0–1, written by script about every 80 ms. */
+  --level: 0.9;
+
+  font-family: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: "ss01" off;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+.r3b .mono {
+  font-family: "Geist Mono Variable", ui-monospace, monospace;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The speaking ring: 2 px of accent, a 2 px gap of whatever the avatar sits on, opacity = level. */
+.r3b .ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  box-shadow: inset 0 0 0 2px var(--accent);
+  opacity: calc(0.35 + 0.65 * var(--level));
+  transition: opacity 80ms linear;
+}
+
+/* The wash: the stream's average colour, at most 8 %, crossfading as the frame changes. */
+.r3b .wash {
+  transition: background 1.2s var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* The ring becomes a plain on state, the wash holds still, panels appear without motion.
+     The action button's droplet stays: the user sets it off. */
+  .r3b .ring {
+    opacity: 1;
+    transition: none;
+  }
+  .r3b .wash {
+    transition: none;
+  }
+}
+
+.r3b .no-scrollbar {
+  scrollbar-width: none;
+}
+.r3b .no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

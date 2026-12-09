@@ -1,0 +1,116 @@
+/* Direction A, "Quiet sidebar". Tokens from the Round 3 brief. */
+
+/* A registered colour, so the wash can crossfade (1.2 s) when the stream's colour changes. */
+@property --r3a-wash {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(11 11 12 / 0);
+}
+
+.r3a {
+  --r3a-bg: #0b0b0c;
+  --r3a-surface: #121214;
+  --r3a-raised: #18181b;
+  --r3a-line: rgb(255 255 255 / 0.07);
+  --r3a-text: #ededef;
+  --r3a-text-2: #a1a1a8;
+  --r3a-text-3: #6b6b73;
+  --r3a-accent: #4fe3c1;
+  --r3a-danger: #ff5a5f;
+  --r3a-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  color: var(--r3a-text);
+  font-family: "Geist Variable", "Geist", ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: "ss01" off;
+  letter-spacing: -0.005em;
+  -webkit-font-smoothing: antialiased;
+  /* The wash: the stream's colour as one radial light behind the stage, at 8% at most. */
+  background:
+    radial-gradient(
+      var(--r3a-wash-size, 62% 70%) at var(--r3a-wash-x, 50%) var(--r3a-wash-y, 46%),
+      var(--r3a-wash) 0%,
+      var(--r3a-wash) 38%,
+      rgb(11 11 12 / 0) 100%
+    ),
+    var(--r3a-bg);
+  transition: --r3a-wash 1.2s var(--r3a-ease);
+}
+
+.r3a-mono {
+  font-family: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
+  font-size: 13px;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Speaking ring: 2 px of accent, its opacity following the voice level (~80 ms smoothing). */
+.r3a-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  border: 2px solid var(--r3a-accent);
+  pointer-events: none;
+  opacity: var(--r3a-level, 1);
+  transition: opacity 80ms linear;
+}
+
+/* The mock has no microphone: a recorded-looking level curve stands in for the real one. */
+.r3a-ring[data-live-level] {
+  animation: r3a-voice 2.4s linear infinite;
+}
+
+@keyframes r3a-voice {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  12% {
+    opacity: 0.6;
+  }
+  22% {
+    opacity: 1;
+  }
+  34% {
+    opacity: 0.72;
+  }
+  48% {
+    opacity: 0.95;
+  }
+  60% {
+    opacity: 0.55;
+  }
+  74% {
+    opacity: 1;
+  }
+  86% {
+    opacity: 0.7;
+  }
+}
+
+.r3a-row {
+  transition: background-color 160ms var(--r3a-ease);
+}
+
+.r3a-input:focus-visible {
+  outline: 2px solid var(--r3a-accent);
+  outline-offset: -1px;
+}
+
+/* Reduced motion: the ring is a static on/off, the wash stays fixed, panels appear at once.
+   The droplet on the action button stays: the user triggers it. */
+@media (prefers-reduced-motion: reduce) {
+  .r3a {
+    transition: none;
+  }
+  .r3a-ring,
+  .r3a-ring[data-live-level] {
+    animation: none;
+    opacity: 1;
+    transition: none;
+  }
+  .r3a-row {
+    transition: none;
+  }
+}
