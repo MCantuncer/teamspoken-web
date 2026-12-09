@@ -10,6 +10,21 @@ export default defineConfig({
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
+  build: {
+    // The glass engine (WebGL shaders) and UI SDK are most of the first load; livekit-client
+    // and the call UI load on the first join. Split stable vendors out so app updates stay small.
+    chunkSizeWarningLimit: 700,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/ },
+            { name: 'glass', test: /(@ui-sdk|components[\\/]liquid-glass)/ },
+          ],
+        },
+      },
+    },
+  },
   server: {
     proxy: {
       '/api': { target: api, changeOrigin: true, ws: true },
