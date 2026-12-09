@@ -1,4 +1,4 @@
-/* Concept B, "Spatial, professional". Scoped to .r3b so nothing leaks into other concepts. */
+/* Concept B, "Spatial, professional", Round 5. Scoped to .r3b so nothing leaks into other concepts. */
 
 .r3b {
   --bg: #0b0b0c;
@@ -11,11 +11,21 @@
   --accent: #4fe3c1;
   --danger: #ff5a5f;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  /* Voice level of whoever speaks, 0–1, written by script about every 80 ms. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Voice level of whoever speaks, 0–1, written by script about every 90 ms. */
   --level: 0.9;
 
+  /* Two elevations. Level 1: rooms and the chat, a step off the canvas. Level 2: the open room.
+     Panels are a touch translucent, so the stream's light reaches them as a faint tint. */
+  --tile: rgb(19 19 22 / 0.76);
+  --ring-bg: var(--bg);
+  --tile-2: rgb(27 27 31 / 0.86);
+  --e1:
+    inset 0 1px 0 rgb(255 255 255 / 0.045), 0 1px 2px rgb(0 0 0 / 0.35), 0 14px 32px -18px rgb(0 0 0 / 0.7);
+  --e2:
+    inset 0 1px 0 rgb(255 255 255 / 0.08), 0 2px 6px rgb(0 0 0 / 0.4), 0 24px 48px -22px rgb(0 0 0 / 0.85);
+
   font-family: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
-  font-feature-settings: "ss01" off;
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
@@ -27,27 +37,232 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The speaking ring: 2 px of accent, a 2 px gap of whatever the avatar sits on, opacity = level. */
+/* Faint film grain on the canvas only; panels sit over it. */
+.r3b .grain {
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  background-size: 160px 160px;
+}
+
+/* Surfaces: a hairline that catches light along the top edge, and a soft shadow below. */
+.r3b .tile,
+.r3b .panel {
+  --tile-bg: var(--tile);
+  background: var(--tile-bg);
+  border: 1px solid var(--line);
+  box-shadow: var(--e1);
+}
+.r3b .tile-2 {
+  --tile-bg: var(--tile-2);
+  border-color: rgb(255 255 255 / 0.11);
+  box-shadow: var(--e2);
+}
+/* What a badge's cut-out ring is filled with: the surface it sits on. */
+.r3b .tile,
+.r3b .panel {
+  --ring-bg: #141417;
+}
+.r3b .tile-2 {
+  --ring-bg: #1c1c20;
+}
+
+.r3b .composer {
+  background: rgb(8 8 9 / 0.7);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.4);
+  transition: border-color 160ms var(--ease);
+}
+
+.r3b .empty-screen {
+  background: radial-gradient(60% 70% at 50% 40%, rgb(255 255 255 / 0.035), transparent 70%), var(--tile);
+  border: 1px solid var(--line);
+  box-shadow: var(--e1);
+}
+.r3b .empty-mark {
+  background: rgb(255 255 255 / 0.04);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+
+/* The stream sits one step up, with a hairline so its edge holds against any frame. */
+.r3b .stream {
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.08),
+    0 30px 60px -30px rgb(0 0 0 / 0.9);
+}
+.r3b .thumb {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+
+/* A face: a hairline ring inside its edge so light avatars hold their shape on dark. */
+.r3b .face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+
+.r3b .reaction {
+  background: rgb(255 255 255 / 0.05);
+  border: 1px solid var(--line);
+}
+
+.r3b .shot {
+  background-size: 300% auto;
+  background-position: 88% 40%;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+
+/* ---- Motion ---------------------------------------------------------------------------------- */
+
+/* The speaking ring: 2 px of accent and a 2 px gap; it breathes with the voice level. */
 .r3b .ring {
   position: absolute;
   inset: -4px;
   border-radius: 9999px;
-  box-shadow: inset 0 0 0 2px var(--accent);
-  opacity: calc(0.35 + 0.65 * var(--level));
-  transition: opacity 80ms linear;
+  box-shadow:
+    inset 0 0 0 2px var(--accent),
+    0 0 calc(10px * var(--level)) rgb(79 227 193 / calc(0.35 * var(--level)));
+  opacity: calc(0.4 + 0.6 * var(--level));
+  transform: scale(calc(0.97 + 0.07 * var(--level)));
+  transition:
+    opacity 150ms ease-out,
+    transform 150ms ease-out,
+    box-shadow 150ms ease-out;
 }
 
-/* The wash: the stream's average colour, at most 8 %, crossfading as the frame changes. */
+/* Live: the accent dot sends out a soft ring now and then. */
+.r3b .live-dot {
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: var(--accent);
+}
+.r3b .live-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  animation: r3b-live 2.4s var(--ease-out) infinite;
+}
+@keyframes r3b-live {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  60%,
+  100% {
+    transform: scale(3);
+    opacity: 0;
+  }
+}
+
+/* Someone joins: they slide in from where the room continues. */
+.r3b .enter {
+  animation: r3b-enter 280ms var(--ease-out) both;
+}
+@keyframes r3b-enter {
+  from {
+    opacity: 0;
+    transform: translateX(14px) scale(0.9);
+  }
+}
+.r3b .count {
+  animation: r3b-fade 200ms ease-out both;
+}
+@keyframes r3b-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A message arrives: up from the composer. */
+.r3b .arrive {
+  animation: r3b-arrive 260ms var(--ease-out) both;
+}
+@keyframes r3b-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.r3b .pop {
+  animation: r3b-pop 220ms var(--ease-out) both;
+}
+@keyframes r3b-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+.r3b .typing {
+  animation: r3b-fade 180ms ease-out both;
+}
+.r3b .dots span {
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: r3b-dot 1.2s ease-in-out infinite;
+}
+.r3b .dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.r3b .dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes r3b-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+/* The droplet's arrow leans forward for 240 ms every few seconds. */
+.r3b .nudge {
+  animation: r3b-nudge 4.2s ease-out infinite;
+}
+@keyframes r3b-nudge {
+  0%,
+  86%,
+  100% {
+    transform: translateX(0);
+  }
+  92% {
+    transform: translateX(2.5px);
+  }
+}
+
+/* The wash crossfades as the frame changes. */
 .r3b .wash {
   transition: background 1.2s var(--ease);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* The ring becomes a plain on state, the wash holds still, panels appear without motion.
-     The action button's droplet stays: the user sets it off. */
   .r3b .ring {
     opacity: 1;
+    transform: none;
+    box-shadow: inset 0 0 0 2px var(--accent);
     transition: none;
+  }
+  .r3b .live-dot::after,
+  .r3b .enter,
+  .r3b .count,
+  .r3b .arrive,
+  .r3b .pop,
+  .r3b .typing,
+  .r3b .dots span,
+  .r3b .nudge {
+    animation: none;
   }
   .r3b .wash {
     transition: none;
