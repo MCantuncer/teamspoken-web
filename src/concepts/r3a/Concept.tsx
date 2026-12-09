@@ -5,18 +5,12 @@ import {
   HeadphonesIcon,
   Mic01Icon,
   MicOff01Icon,
-  SidebarLeftIcon,
+  MoreHorizontalIcon,
+  SquareLock01Icon,
   VoiceIdIcon,
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
-import {
-  type CSSProperties,
-  type ReactNode,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react'
+import { type CSSProperties, type ReactNode, useRef, useState, useSyncExternalStore } from 'react'
 import { useSearchParams } from 'react-router'
 import {
   GlassActionButton,
@@ -25,14 +19,18 @@ import {
   GlassButtonGroupItem,
   GlassButtonGroupSeparator,
 } from '@/components/liquid-glass'
+import { ChannelDock, ChannelMark, channels } from '../shared/ChannelDock'
+import { useFitFromEnd } from '../shared/useFitFromEnd'
 import { streamSrc } from './stream'
 import { useWash } from './useWash'
 
 /*
- * Direction A, "Quiet sidebar". Three plain columns: rooms (240), the stage, chat (320).
+ * Direction A, "Quiet sidebar". The channel dock (64), then the channel: rooms (240), the
+ * open room's stage, and its chat (320). Each room has its own chat and its own voice.
  * Type: 13 / 15 px only, weights 400 / 500. One accent (#4FE3C1): speaking ring, live dot,
  * the action button, focus. Glass only on the call controls; one GlassActionButton per screen.
- * `?state=before` renders the same room before joining.
+ * `?state=before` renders the same room before joining; `?state=locked` opens Movies, a room
+ * whose chat an admin has turned off, with nobody in voice.
  *
  * Reduced motion: the speaking ring becomes a static on/off ring, the wash holds its colour
  * without the 1.2 s crossfade, panels appear without animation; the action button's droplet
@@ -40,7 +38,8 @@ import { useWash } from './useWash'
  */
 
 type Member = { id: string; name: string; speaking?: boolean; live?: boolean; muted?: boolean; you?: boolean }
-type Room = { id: string; name: string; members: Member[] }
+type Room = { id: string; name: string; members: Member[]; locked?: boolean }
+type View = 'call' | 'before' | 'locked'
 
 const maya: Member = { id: 'maya', name: 'Maya', speaking: true }
 const leo: Member = { id: 'leo', name: 'Leo', live: true }
@@ -48,6 +47,7 @@ const sam: Member = { id: 'sam', name: 'Sam', muted: true }
 const alex: Member = { id: 'alex', name: 'Alex', you: true }
 
 const groupName = 'Friday crew'
+const friday = channels[0] as (typeof channels)[number]
 
 function roomsFor(joined: boolean): Room[] {
   return [
@@ -61,17 +61,29 @@ function roomsFor(joined: boolean): Room[] {
       ],
     },
     { id: 'study', name: 'Study', members: [{ id: 'kai', name: 'Kai', muted: true }] },
-    { id: 'movies', name: 'Movies', members: [] },
+    { id: 'movies', name: 'Movies', members: [], locked: true },
   ]
 }
 
-const chat = [
+type Message = { id: string; name: string; time: string; body: string }
+
+const gameChat: Message[] = [
   { id: '1', name: 'Sam', time: '21:38', body: 'anyone up for one more round?' },
   { id: '2', name: 'Maya', time: '21:38', body: 'yes, after this map' },
   { id: '3', name: 'Leo', time: '21:40', body: 'sharing now, tell me if it lags' },
   { id: '4', name: 'Alex', time: '21:40', body: 'looks crisp here' },
   { id: '5', name: 'Maya', time: '21:41', body: 'Leo, left side 👀' },
   { id: '6', name: 'Leo', time: '21:41', body: 'got it' },
+]
+
+const moviesChat: Message[] = [
+  { id: '1', name: 'Maya', time: '18:02', body: 'Friday pick is Arrival. We start at 21:00.' },
+  {
+    id: '2',
+    name: 'Maya',
+    time: '18:03',
+    body: 'Suggestions go in Lounge, this room stays for the schedule.',
+  },
 ]
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -114,26 +126,41 @@ function useIsPhone() {
   )
 }
 
+function viewOf(state: string | null): View {
+  return state === 'before' || state === 'locked' ? state : 'call'
+}
+
 export default function Concept() {
   const [params] = useSearchParams()
-  const joined = params.get('state') !== 'before'
+  const view = viewOf(params.get('state'))
   const isPhone = useIsPhone()
-  const wash = useWash(streamSrc)
+  // Movies has nothing on screen: the wash falls back to its neutral near-black.
+  const wash = useWash(view === 'locked' ? null : streamSrc)
   const style = { '--r3a-wash': wash } as CSSProperties
-  return isPhone ? <Phone joined={joined} style={style} /> : <Desktop joined={joined} style={style} />
+  return isPhone ? <Phone view={view} style={style} /> : <Desktop view={view} style={style} />
+}
+
+/** The open room: Game night, unless the locked frame opens Movies. */
+function openRoomOf(view: View): Room {
+  const rooms = roomsFor(view === 'call')
+  return (view === 'locked' ? rooms[3] : rooms[0]) as Room
 }
 
 /* ------------------------------------------------------------------ desktop */
 
-function Desktop({ joined, style }: { joined: boolean; style: CSSProperties }) {
+function Desktop({ view, style }: { view: View; style: CSSProperties }) {
+  const joined = view === 'call'
+  const room = openRoomOf(view)
   return (
     <div
-      className="r3a grid grid-cols-[240px_minmax(0,1fr)_320px] gap-3 p-3"
-      style={{ ...style, '--r3a-wash-x': '47%', '--r3a-wash-y': '46%' } as CSSProperties}
+      className="r3a grid grid-cols-[64px_240px_minmax(0,1fr)_320px] gap-3 py-3 pr-3"
+      style={{ ...style, '--r3a-wash-x': '52%', '--r3a-wash-y': '46%' } as CSSProperties}
     >
-      <Sidebar joined={joined} />
-      <Stage joined={joined} />
-      <Chat />
+      {/* The first mark sits on the channel name's row, the avatar on the panels' last row. */}
+      <ChannelDock inCallId={joined ? 'friday' : undefined} top={16} bottom={20} />
+      <Sidebar joined={joined} openId={room.id} />
+      {room.id === 'movies' ? <EmptyStage room={room} /> : <Stage joined={joined} />}
+      <Chat room={room} />
     </div>
   )
 }
@@ -148,7 +175,7 @@ function Panel({ children, className = '' }: { children: ReactNode; className?: 
   )
 }
 
-function Sidebar({ joined }: { joined: boolean }) {
+function Sidebar({ joined, openId }: { joined: boolean; openId: string }) {
   return (
     <Panel>
       <header className="flex h-10 shrink-0 items-center">
@@ -158,7 +185,7 @@ function Sidebar({ joined }: { joined: boolean }) {
         <ul className="flex flex-col gap-2">
           {roomsFor(joined).map((room) => (
             <li key={room.id}>
-              <RoomRow room={room} current={room.id === 'game'} />
+              <RoomRow room={room} current={room.id === openId} />
               {room.members.length > 0 && (
                 <ul>
                   {room.members.map((member) => (
@@ -170,7 +197,6 @@ function Sidebar({ joined }: { joined: boolean }) {
           ))}
         </ul>
       </nav>
-      <SelfRow joined={joined} />
     </Panel>
   )
 }
@@ -187,10 +213,16 @@ function RoomRow({ room, current }: { room: Room; current: boolean }) {
       }`}
     >
       <span>{room.name}</span>
-      {room.members.length > 0 && (
-        <span className="text-[13px] font-normal text-(--r3a-text-3) tabular-nums">
-          {room.members.length}
+      {room.locked ? (
+        <span className="flex text-(--r3a-text-3)" role="img" aria-label="Chat turned off by an admin">
+          <Icon icon={SquareLock01Icon} size={14} />
         </span>
+      ) : (
+        room.members.length > 0 && (
+          <span className="text-[13px] font-normal text-(--r3a-text-3) tabular-nums">
+            {room.members.length}
+          </span>
+        )
       )}
     </a>
   )
@@ -242,25 +274,14 @@ function Avatar({ member }: { member: Member }) {
   )
 }
 
-function SelfRow({ joined }: { joined: boolean }) {
-  return (
-    <div className="mt-3 flex h-10 shrink-0 items-center gap-3 border-t border-(--r3a-line) pt-3 box-content">
-      <Avatar member={alex} />
-      <span className="text-[13px] font-medium">Alex</span>
-      <span className={`ml-auto text-[13px] ${joined ? 'text-(--r3a-text-2)' : 'text-(--r3a-text-3)'}`}>
-        {joined ? 'In Game night' : 'Not in voice'}
-      </span>
-    </div>
-  )
-}
-
 function Stage({ joined }: { joined: boolean }) {
   const people = joined ? [maya, leo, sam, alex] : [maya, leo, sam]
   return (
     // Top and bottom rows line up with the side panels: the header with theirs (border + 16 px),
-    // the controls with the composer and the self row.
-    <main className="flex min-h-0 flex-col py-[17px]">
-      <div className="flex flex-col">
+    // the controls with the composer.
+    <main className="flex min-h-0 flex-col py-[17px] [container-type:size]">
+      {/* As wide as the column allows, and never so tall that it pushes the controls off. */}
+      <div className="m-auto flex w-full flex-col" style={{ maxWidth: 'calc((100cqh - 190px) * 16 / 9)' }}>
         <header className="flex h-10 items-center justify-between">
           <h2 className="flex items-center gap-2 text-[15px] font-medium">
             <LiveDot />
@@ -289,42 +310,81 @@ function Stage({ joined }: { joined: boolean }) {
           ))}
         </ul>
       </div>
-      <div className="mt-auto flex h-10 shrink-0 items-center justify-center">
+      <div className="flex h-10 shrink-0 items-center justify-center">
         <Controls joined={joined} />
       </div>
     </main>
   )
 }
 
-function Chat() {
+/** A room with nobody in voice: a small, empty screen where the stream would be; Join voice waits below. */
+function EmptyStage({ room }: { room: Room }) {
+  return (
+    <main className="flex min-h-0 flex-col py-[17px]">
+      <div className="m-auto w-full max-w-[480px]">
+        <EmptyScreen room={room} />
+      </div>
+      <div className="flex h-10 shrink-0 items-center justify-center">
+        <Controls joined={false} />
+      </div>
+    </main>
+  )
+}
+
+function EmptyScreen({ room }: { room: Room }) {
+  return (
+    <div className="grid aspect-video w-full place-items-center rounded-[14px] border border-(--r3a-line) bg-(--r3a-surface)/60">
+      <div className="flex flex-col items-center gap-1 px-6 text-center">
+        <p className="text-[15px] font-medium">No one is in {room.name}</p>
+        <p className="text-[13px] leading-5 text-(--r3a-text-2)">Join voice to watch together.</p>
+      </div>
+    </div>
+  )
+}
+
+function RoomMenu() {
+  return (
+    <button
+      type="button"
+      aria-label="Room options"
+      title="Room options"
+      className="r3a-row -mr-2 grid size-8 place-items-center rounded-lg text-(--r3a-text-2) outline-none hover:bg-(--r3a-raised) hover:text-(--r3a-text) focus-visible:ring-2 focus-visible:ring-(--r3a-accent)"
+    >
+      <Icon icon={MoreHorizontalIcon} />
+    </button>
+  )
+}
+
+function Chat({ room }: { room: Room }) {
   return (
     <Panel>
-      <header className="flex h-10 shrink-0 items-center">
-        <h2 className="text-[15px] font-medium">Game night</h2>
+      <header className="flex h-10 shrink-0 items-center justify-between">
+        <h2 className="text-[15px] font-medium">{room.name}</h2>
+        <RoomMenu />
       </header>
-      <Messages />
-      <Composer />
+      <Messages room={room} />
+      {room.locked ? <LockedNotice /> : <Composer room={room} />}
     </Panel>
   )
 }
 
-function Messages() {
+function Messages({ room }: { room: Room }) {
+  const messages = room.locked ? moviesChat : gameChat
   // A chat opens at its newest message.
   const list = useRef<HTMLOListElement>(null)
-  useLayoutEffect(() => {
-    const el = list.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [])
+  useFitFromEnd(list)
   return (
     <ol ref={list} className="mt-2 flex min-h-0 flex-1 flex-col gap-4 overflow-auto">
       {/* mt-auto, not justify-end: the history sits on the composer and still scrolls up. */}
       <li className="mt-auto border-b border-(--r3a-line) pb-4">
-        <p className="text-[15px] font-medium">Start of Game night</p>
+        <p className="text-[15px] font-medium">Start of {room.name}</p>
         <p className="mt-1 text-[13px] leading-5 text-(--r3a-text-2)">
-          Messages stay here after the call ends.
+          {room.locked
+            ? 'Schedules and picks. Voice is open to all.'
+            : 'Messages stay here after the call ends.'}
         </p>
       </li>
-      {chat.map((message) => (
+      {messages.map((message) => (
         <li key={message.id}>
           <div className="flex items-baseline gap-2">
             <span className="text-[15px] font-medium">{message.name}</span>
@@ -337,15 +397,25 @@ function Messages() {
   )
 }
 
-function Composer() {
+function Composer({ room }: { room: Room }) {
   return (
     <form className="mt-4 shrink-0" onSubmit={(event) => event.preventDefault()}>
       <input
-        aria-label="Message Game night"
-        placeholder="Message Game night"
+        aria-label={`Message ${room.name}`}
+        placeholder={`Message ${room.name}`}
         className="r3a-input h-10 w-full rounded-lg border border-(--r3a-line) bg-(--r3a-raised) px-3 text-[15px] text-(--r3a-text) placeholder:text-(--r3a-text-3)"
       />
     </form>
+  )
+}
+
+/** Where the composer would be: one calm line, the same height, so nothing jumps. */
+function LockedNotice() {
+  return (
+    <p className="mt-4 flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-(--r3a-line) text-[13px] text-(--r3a-text-3)">
+      <Icon icon={SquareLock01Icon} size={14} />
+      Only admins can write in this room
+    </p>
   )
 }
 
@@ -440,8 +510,15 @@ function Controls({ joined, compact = false }: { joined: boolean; compact?: bool
 
 /* ------------------------------------------------------------------ phone */
 
-function Phone({ joined, style }: { joined: boolean; style: CSSProperties }) {
+/**
+ * Phone: the dock folds into the channel's own mark, top left. Tapping it opens the channels
+ * and the rooms in one sheet. Its dot says another channel has unread messages.
+ */
+function Phone({ view, style }: { view: View; style: CSSProperties }) {
+  const joined = view === 'call'
+  const room = openRoomOf(view)
   const people = joined ? [maya, leo, sam, alex] : [maya, leo, sam]
+  const empty = room.members.length === 0
   return (
     <div
       className="r3a flex flex-col"
@@ -455,32 +532,49 @@ function Phone({ joined, style }: { joined: boolean; style: CSSProperties }) {
       }
     >
       <header className="flex h-14 shrink-0 items-center gap-3 px-4">
-        <GlassButton aria-label="Rooms" tint={0.35} className="w-10 !px-0 text-(--r3a-text)">
-          <Icon icon={SidebarLeftIcon} />
-        </GlassButton>
-        <h1 className="text-[15px] font-medium">Game night</h1>
-        <span className="r3a-mono ml-auto text-(--r3a-text-3)">1080p60</span>
-      </header>
-      <div className="aspect-video w-full shrink-0 bg-black">
-        <img
-          src={streamSrc}
-          alt="Leo’s shared screen"
-          className={`size-full object-contain ${joined ? '' : 'opacity-50'}`}
-          draggable={false}
+        <ChannelMark
+          channel={friday}
+          current
+          unread={channels.some((c) => c.unread)}
+          label="Channels and rooms, another channel has unread messages"
         />
-      </div>
-      <ul aria-label="In voice" className="flex h-14 shrink-0 items-center justify-between px-4">
-        {people.map((member) => (
-          <li key={member.id} className="flex items-center gap-2">
-            <Avatar member={member} />
-            <span className="text-[13px] text-(--r3a-text-2)">{member.name}</span>
-            <MemberState member={member} push={false} />
-          </li>
-        ))}
-      </ul>
-      <div className="flex min-h-0 flex-1 flex-col border-t border-(--r3a-line) px-4 pt-4">
-        <Messages />
-        <Composer />
+        <div className="flex min-w-0 flex-col">
+          <span className="text-[13px] leading-4 text-(--r3a-text-3)">{groupName}</span>
+          <h1 className="text-[15px] leading-5 font-medium">{room.name}</h1>
+        </div>
+        {!empty && <span className="r3a-mono ml-auto text-(--r3a-text-3)">1080p60</span>}
+        <span className={empty ? 'ml-auto' : ''}>
+          <RoomMenu />
+        </span>
+      </header>
+      {empty ? (
+        <div className="shrink-0 px-4 pb-4">
+          <EmptyScreen room={room} />
+        </div>
+      ) : (
+        <>
+          <div className="aspect-video w-full shrink-0 bg-black">
+            <img
+              src={streamSrc}
+              alt="Leo’s shared screen"
+              className={`size-full object-contain ${joined ? '' : 'opacity-50'}`}
+              draggable={false}
+            />
+          </div>
+          <ul aria-label="In voice" className="flex h-14 shrink-0 items-center justify-between px-4">
+            {people.map((member) => (
+              <li key={member.id} className="flex items-center gap-2">
+                <Avatar member={member} />
+                <span className="text-[13px] text-(--r3a-text-2)">{member.name}</span>
+                <MemberState member={member} push={false} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <div className="mt-px flex min-h-0 flex-1 flex-col border-t border-(--r3a-line) px-4 pt-4">
+        <Messages room={room} />
+        {room.locked ? <LockedNotice /> : <Composer room={room} />}
       </div>
       <div className="flex h-[72px] shrink-0 items-center justify-center px-3">
         <Controls joined={joined} compact />
