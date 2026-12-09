@@ -1,7 +1,12 @@
-/* Direction A, "Quiet sidebar". Tokens from the Round 3 brief. */
+/* Direction A, "Quiet sidebar". Tokens from the Round 3 brief, brought to life in Round 5. */
 
-/* A registered colour, so the wash can crossfade (1.2 s) when the stream's colour changes. */
-@property --r3a-wash {
+/* Registered colours, so the wash can crossfade (1.2 s) when the stream's light changes. */
+@property --r3a-wash-l {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(11 11 12 / 0);
+}
+@property --r3a-wash-r {
   syntax: "<color>";
   inherits: true;
   initial-value: rgb(11 11 12 / 0);
@@ -9,15 +14,18 @@
 
 .r3a {
   --r3a-bg: #0b0b0c;
-  --r3a-surface: #121214;
-  --r3a-raised: #18181b;
+  --r3a-surface: rgb(19 19 22 / 0.8);
+  --r3a-surface-solid: #131316;
+  --r3a-raised: #1b1b1f;
   --r3a-line: rgb(255 255 255 / 0.07);
+  --r3a-line-lit: rgb(255 255 255 / 0.11);
   --r3a-text: #ededef;
   --r3a-text-2: #a1a1a8;
   --r3a-text-3: #85858d; /* #6B6B73 lifted to pass AA (4.5:1) on every surface */
   --r3a-accent: #4fe3c1;
   --r3a-danger: #ff5a5f;
   --r3a-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --r3a-level: 1;
   position: fixed;
   inset: 0;
   overflow: hidden;
@@ -26,16 +34,26 @@
   font-feature-settings: "ss01" off;
   letter-spacing: -0.005em;
   -webkit-font-smoothing: antialiased;
-  /* The wash: the stream's colour as one radial light behind the stage, at 8% at most. */
+  /* The wash: the stream's light, cool from its left third, warm from its right, at 18% at
+     most. Under it, a faint grain so the canvas reads as a surface, not a void. */
   background:
     radial-gradient(
-      var(--r3a-wash-size, 62% 70%) at var(--r3a-wash-x, 50%) var(--r3a-wash-y, 46%),
-      var(--r3a-wash) 0%,
-      var(--r3a-wash) 38%,
+      var(--r3a-wash-size, 44% 84%) at var(--r3a-wash-lx, 36%) var(--r3a-wash-y, 58%),
+      var(--r3a-wash-l) 0%,
+      var(--r3a-wash-l) 42%,
       rgb(11 11 12 / 0) 100%
     ),
+    radial-gradient(
+      var(--r3a-wash-size, 44% 84%) at var(--r3a-wash-rx, 64%) var(--r3a-wash-y, 58%),
+      var(--r3a-wash-r) 0%,
+      var(--r3a-wash-r) 42%,
+      rgb(11 11 12 / 0) 100%
+    ),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>"),
     var(--r3a-bg);
-  transition: --r3a-wash 1.2s var(--r3a-ease);
+  transition:
+    --r3a-wash-l 1.2s var(--r3a-ease),
+    --r3a-wash-r 1.2s var(--r3a-ease);
 }
 
 .r3a-mono {
@@ -45,47 +63,243 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Speaking ring: 2 px of accent, its opacity following the voice level (~80 ms smoothing). */
+/* Elevation 1: the panels. A lit top hairline, a short contact shadow and a long soft one. */
+.r3a-panel {
+  background: var(--r3a-surface);
+  border: 1px solid var(--r3a-line);
+  border-top-color: var(--r3a-line-lit);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.03),
+    0 1px 2px rgb(0 0 0 / 0.35),
+    0 18px 40px -18px rgb(0 0 0 / 0.55);
+}
+
+/* Elevation 2: the stream, the one object that sits above everything. */
+.r3a-screen {
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.08),
+    0 2px 4px rgb(0 0 0 / 0.3),
+    0 30px 70px -28px rgb(0 0 0 / 0.75);
+}
+
+/* Portraits: a hairline so a light hue still sits on the dark. */
+.r3a-face {
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+  outline: 1px solid rgb(255 255 255 / 0.06);
+  outline-offset: 0;
+}
+
+/* Speaking ring: 2 px of accent, breathing with the voice level. It never fades out, so
+   "Maya is speaking" still reads in a pause. */
 .r3a-ring {
   position: absolute;
-  inset: -4px;
+  inset: -3px;
   border-radius: 9999px;
   border: 2px solid var(--r3a-accent);
   pointer-events: none;
-  opacity: var(--r3a-level, 1);
-  transition: opacity 80ms linear;
+  opacity: calc(0.5 + var(--r3a-level) * 0.5);
+  transform: scale(calc(1 + var(--r3a-level) * 0.06));
+  box-shadow: 0 0 calc(var(--r3a-level) * 10px) calc(var(--r3a-level) * 1px) rgb(79 227 193 / 0.35);
 }
 
-/* The mock has no microphone: a recorded-looking level curve stands in for the real one. */
-.r3a-ring[data-live-level] {
-  animation: r3a-voice 2.4s linear infinite;
+/* Live: a dot with one soft ring that leaves it, every two seconds. */
+.r3a-live {
+  position: relative;
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--r3a-accent);
 }
-
-@keyframes r3a-voice {
-  0%,
-  100% {
-    opacity: 0.9;
-  }
-  12% {
-    opacity: 0.6;
-  }
-  22% {
-    opacity: 1;
-  }
-  34% {
-    opacity: 0.72;
-  }
-  48% {
-    opacity: 0.95;
-  }
-  60% {
+.r3a-live::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--r3a-accent);
+  animation: r3a-pulse 2.2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+@keyframes r3a-pulse {
+  0% {
+    transform: scale(1);
     opacity: 0.55;
   }
-  74% {
-    opacity: 1;
+  55%,
+  100% {
+    transform: scale(3);
+    opacity: 0;
   }
-  86% {
-    opacity: 0.7;
+}
+
+/* Someone arrives: the row opens (240 ms) and they slide in from the left. */
+.r3a-enter-row {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: r3a-open-row 240ms var(--r3a-ease) both;
+}
+.r3a-enter-col {
+  display: grid;
+  grid-template-columns: 1fr;
+  animation: r3a-open-col 240ms var(--r3a-ease) both;
+}
+.r3a-enter-row > *,
+.r3a-enter-col > * {
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  animation: r3a-slide 280ms var(--r3a-ease) 60ms both;
+}
+@keyframes r3a-open-row {
+  from {
+    grid-template-rows: 0fr;
+  }
+}
+@keyframes r3a-open-col {
+  from {
+    grid-template-columns: 0fr;
+  }
+}
+@keyframes r3a-slide {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+
+/* Someone leaves: the row closes. */
+.r3a-leave-row {
+  display: grid;
+  grid-template-rows: 0fr;
+  animation: r3a-close-row 240ms var(--r3a-ease) both;
+}
+.r3a-leave-row > * {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 160ms var(--r3a-ease);
+}
+@keyframes r3a-close-row {
+  from {
+    grid-template-rows: 1fr;
+  }
+}
+
+/* A message arrives: it rises 8 px into place. */
+.r3a-arrive {
+  animation: r3a-arrive 260ms var(--r3a-ease) both;
+}
+@keyframes r3a-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* A reaction pops in, a little past its size and back. */
+.r3a-pop {
+  animation: r3a-pop 240ms var(--r3a-ease) both;
+}
+@keyframes r3a-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  70% {
+    transform: scale(1.06);
+  }
+}
+
+/* Typing: three dots taking turns. */
+.r3a-dots span {
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--r3a-text-3);
+  animation: r3a-dot 1.1s ease-in-out infinite;
+}
+.r3a-dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.r3a-dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes r3a-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+/* The droplet's arrow leans forward once every few seconds: an invitation, not a loop you watch. */
+.r3a-nudge {
+  animation: r3a-nudge 4.8s var(--r3a-ease) 1.5s infinite;
+}
+@keyframes r3a-nudge {
+  0%,
+  88%,
+  100% {
+    transform: translateX(0);
+  }
+  93% {
+    transform: translateX(3px);
+  }
+}
+
+/* The stream moves a little, as a live picture does. */
+.r3a-s-drift {
+  animation: r3a-s-drift 14s ease-in-out infinite alternate;
+}
+.r3a-s-drift-slow {
+  animation: r3a-s-drift 26s ease-in-out infinite alternate-reverse;
+}
+.r3a-s-float {
+  animation: r3a-s-float 6s ease-in-out infinite alternate;
+}
+.r3a-s-glide {
+  animation: r3a-s-glide 3.2s ease-in-out infinite alternate;
+}
+.r3a-s-fall {
+  animation: r3a-s-fall 0.9s linear infinite;
+}
+.r3a-s-glint {
+  animation: r3a-s-glint 2.6s ease-in-out infinite alternate;
+}
+.r3a-s-glint-b {
+  animation: r3a-s-glint 3.4s ease-in-out 0.8s infinite alternate;
+}
+@keyframes r3a-s-drift {
+  to {
+    transform: translateX(36px);
+  }
+}
+@keyframes r3a-s-float {
+  to {
+    transform: translateY(-8px);
+  }
+}
+@keyframes r3a-s-glide {
+  from {
+    transform: translate(-10px, 0);
+  }
+  to {
+    transform: translate(14px, -12px);
+  }
+}
+@keyframes r3a-s-fall {
+  to {
+    stroke-dashoffset: -52;
+  }
+}
+@keyframes r3a-s-glint {
+  to {
+    opacity: 0.35;
   }
 }
 
@@ -98,19 +312,42 @@
   outline-offset: -1px;
 }
 
-/* Reduced motion: the ring is a static on/off, the wash stays fixed, panels appear at once.
-   The droplet on the action button stays: the user triggers it. */
+/* Chat: the history fades out under the header instead of being cut through a line. */
+.r3a-history {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 28px);
+  scrollbar-width: none;
+}
+.r3a-history::-webkit-scrollbar {
+  display: none;
+}
+
+/* Reduced motion: the ring is a static on, the wash holds without the crossfade, the live dot
+   does not pulse, people and messages appear in place, the stream stands still. The droplet
+   stays because the user triggers it; its idle nudge stops. */
 @media (prefers-reduced-motion: reduce) {
   .r3a {
     transition: none;
   }
-  .r3a-ring,
-  .r3a-ring[data-live-level] {
-    animation: none;
+  .r3a-ring {
     opacity: 1;
-    transition: none;
+    transform: none;
+    box-shadow: none;
   }
-  .r3a-row {
+  .r3a-live::after,
+  .r3a-enter-row,
+  .r3a-enter-col,
+  .r3a-enter-row > *,
+  .r3a-enter-col > *,
+  .r3a-leave-row,
+  .r3a-arrive,
+  .r3a-pop,
+  .r3a-dots span,
+  .r3a-nudge,
+  [class*="r3a-s-"] {
+    animation: none;
+  }
+  .r3a-row,
+  .r3a-leave-row > * {
     transition: none;
   }
 }
