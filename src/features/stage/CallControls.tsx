@@ -5,6 +5,7 @@ import {
   MicOff01Icon,
   VoiceIdIcon,
 } from '@hugeicons/core-free-icons'
+import { useEffect, useId, useRef, useState } from 'react'
 import { HangUpIcon, Icon, NudgeArrow } from '@/components/Icon'
 import {
   GlassActionButton,
@@ -16,6 +17,7 @@ import {
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { voice } from '@/features/voice/session'
 import { useVoice } from '@/features/voice/useVoice'
+import type { Stage } from './useStage'
 import { RING, type Turn } from './useTurn'
 
 /** The one key action, in the one accent. */
@@ -67,6 +69,27 @@ export function JoinVoice({
 const cancelled = (error: unknown) =>
   error instanceof Error && /notallowed|permission|cancel/i.test(error.name + error.message)
 
+/** Whether a page turn can play right now: what the kit asks itself before a sweep. */
+const canTurnPage = () =>
+  document.visibilityState === 'visible' &&
+  'startViewTransition' in document &&
+  !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** How long someone's name sits on the button before it goes, and how long the page leans in. */
+const NAME_READ_MS = 500
+const GUEST_LEAN_MS = 900
+
+/** A name as the button's label: the row has no room for a long one. */
+const short = (name: string, most: number) => {
+  const letters = Array.from(name)
+  return letters.length > most
+    ? `${letters
+        .slice(0, most - 1)
+        .join('')
+        .trimEnd()}…`
+    : name
+}
+
 /**
  * In the call: mic, deafen and noise suppression in one group, then Share screen (the action
  * button), then Leave. `compact` is the phone's row: icons only, noise suppression as a filled well.
@@ -74,13 +97,61 @@ const cancelled = (error: unknown) =>
  * Off is a crossed icon in the warning red, the way every call app says it: muted crosses the mic,
  * deafened crosses the headphones and the mic with them, since deafen closes the mic too. Pressing
  * the crossed mic opens it again, and ends deafen if that is what closed it.
+ *
+ * The first stream on the stage is a page turn from the action button (`arrival`, useArrival.ts).
+ * My own: the page leans in towards Share screen while the browser's picker is open, and its ring
+ * opens onto the picture. Someone else's: the button takes their name, goes by itself, and is
+ * Share screen again once their picture is there.
  */
-export function CallControls({ compact = false }: { compact?: boolean }) {
+export function CallControls({ compact = false, arrival }: { compact?: boolean; arrival: Stage['arrival'] }) {
   const { muted, deafened, noiseSuppression, screen } = useVoice()
   // Icon-only items are 40 px squares: one touch target, and the phone row fits 358 px.
   const square = 'w-10 !px-0'
   const micOff = muted || deafened
   const off = '!text-(--ts-danger)'
+  // My stream counts once its turn has let it in: until then the button is still starting it.
+  const sharing = screen && !arrival.mine
+  const guest = arrival.from
+  const guestLabel = guest ? short(guest, compact ? 8 : 16) : ''
+  // The ring is for the stage's first stream. A second one joins the first with no turn.
+  const ring = !!guest || (!sharing && arrival.first)
+  const { letIn } = arrival
+  const actionId = useId()
+  /** The button is turning the page for the stream that is waiting. */
+  const guestTurn = useRef(false)
+  // The kit's button swells for a few seconds after a success. Someone else's stream is not my
+  // success: when their turn ends the button starts afresh as Share screen, at its own size.
+  const [lastGuest, setLastGuest] = useState(guest)
+  const [guestTurns, setGuestTurns] = useState(0)
+  if (lastGuest !== guest) {
+    setLastGuest(guest)
+    if (lastGuest && !guest) setGuestTurns(guestTurns + 1)
+  }
+
+  // Someone else's stream is waiting: their name is on the button, and the button presses itself.
+  useEffect(() => {
+    guestTurn.current = false
+    if (!guest) return
+    if (!canTurnPage()) return letIn()
+    const id = setTimeout(() => {
+      const button = document.getElementById(actionId)
+      if (button?.dataset.state === 'idle') button.click()
+      // Busy with a press of my own (sharing, stopping): the stream comes in without a turn.
+      else if (!guestTurn.current) letIn()
+    }, NAME_READ_MS)
+    return () => clearTimeout(id)
+  }, [guest, actionId, letIn])
+
+  const act = async () => {
+    // Their stream is ready: the turn itself is all there is to wait for.
+    if (guest) {
+      guestTurn.current = true
+      return
+    }
+    await voice.setScreen(!sharing)
+    // No ring to do it: let my stream in, should the stage be holding it.
+    if (!ring) letIn()
+  }
 
   return (
     <div className={`flex items-center ${compact ? 'gap-2' : 'gap-3'}`}>
@@ -141,24 +212,43 @@ export function CallControls({ compact = false }: { compact?: boolean }) {
         )}
       </GlassButtonGroup>
       <GlassActionButton
-        // A new start each time sharing starts or stops: the droplet splits off again.
-        resetKey={screen}
+        key={guestTurns}
+        id={actionId}
+        // A new start each time sharing starts or stops, and when someone's stream takes the
+        // button or gives it back: the droplet splits off again.
+        resetKey={guest ? `from ${guest}` : sharing}
         material="tinted"
         className={action}
-        pendingLabel={screen ? 'Stopping' : 'Starting'}
-        successLabel={screen ? 'Stopped' : 'Sharing'}
+        pendingLabel={guest ? guestLabel : sharing ? 'Stopping' : 'Starting'}
+        successLabel={guest ? guestLabel : sharing ? 'Stopped' : 'Sharing'}
         icon={<NudgeArrow />}
-        aria-label={screen ? 'Stop sharing' : 'Share screen'}
-        onAction={() => voice.setScreen(!screen)}
+        aria-label={guest ? `${guest} is sharing their screen` : sharing ? 'Stop sharing' : 'Share screen'}
+        onAction={act}
         onActionError={(error) => {
           if (!cancelled(error))
             toast.error('Couldn’t share your screen', {
               description: error instanceof Error ? error.message : 'Try again.',
             })
         }}
+        sweep={
+          ring && {
+            from: 'center',
+            colors: RING,
+            change: letIn,
+            tune: guest ? { gather: GUEST_LEAN_MS } : undefined,
+          }
+        }
       >
         {/* The phone's row is 358 px: one word, so the gaps beside the droplet keep their 8 px. */}
-        {compact ? (screen ? 'Stop' : 'Share') : screen ? 'Stop sharing' : 'Share screen'}
+        {guest
+          ? guestLabel
+          : compact
+            ? sharing
+              ? 'Stop'
+              : 'Share'
+            : sharing
+              ? 'Stop sharing'
+              : 'Share screen'}
       </GlassActionButton>
       <GlassButton
         aria-label="Leave call"

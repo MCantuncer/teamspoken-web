@@ -34,10 +34,10 @@ export function RoomScreen({ channel, room }: { channel: MyChannel; room: Room }
  */
 function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
   const shell = useShell()
-  const stage = useStage(channel, room)
-  const fullscreen = useFullscreen<HTMLDivElement>()
   // Joining turns the stage behind the button's ring: until it has, the stage stays as it was.
   const turn = useTurn()
+  const stage = useStage(channel, room, turn.turning)
+  const fullscreen = useFullscreen<HTMLDivElement>()
   const live = stage.mode === 'live' && !turn.turning
   const { unreadChannels } = useUnreadChannels()
   const otherUnread = [...unreadChannels].some((id) => id !== channel.id)
@@ -101,7 +101,7 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
       <div className="flex min-h-[72px] shrink-0 flex-col items-center justify-center px-4 pt-2">
         <StageNotices stage={stage} />
         {stage.here && stage.mode !== 'connecting' && !turn.turning ? (
-          <CallControls compact />
+          <CallControls compact arrival={stage.arrival} />
         ) : (
           <JoinVoice channelId={channel.id} roomId={room.id} roomName={room.name} turn={turn} />
         )}

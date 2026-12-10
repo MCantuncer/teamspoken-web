@@ -5,19 +5,26 @@ import { useRoomVoice } from '@/features/channel/useRoomVoice'
 import type { VoiceScreen } from '@/features/voice/session'
 import { useVoice } from '@/features/voice/useVoice'
 import { usePresenceWash } from '@/lib/wash'
+import { useArrival } from './useArrival'
 import { qualityLabel, type StreamQuality } from './useStreamQuality'
 
 export type StageMode = 'live' | 'call' | 'connecting' | 'preview' | 'empty'
 
-/** Everything the stage of a room shows, desktop or phone. */
-export function useStage(channel: MyChannel, room: Room) {
+/**
+ * Everything the stage of a room shows, desktop or phone. `joining`: Join voice is turning the
+ * page (useTurn.ts), so the stage is not settled in the call yet.
+ */
+export function useStage(channel: MyChannel, room: Room, joining = false) {
   const voice = useVoice()
   const me = useMe().data
   const members = useMemberMap(channel.id)
   const people = useRoomVoice(room, members, me?.id)
   const here = voice.roomId === room.id && voice.status !== 'idle'
   const connecting = here && voice.status === 'connecting'
-  const screens = here ? voice.screens : []
+  const live = here ? voice.screens : []
+  // The first stream on a settled stage waits for its page turn; until then there is none.
+  const arrival = useArrival(live, here && !connecting && !joining)
+  const screens = arrival.waiting ? [] : live
   const [chosen, setChosen] = useState<string | null>(null)
   // The first live screen is the hero, unless someone picked another that is still live.
   const hero: VoiceScreen | undefined = screens.find((screen) => screen.identity === chosen) ?? screens[0]
@@ -45,6 +52,7 @@ export function useStage(channel: MyChannel, room: Room) {
     : ''
   const nameOf = (screen: VoiceScreen) =>
     screen.isLocal ? 'You' : (members.get(screen.identity)?.nickname ?? screen.name)
+  const { waiting } = arrival
   const aspect = quality && quality.width > 0 && quality.height > 0 ? quality.width / quality.height : 16 / 9
 
   return {
@@ -58,6 +66,15 @@ export function useStage(channel: MyChannel, room: Room) {
     colorOf: (userId: string) => members.get(userId)?.color,
     choose: setChosen,
     setQuality,
+    /** The page turn a first stream gets, for the action button (CallControls). */
+    arrival: {
+      first: arrival.first,
+      /** Someone else's stream is waiting to be let in: their name. */
+      from: waiting && !waiting.isLocal ? nameOf(waiting) : null,
+      /** My own stream is waiting: Share screen's turn is under way. */
+      mine: !!waiting?.isLocal,
+      letIn: arrival.letIn,
+    },
     // Over my own screen the <video> plays what is captured: the label says what is sent instead.
     label: hero ? qualityLabel(hero.isLocal ? voice.sent : quality) : null,
     aspect,

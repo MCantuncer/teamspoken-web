@@ -178,8 +178,11 @@ chat composer, which grows, keeps the panels' 8 px corners. Empty states (an emp
 rooms, no channel) are words on the open canvas with their one action 24 px under them, never
 a box. Toasts come in at the top centre, over the stage, so they do not cover a panel's header.
 
-The one key action on a screen is the accent action button. Join voice is also the app's one page
-turn: the stage leans in towards the button while the call connects, then a ring in the accent
+The one key action on a screen is the accent action button, and it is what turns the page. Join
+voice: the stage leans in towards the button while the call connects, then a ring in the accent
 opens from it and the call is behind it (`src/features/stage/useTurn.ts` holds the stage as it
-was until then). Where no ring can play (reduced motion, no WebGL2, no view transitions), the
-call simply appears.
+was until then). The first stream on the stage arrives the same way (`useArrival.ts`): your own
+from Share screen, and someone else's from the same button, which takes their name, goes by
+itself and is Share screen again once their picture is there. A second stream joins the first
+with no turn. Where no ring can play (reduced motion, no WebGL2, no view transitions), the change
+simply appears.
