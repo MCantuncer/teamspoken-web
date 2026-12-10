@@ -96,12 +96,20 @@ async function askH264(): Promise<EncoderAnswer> {
   }
 }
 
+/**
+ * A volume the page can play: 0 to 1. Playback is an <audio> element, which takes no more than its
+ * full volume (a higher value is an error, not a boost).
+ */
+const clampVolume = (volume: number) => (Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1)
+
 function readVolumes(): Record<string, number> {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(VOLUMES_KEY) ?? '{}')
     if (!parsed || typeof parsed !== 'object') return {}
     return Object.fromEntries(
-      Object.entries(parsed).filter((entry): entry is [string, number] => typeof entry[1] === 'number'),
+      Object.entries(parsed)
+        .filter((entry): entry is [string, number] => typeof entry[1] === 'number')
+        .map(([identity, volume]) => [identity, clampVolume(volume)]),
     )
   } catch {
     return {}
@@ -421,8 +429,9 @@ class VoiceSession {
     return this.volumes[identity] ?? 1
   }
 
+  /** How loud one person is for me, 0 (silent) to 1 (as sent): remembered on this device. */
   setVolume(identity: string, volume: number) {
-    this.volumes = { ...this.volumes, [identity]: volume }
+    this.volumes = { ...this.volumes, [identity]: clampVolume(volume) }
     localStorage.setItem(VOLUMES_KEY, JSON.stringify(this.volumes))
     const participant = this.room?.remoteParticipants.get(identity)
     if (participant) this.applyVolume(participant)
