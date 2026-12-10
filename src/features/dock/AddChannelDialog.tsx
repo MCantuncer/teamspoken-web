@@ -5,11 +5,12 @@ import {
   DialogCancel,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
   fieldClass,
   mainAnswer,
 } from '@/components/Dialog'
-import { GlassDialog, GlassDialogFooter } from '@/components/liquid-glass/glass-dialog'
+import { GlassDialog } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import type { DialogController } from '@/lib/dialog'
 
@@ -129,9 +130,9 @@ export function AddChannelDialog({ controller }: { controller: DialogController 
             </p>
           )}
         </form>
-        <GlassDialogFooter>
+        <DialogFooter>
           <DialogCancel>Close</DialogCancel>
-        </GlassDialogFooter>
+        </DialogFooter>
       </DialogContent>
     </GlassDialog>
   )

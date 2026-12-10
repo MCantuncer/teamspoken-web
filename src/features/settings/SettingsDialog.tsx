@@ -1,8 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { api } from '@/api/endpoints'
 import { keys } from '@/api/queries'
-import { DialogCancel, DialogContent, DialogDescription, DialogMain, DialogTitle } from '@/components/Dialog'
-import { GlassDialog, GlassDialogFooter } from '@/components/liquid-glass/glass-dialog'
+import {
+  DialogCancel,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogMain,
+  DialogTitle,
+} from '@/components/Dialog'
+import { GlassDialog } from '@/components/liquid-glass/glass-dialog'
 import { voice } from '@/features/voice/session'
 import type { DialogController } from '@/lib/dialog'
 import { AudioDevices } from './AudioDevices'
@@ -26,15 +33,15 @@ export function SettingsDialog({ controller }: Props) {
       <DialogContent className="w-[min(30rem,calc(100%-2rem))] text-[13px]">
         <DialogTitle>Settings</DialogTitle>
         <DialogDescription>Saved on this device, except your nickname.</DialogDescription>
-        <div className="-mx-1 flex min-h-0 flex-col gap-6 overflow-y-auto px-1 pb-1">
+        <div className="-mx-3 flex min-h-0 flex-col gap-6 overflow-x-hidden overflow-y-auto px-3 pb-1">
           <NicknameField />
           <PushToTalkSetting />
           <AudioDevices />
         </div>
-        <GlassDialogFooter>
+        <DialogFooter>
           <DialogCancel onClick={() => void signOut()}>Sign out</DialogCancel>
           <DialogMain>Done</DialogMain>
-        </GlassDialogFooter>
+        </DialogFooter>
       </DialogContent>
     </GlassDialog>
   )

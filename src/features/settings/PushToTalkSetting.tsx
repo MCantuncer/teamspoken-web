@@ -21,25 +21,38 @@ export function PushToTalkSetting() {
   }, [listening])
 
   return (
-    <div className="flex flex-col gap-3">
-      <Switch
-        label="Push to talk"
-        description="Your mic opens only while you hold the key, with this tab focused."
-        labelSide="left"
-        checked={pushToTalk}
-        onChange={(checked) => updateSettings({ pushToTalk: checked })}
-        color="#4FE3C1"
-        theme="dark"
-      />
+    <div className="flex flex-col gap-2">
+      {/* Our own label: the kit's is 12 / 13 px in its own greys, off the app's type scale. The
+          whole row is the target, the switch sits on the row's trailing edge. */}
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: the kit's Switch renders a button[role=switch] inside, which this label names. */}
+      <label className="flex min-h-10 cursor-pointer items-center justify-between gap-4">
+        <span className="flex flex-col">
+          <span className="text-[15px] leading-5 text-(--ts-text)">Push to talk</span>
+          <span className="text-[13px] leading-5 text-pretty text-(--ts-text-2)">
+            Your mic opens only while you hold the key, with this tab focused.
+          </span>
+        </span>
+        <Switch
+          label=""
+          checked={pushToTalk}
+          onChange={(checked) => updateSettings({ pushToTalk: checked })}
+          color="#4FE3C1"
+          theme="dark"
+        />
+      </label>
       {pushToTalk && (
         <div className="flex h-10 items-center justify-between gap-2">
-          <span className="text-[13px] text-(--ts-text-2)" id="ptt-key">
-            Key:{' '}
-            <kbd className="rounded-md border border-white/15 bg-white/10 px-1.5 py-0.5 ts-mono text-white">
+          <span className="flex items-center gap-2 text-[13px] text-(--ts-text-2)" id="ptt-key">
+            Key
+            <kbd className="ts-mono inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-(--ts-line) bg-(--ts-raised) px-2 leading-none text-(--ts-text)">
               {keyLabel(pushToTalkKey)}
             </kbd>
           </span>
-          <GlassButton aria-describedby="ptt-key" onClick={() => setListening(true)}>
+          <GlassButton
+            aria-describedby="ptt-key"
+            className="!text-[13px] !font-medium"
+            onClick={() => setListening(true)}
+          >
             {listening ? 'Press a key…' : 'Change key'}
           </GlassButton>
         </div>

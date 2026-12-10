@@ -1,7 +1,15 @@
 import { type FormEvent, useState } from 'react'
-import { GlassDialog, GlassDialogFooter } from '@/components/liquid-glass/glass-dialog'
+import { GlassDialog } from '@/components/liquid-glass/glass-dialog'
 import type { DialogController } from '@/lib/dialog'
-import { DialogCancel, DialogContent, DialogDescription, DialogMain, DialogTitle, fieldClass } from './Dialog'
+import {
+  DialogCancel,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogMain,
+  DialogTitle,
+  fieldClass,
+} from './Dialog'
 
 type Props = {
   controller: DialogController
@@ -48,10 +56,10 @@ export function NameDialog({
             autoComplete="off"
             className={fieldClass}
           />
-          <GlassDialogFooter>
+          <DialogFooter>
             <DialogCancel>Cancel</DialogCancel>
             <DialogMain type="submit">{submitLabel}</DialogMain>
-          </GlassDialogFooter>
+          </DialogFooter>
         </form>
       </DialogContent>
     </GlassDialog>

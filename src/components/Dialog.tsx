@@ -22,21 +22,37 @@ export function DialogTitle(props: ComponentProps<typeof GlassDialogTitle>) {
   )
 }
 
+/** 4 px under the title (the kit's -10 px leaves 6, off the spacing scale). */
 export function DialogDescription(props: ComponentProps<typeof GlassDialogDescription>) {
   return (
     <GlassDialogDescription
       {...props}
-      className={`!text-[13px] !leading-5 text-(--ts-text-2) !opacity-100 ${props.className ?? ''}`}
+      className={`!-mt-3 !text-[13px] !leading-5 text-(--ts-text-2) !opacity-100 ${props.className ?? ''}`}
     />
   )
 }
 
 /**
- * The pane, a little more opaque and frosted than the kit's default so the busy stage behind
- * does not read through the text.
+ * The pane, more opaque and frosted than the kit's default so the busy stage behind does not
+ * read through the text (at 0.82 its words still ghosted through a list of members). On the
+ * app's spacing scale: the content 24 px in from the edge, the answers 16 px from the sides and
+ * the bottom, and corners of 20 + 16 = 36 px so the pane's curve runs with the 40 px answers'
+ * curve (the kit's 22 / 14 / 38 are Apple's alert).
  */
 export function DialogContent(props: ComponentProps<typeof GlassDialogContent>) {
-  return <GlassDialogContent tint={0.82} blur={18} {...props} />
+  return (
+    <GlassDialogContent
+      tint={0.9}
+      blur={18}
+      {...props}
+      className={`!rounded-[36px] !px-6 !pt-6 !pb-4 ${props.className ?? ''}`}
+    />
+  )
+}
+
+/** The answers' row: 8 px further from the content than the content's own 16 px gaps. */
+export function DialogFooter(props: ComponentProps<typeof GlassDialogFooter>) {
+  return <GlassDialogFooter {...props} className={`!mt-2 ${props.className ?? ''}`} />
 }
 
 const answer = '!h-10 !text-[13px] !font-medium'
@@ -70,10 +86,10 @@ export function ConfirmDialog({ controller, title, description, confirmLabel }: 
       <DialogContent>
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
-        <GlassDialogFooter>
+        <DialogFooter>
           <DialogCancel>Cancel</DialogCancel>
           <DialogMain value="confirm">{confirmLabel}</DialogMain>
-        </GlassDialogFooter>
+        </DialogFooter>
       </DialogContent>
     </GlassDialog>
   )

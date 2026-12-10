@@ -7,10 +7,11 @@ import {
   DialogCancel,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
 } from '@/components/Dialog'
 import { Face } from '@/components/Face'
-import { createConfirm, GlassDialog, GlassDialogFooter } from '@/components/liquid-glass/glass-dialog'
+import { createConfirm, GlassDialog } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { type MenuAction, MoreMenu } from '@/components/Menu'
 import type { DialogController } from '@/lib/dialog'
@@ -96,7 +97,7 @@ export function MembersDialog({ controller, channel, meId }: Props) {
           <ul
             aria-label="Members"
             aria-busy={isPending}
-            className="-mx-1 flex max-h-[50vh] flex-col overflow-y-auto px-1"
+            className="-mx-3 flex max-h-[50vh] flex-col overflow-y-auto px-3 [scrollbar-width:thin]"
           >
             {sorted.map((member) => (
               <li key={member.id} className="flex h-12 items-center gap-3">
@@ -114,14 +115,14 @@ export function MembersDialog({ controller, channel, meId }: Props) {
                 <MoreMenu
                   label={`Options for ${member.nickname}`}
                   actions={actionsFor(member)}
-                  className="ml-auto"
+                  className="-mr-3 ml-auto"
                 />
               </li>
             ))}
           </ul>
-          <GlassDialogFooter>
+          <DialogFooter>
             <DialogCancel>Done</DialogCancel>
-          </GlassDialogFooter>
+          </DialogFooter>
         </DialogContent>
       </GlassDialog>
       <ConfirmDialog
