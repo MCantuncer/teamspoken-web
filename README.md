@@ -79,8 +79,8 @@ from what ships: the demo call plays the call), starts a throwaway API from `../
 through the API (people in calls via signed LiveKit webhooks), and opens every screen and state
 at 1440×900, 1280×720, 1920×1080 and 390×844: invites, rooms, long names and history, locked
 chat, menus, dialogs, toasts, voice unavailable, in a call, a live screen, alone in a call, the
-call controls after each has been pressed, sharing your own screen in each mode and its mode
-menu, no rooms, no channel, the phone sheet. It fails on any
+call controls after each has been pressed and while left pressed (muted, deafened), sharing your
+own screen in each mode and its mode menu, no rooms, no channel, the phone sheet. It fails on any
 of these:
 
 - **inset**: text closer than 8 px to the edge of the box that paints around it (a highlighted
