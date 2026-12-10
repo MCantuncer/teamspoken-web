@@ -1,0 +1,46 @@
+# Static file server for the built app, used by the Dockerfile. Plain HTTP on
+# :8080: TLS and the /api proxy belong to the reverse proxy in front of it.
+#
+# RTC_DOMAIN is the LiveKit host the browser connects to (for example
+# rtc.example.com). It is only used to allow that connection in the
+# Content-Security-Policy.
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	root * {$WEB_ROOT:/srv}
+
+	header {
+		# Everything the app loads is its own: scripts, styles, fonts and portraits are bundled.
+		# Inline styles are how React positions things; images include generated data: portraits.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; font-src 'self'; connect-src 'self' https://{$RTC_DOMAIN:localhost} wss://{$RTC_DOMAIN:localhost}; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		# The app asks for the microphone and the screen; it never needs these.
+		Permissions-Policy "geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=()"
+		-Server
+	}
+
+	handle /healthz {
+		respond 200
+	}
+
+	# Built files carry a content hash in their name: cache them for good. A file
+	# that is gone (an old tab after a release) is a 404, not the app shell.
+	handle /assets/* {
+		@built file
+		header @built Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# Everything else is the app shell, whatever the route. Always revalidate it,
+	# so a release reaches people on their next load.
+	handle {
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
