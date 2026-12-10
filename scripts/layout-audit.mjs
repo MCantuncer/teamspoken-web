@@ -553,6 +553,46 @@ async function main() {
           await settle(page, 3000)
         },
       })
+      // The sound of someone's shared screen, for me alone: the speaker beside the stream's title.
+      await screen('stream volume', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        shot: phone ? undefined : '18-stream-volume.png',
+        setup: async (page) => {
+          await joinCall(page)
+          await page.evaluate(() => window.demoCall.share('Leo'))
+          await page.locator('video').waitFor({ timeout: 10000 })
+          await settle(page, 3000)
+          await page.getByRole('button', { name: /^Volume of Leo’s screen/ }).click()
+          await settle(page, 500)
+          return '[role=dialog]'
+        },
+      })
+      // Full screen is the stream's box alone, the picture on black: in by the button, out and in
+      // again by double-click, as in any player.
+      await screen('stream in full screen', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        setup: async (page) => {
+          const inFullScreen = (yes) =>
+            page.waitForFunction(
+              (want) => (document.fullscreenElement?.querySelector('video') != null) === want,
+              yes,
+              { timeout: 5000 },
+            )
+          await joinCall(page)
+          await page.evaluate(() => window.demoCall.share('Leo'))
+          await page.locator('video').waitFor({ timeout: 10000 })
+          await settle(page, 3000)
+          await page.getByRole('button', { name: 'Full screen' }).click()
+          await inFullScreen(true)
+          await page.locator('video').dblclick()
+          await inFullScreen(false)
+          await page.locator('video').dblclick()
+          await inFullScreen(true)
+          await settle(page, 500)
+        },
+      })
       await screen('alone in a call', viewport, {
         who: alex,
         path: roomPath(friday, rooms.movies),

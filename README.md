@@ -49,10 +49,16 @@ sharing (`src/features/voice/screenShare.ts` has the numbers, `session.ts` appli
 Both capture the same thing (up to 1440p at 60 frames a second), so changing mode needs no new
 pick of the screen and nobody watching sees a break. A 720p layer goes out as well while someone
 needs it (a slow line, a phone, a small window); which layer a viewer gets follows the real pixels
-of the stream on their screen, so a Retina display gets the full picture. The codec is H.264 where the device encodes it in
-hardware, otherwise VP8. Tab or system audio comes along in stereo where the browser offers it
-(Chrome and Edge). The label above your own stream is what is being sent, read from the sender,
-not what is captured.
+of the stream on their screen, so a Retina display gets the full picture. The codec is H.264 where
+the device encodes it in hardware, otherwise VP8. Tab or system audio comes along in stereo where
+the browser offers it (Chrome and Edge). The label above your own stream is what is being sent,
+read from the sender, not what is captured.
+
+Watching, the stream's tools sit beside its title (`src/features/stage/StreamTools.tsx`). The
+speaker sets how loud that stream's sound is for you alone, apart from its owner's voice, and is
+remembered on the device; it shows only when the stream has sound. Full screen shows the picture
+alone on black: the button or a double-click goes in, Escape or a double-click comes out. It is
+left out where the browser has no element full screen (an iPhone).
 
 On a real call, `teamspoken.screenStats()` in the console of a dev build prints how the share is
 going out: the codec, whether the encoder is hardware, each layer's size, rate and bitrate, and
@@ -80,8 +86,8 @@ through the API (people in calls via signed LiveKit webhooks), and opens every s
 at 1440×900, 1280×720, 1920×1080 and 390×844: invites, rooms, long names and history, locked
 chat, menus, dialogs, toasts, voice unavailable, in a call, a live screen, alone in a call, the
 call controls after each has been pressed and while left pressed (muted, deafened), sharing your
-own screen in each mode and its mode menu, no rooms, no channel, the phone sheet. It fails on any
-of these:
+own screen in each mode and its mode menu, a stream's volume and full screen, no rooms, no channel,
+the phone sheet. It fails on any of these:
 
 - **inset**: text closer than 8 px to the edge of the box that paints around it (a highlighted
   row, a field, a button), at rest and while hovered; a placeholder wider than its field.
@@ -99,7 +105,7 @@ of these:
 - **focus**: a focus ring cut by a scrolling or clipping ancestor (every control is focused from
   the keyboard).
 
-`--shots <dir>` also writes the app screenshots (`01`–`17`, @2x), `--gallery <dir>` every screen
+`--shots <dir>` also writes the app screenshots (`01`–`18`, @2x), `--gallery <dir>` every screen
 for review, `--only <name>` and `--viewport 1440x900,390x844` narrow the run. Playwright is
 resolved from this project, `NODE_PATH` or `/opt/node-tools/node_modules`.
 
@@ -126,7 +132,7 @@ src/realtime/         the one WebSocket (backoff + reconnect) feeding the cache;
 src/features/dock/    channel dock: order (drag or Alt+Arrow), unread, in-call badge, add channel
 src/features/channel/ rooms sidebar, people in voice, channel menu, members and roles, invites
 src/features/room/    routes and redirects, the room screen (desktop and phone)
-src/features/stage/   the room's people, live screen share, quality label, volume, call controls
+src/features/stage/   the room's people, live screen share and its tools, volume, call controls
 src/features/chat/    history with paging, composer, chat lock, room menu
 src/features/voice/   the LiveKit session, push-to-talk
 src/components/       Face (portraits), dialogs, menu, icons; liquid-glass/ (vendored)

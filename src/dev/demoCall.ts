@@ -186,7 +186,10 @@ class DemoParticipant {
   }
 
   getTrackPublication(source: string) {
-    if (source !== Track.Source.ScreenShare || !this.scene) return undefined
+    if (!this.scene) return undefined
+    // Someone else's screen comes with its sound, as a shared tab does.
+    if (source === Track.Source.ScreenShareAudio) return this.isLocal ? undefined : { isMuted: false }
+    if (source !== Track.Source.ScreenShare) return undefined
     return { videoTrack: this.scene.track, isMuted: false }
   }
 

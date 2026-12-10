@@ -9,37 +9,53 @@ import { type ReactNode, useState } from 'react'
 import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider'
 import { voice } from '@/features/voice/session'
 
+type Props = {
+  userId: string
+  /** The popover's title: the person, or their screen. */
+  name: string
+  /** The sound of their shared screen instead of their voice. */
+  stream?: boolean
+  /** The trigger's content. A function gets the volume (0 to 100), to draw it. */
+  children: ReactNode | ((volume: number) => ReactNode)
+  /** The trigger's corners: a pill around a chip, a soft square around a portrait. */
+  shape?: string
+  /** The trigger's own look, in place of the quiet highlight a chip gets. */
+  className?: string
+}
+
 /**
- * Per-person volume, remembered on this device. The person's chip is the trigger; the popover is
- * a plain raised surface (glass is for the call controls).
+ * Per-person volume, remembered on this device: a person's voice (their chip is the trigger) or
+ * the sound of their shared screen (the speaker above the stream). The popover is a plain raised
+ * surface (glass is for the call controls).
  */
 export function VolumePopover({
   userId,
   name,
+  stream = false,
   children,
   shape = 'rounded-full',
-}: {
-  userId: string
-  name: string
-  children: ReactNode
-  /** The trigger's corners: a pill around a chip, a soft square around a portrait. */
-  shape?: string
-}) {
-  const [volume, setVolume] = useState(() => Math.round(voice.getVolume(userId) * 100))
+  className = 'hover:bg-white/[0.04]',
+}: Props) {
+  const [volume, setVolume] = useState(() =>
+    Math.round((stream ? voice.getStreamVolume(userId) : voice.getVolume(userId)) * 100),
+  )
   const change = (value: number) => {
     setVolume(value)
-    voice.setVolume(userId, value / 100)
+    if (stream) voice.setStreamVolume(userId, value / 100)
+    else voice.setVolume(userId, value / 100)
   }
   return (
     <Popover>
       <PopoverTrigger
-        aria-label={`Volume for ${name}, ${volume}%`}
-        className={`${shape} outline-none hover:bg-white/[0.04] focus-visible:ring-2 focus-visible:ring-(--ts-accent)`}
+        aria-label={`Volume ${stream ? 'of' : 'for'} ${name}, ${volume}%`}
+        title={stream ? 'Stream volume' : undefined}
+        className={`${shape} outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent) ${className}`}
       >
-        {children}
+        {typeof children === 'function' ? children(volume) : children}
       </PopoverTrigger>
       <PopoverContent
-        side="top"
+        side={stream ? 'bottom' : 'top'}
+        align={stream ? 'end' : 'center'}
         sideOffset={8}
         className="ts-panel z-50 flex w-64 flex-col gap-3 rounded-[14px] !bg-(--ts-raised) p-4 text-(--ts-text) outline-none"
       >
