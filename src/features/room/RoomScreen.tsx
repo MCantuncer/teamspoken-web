@@ -7,7 +7,9 @@ import { useShell } from '@/features/shell/shellContext'
 import { CallControls, JoinVoice } from '@/features/stage/CallControls'
 import { PeopleStrip } from '@/features/stage/PeopleStrip'
 import { RoomStage, Stage, StageNotices } from '@/features/stage/Stage'
+import { StreamTools } from '@/features/stage/StreamTools'
 import { StreamView } from '@/features/stage/StreamView'
+import { useFullscreen } from '@/features/stage/useFullscreen'
 import { useStage } from '@/features/stage/useStage'
 import { useIsPhone } from '@/lib/media'
 
@@ -32,6 +34,7 @@ export function RoomScreen({ channel, room }: { channel: MyChannel; room: Room }
 function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
   const shell = useShell()
   const stage = useStage(channel, room)
+  const fullscreen = useFullscreen<HTMLDivElement>()
   const { unreadChannels } = useUnreadChannels()
   const otherUnread = [...unreadChannels].some((id) => id !== channel.id)
   return (
@@ -48,14 +51,25 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
           <span className="truncate text-[13px] leading-4 text-(--ts-text-3)">{channel.name}</span>
           <h1 className="truncate text-[15px] leading-5 font-medium">{room.name}</h1>
         </div>
-        <span className="ml-auto flex items-center gap-3">
-          {stage.label && <span className="ts-mono text-(--ts-text-3)">{stage.label}</span>}
+        {/* A phone's header has room for the room's name or for the stream's numbers, not both:
+            the tools take the place of the `1080p60` label a wide screen shows. */}
+        <span className="ml-auto flex shrink-0 items-center gap-1">
+          {stage.mode === 'live' && (
+            <StreamTools
+              stage={stage}
+              compact
+              onFullscreen={fullscreen.supported ? fullscreen.toggle : undefined}
+            />
+          )}
           <RoomMenu channel={channel} room={room} />
         </span>
       </header>
       {stage.mode === 'live' && stage.hero ? (
         <>
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the button in the header does the same. */}
           <div
+            ref={fullscreen.ref}
+            onDoubleClick={fullscreen.supported ? fullscreen.toggle : undefined}
             className="ts-screen ts-screen-in w-full shrink-0 bg-black"
             style={{ aspectRatio: stage.aspect }}
           >

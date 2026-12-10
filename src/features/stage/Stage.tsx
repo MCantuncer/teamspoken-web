@@ -6,14 +6,15 @@ import { voice } from '@/features/voice/session'
 import { CallControls, JoinVoice } from './CallControls'
 import { PeopleStrip } from './PeopleStrip'
 import { RoomPeople } from './RoomPeople'
-import { ScreenModeMenu } from './ScreenModeMenu'
+import { StreamTools } from './StreamTools'
 import { StreamView } from './StreamView'
+import { useFullscreen } from './useFullscreen'
 import { type Stage as StageModel, stageCopy, useStage } from './useStage'
 
 /**
  * The centre column: the room. Live: the first shared screen fills the stage at its own aspect
- * ratio, nothing over its pixels, its title and real `1080p60` above (over my own screen: what is
- * being sent, and the choice of Smooth or Crisp), the people strip below.
+ * ratio, nothing over its pixels, its title, its tools (StreamTools) and real `1080p60` above (over
+ * my own screen: what is being sent), the people strip below.
  * Otherwise the room is its people: large portraits on the open canvas, which takes its light from
  * who is here (lib/wash.ts), with no box around them and Join voice right under them. In the call,
  * the controls sit centred at the bottom.
@@ -21,6 +22,7 @@ import { type Stage as StageModel, stageCopy, useStage } from './useStage'
 export function Stage({ channel, room }: { channel: MyChannel; room: Room }) {
   const stage = useStage(channel, room)
   const inCall = stage.here && stage.mode !== 'connecting'
+  const fullscreen = useFullscreen<HTMLDivElement>()
   return (
     // Top and bottom rows line up with the side panels: the header with theirs (border + 16 px),
     // the controls with the composer.
@@ -31,9 +33,14 @@ export function Stage({ channel, room }: { channel: MyChannel; room: Room }) {
           className="m-auto flex w-full flex-col"
           style={{ maxWidth: `calc((100cqh - 190px) * ${stage.aspect})` }}
         >
-          <StreamHeader stage={stage} />
+          <StreamHeader stage={stage} onFullscreen={fullscreen.supported ? fullscreen.toggle : undefined} />
+          {/* Full screen is this box alone: the picture on black, nothing over it. Double-click
+              goes in and out, as in any player. */}
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the button above does the same from the keyboard. */}
           <div
-            className="ts-screen ts-screen-in mt-3 w-full overflow-hidden rounded-[14px] bg-black"
+            ref={fullscreen.ref}
+            onDoubleClick={fullscreen.supported ? fullscreen.toggle : undefined}
+            className="ts-screen ts-screen-in mt-3 w-full overflow-hidden rounded-[14px] bg-black [&:fullscreen]:rounded-none"
             style={{ aspectRatio: stage.aspect }}
           >
             <StreamView
@@ -66,7 +73,7 @@ export function Stage({ channel, room }: { channel: MyChannel; room: Room }) {
   )
 }
 
-function StreamHeader({ stage }: { stage: StageModel }) {
+function StreamHeader({ stage, onFullscreen }: { stage: StageModel; onFullscreen?: () => void }) {
   const hero = stage.hero
   if (!hero) return null
   return (
@@ -81,7 +88,7 @@ function StreamHeader({ stage }: { stage: StageModel }) {
       </h2>
       <span className="flex items-center gap-3 text-[13px] text-(--ts-text-3)">
         <ScreenSwitcher stage={stage} />
-        {hero.isLocal && <ScreenModeMenu />}
+        <StreamTools stage={stage} onFullscreen={onFullscreen} />
         {stage.label && (
           <span className="ts-mono" title="Stream quality">
             {stage.label}

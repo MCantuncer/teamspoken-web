@@ -39,8 +39,14 @@ export type VoicePerson = {
   sharing: boolean
 }
 
-/** One live screen share. */
-export type VoiceScreen = { identity: string; name: string; isLocal: boolean; track: VideoTrack }
+/** One live screen share. `audio`: it carries sound (a tab's or the system's). */
+export type VoiceScreen = {
+  identity: string
+  name: string
+  isLocal: boolean
+  track: VideoTrack
+  audio: boolean
+}
 
 export type VoiceSnapshot = {
   status: VoiceStatus
@@ -81,6 +87,7 @@ const loadLiveKit = () => {
 }
 
 const VOLUMES_KEY = 'teamspoken.volumes'
+const STREAM_VOLUMES_KEY = 'teamspoken.streamVolumes'
 /** How often the speaking rings read the audio levels, and how much they smooth them. */
 const LEVEL_TICK_MS = 50
 const LEVEL_SMOOTHING_MS = 80
@@ -102,9 +109,9 @@ async function askH264(): Promise<EncoderAnswer> {
  */
 const clampVolume = (volume: number) => (Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1)
 
-function readVolumes(): Record<string, number> {
+function readVolumes(key: string): Record<string, number> {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(VOLUMES_KEY) ?? '{}')
+    const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? '{}')
     if (!parsed || typeof parsed !== 'object') return {}
     return Object.fromEntries(
       Object.entries(parsed)
@@ -155,7 +162,9 @@ class VoiceSession {
     screenMode: getSettings().screenMode,
   }
   private listeners = new Set<() => void>()
-  private volumes = readVolumes()
+  private volumes = readVolumes(VOLUMES_KEY)
+  /** The sound of each person's shared screen, apart from their voice. */
+  private streamVolumes = readVolumes(STREAM_VOLUMES_KEY)
   private pttHeld = false
   private audioSink: HTMLDivElement | null = null
   private levels = new Map<string, number>()
@@ -205,7 +214,13 @@ class VoiceSession {
         sharing: !!share && !share.isMuted,
       })
       if (track && !share.isMuted) {
-        screens.push({ identity: participant.identity, name, isLocal: participant.isLocal, track })
+        screens.push({
+          identity: participant.identity,
+          name,
+          isLocal: participant.isLocal,
+          track,
+          audio: !!participant.getTrackPublication(lk.Track.Source.ScreenShareAudio),
+        })
       }
     }
     const screen = room.localParticipant.isScreenShareEnabled
@@ -353,12 +368,16 @@ class VoiceSession {
     this.audioSink.append(track.attach())
   }
 
-  /** A person's voice at the volume chosen for them. Deafen silences it, and their stream's sound. */
+  /**
+   * A person's voice, and the sound of their shared screen, each at the volume chosen for it.
+   * Deafen silences both.
+   */
   private applyVolume(participant: RemoteParticipant) {
     const { deafened } = this.snapshot
-    participant.setVolume(deafened ? 0 : (this.volumes[participant.identity] ?? 1))
+    const { identity } = participant
+    participant.setVolume(deafened ? 0 : (this.volumes[identity] ?? 1))
     const streamAudio = this.lk?.Track.Source.ScreenShareAudio
-    if (streamAudio) participant.setVolume(deafened ? 0 : 1, streamAudio)
+    if (streamAudio) participant.setVolume(deafened ? 0 : (this.streamVolumes[identity] ?? 1), streamAudio)
   }
 
   /** The mic is open when not muted, not deafened, and (with push-to-talk) while the key is held. */
@@ -433,6 +452,21 @@ class VoiceSession {
   setVolume(identity: string, volume: number) {
     this.volumes = { ...this.volumes, [identity]: clampVolume(volume) }
     localStorage.setItem(VOLUMES_KEY, JSON.stringify(this.volumes))
+    const participant = this.room?.remoteParticipants.get(identity)
+    if (participant) this.applyVolume(participant)
+  }
+
+  getStreamVolume(identity: string) {
+    return this.streamVolumes[identity] ?? 1
+  }
+
+  /**
+   * How loud one person's shared screen is for me, 0 (silent) to 1 (as sent): remembered on this
+   * device, like their voice.
+   */
+  setStreamVolume(identity: string, volume: number) {
+    this.streamVolumes = { ...this.streamVolumes, [identity]: clampVolume(volume) }
+    localStorage.setItem(STREAM_VOLUMES_KEY, JSON.stringify(this.streamVolumes))
     const participant = this.room?.remoteParticipants.get(identity)
     if (participant) this.applyVolume(participant)
   }
