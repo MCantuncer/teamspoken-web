@@ -9,6 +9,7 @@ import { GlassButton } from '@/components/liquid-glass'
 import { markClass } from '@/features/dock/ChannelMark'
 import { CenteredCard, primaryButton } from './CenteredCard'
 
+const NICKNAME_MIN = 2
 const NICKNAME_MAX = 32
 
 /** `/invite/:code`: names the channel; a new user picks a nickname, a signed-in one just joins. */
@@ -18,6 +19,7 @@ export function InvitePage() {
   const client = useQueryClient()
   const me = useMe()
   const [nickname, setNickname] = useState('')
+  const [tooShort, setTooShort] = useState(false)
 
   const invite = useQuery({
     queryKey: ['invite', code],
@@ -82,6 +84,7 @@ export function InvitePage() {
     return (
       <CenteredCard
         lead={lead}
+        color={channel.color}
         title={`Join ${channel.name}`}
         description={`You’re signed in as ${me.data.nickname}.`}
       >
@@ -104,18 +107,31 @@ export function InvitePage() {
     )
   }
 
-  const submit = (event: FormEvent) => {
+  // The button stays live (a greyed-out one reads as a broken page); a short name gets a line.
+  const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (nickname.trim().length >= 2) join.mutate()
+    if (nickname.trim().length >= NICKNAME_MIN) return join.mutate()
+    setTooShort(true)
+    event.currentTarget.querySelector('input')?.focus()
   }
+  const problem = tooShort
+    ? `Use at least ${NICKNAME_MIN} characters.`
+    : join.isError
+      ? errorCode(join.error) === 'nickname_taken'
+        ? 'That nickname is taken. Try another.'
+        : errorCode(join.error) === 'invalid_invite'
+          ? 'This invite was just used up. Ask for a fresh link.'
+          : join.error.message || 'Could not join. Try again.'
+      : null
 
   return (
     <CenteredCard
       lead={lead}
+      color={channel.color}
       title={`Join ${channel.name}`}
       description="Pick the name people will see. You can change it later."
     >
-      <form className="flex flex-col gap-3" onSubmit={submit}>
+      <form className="flex flex-col gap-3" noValidate onSubmit={submit}>
         <label htmlFor="nickname" className="sr-only">
           Nickname
         </label>
@@ -126,29 +142,23 @@ export function InvitePage() {
           // biome-ignore lint/a11y/noAutofocus: the page's one field, its one task.
           autoFocus
           autoComplete="nickname"
-          minLength={2}
+          minLength={NICKNAME_MIN}
           maxLength={NICKNAME_MAX}
           placeholder="Your nickname"
           value={nickname}
-          onChange={(event) => setNickname(event.target.value)}
-          aria-invalid={join.isError || undefined}
-          aria-describedby={join.isError ? 'join-error' : undefined}
+          onChange={(event) => {
+            setNickname(event.target.value)
+            setTooShort(false)
+          }}
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem ? 'join-error' : undefined}
         />
-        {join.isError && (
-          <p id="join-error" role="alert" className="text-[13px] text-(--ts-text-2)">
-            {errorCode(join.error) === 'nickname_taken'
-              ? 'That nickname is taken. Try another.'
-              : errorCode(join.error) === 'invalid_invite'
-                ? 'This invite was just used up. Ask for a fresh link.'
-                : join.error.message || 'Could not join. Try again.'}
+        {problem && (
+          <p id="join-error" role="alert" className="text-[13px] leading-5 text-(--ts-text-2)">
+            {problem}
           </p>
         )}
-        <GlassButton
-          type="submit"
-          material="tinted"
-          className={primaryButton}
-          disabled={join.isPending || nickname.trim().length < 2}
-        >
+        <GlassButton type="submit" material="tinted" className={primaryButton} disabled={join.isPending}>
           {join.isPending ? 'Joining…' : 'Join'}
         </GlassButton>
       </form>

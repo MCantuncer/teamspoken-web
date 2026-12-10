@@ -33,19 +33,19 @@ export function DialogDescription(props: ComponentProps<typeof GlassDialogDescri
 }
 
 /**
- * The pane, more opaque and frosted than the kit's default so the busy stage behind does not
- * read through the text (at 0.82 its words still ghosted through a list of members). On the
- * app's spacing scale: the content 24 px in from the edge, the answers 16 px from the sides and
- * the bottom, and corners of 20 + 16 = 36 px so the pane's curve runs with the 40 px answers'
- * curve (the kit's 22 / 14 / 38 are Apple's alert).
+ * The pane, in the app's own dark rather than the kit's black, and more opaque and frosted than
+ * the kit's default so the stage behind (portraits, the accent button) does not read through the
+ * text. On the app's spacing scale: the content 24 px in from the edge, the answers 16 px from the
+ * sides and the bottom, and corners of 20 + 16 = 36 px so the pane's curve runs with the 40 px
+ * answers' curve (the kit's 22 / 14 / 38 are Apple's alert).
  */
 export function DialogContent(props: ComponentProps<typeof GlassDialogContent>) {
   return (
     <GlassDialogContent
-      tint={0.9}
-      blur={18}
+      tint={0.94}
+      blur={24}
       {...props}
-      className={`!rounded-[36px] !px-6 !pt-6 !pb-4 ${props.className ?? ''}`}
+      className={`!rounded-[36px] !px-6 !pt-6 !pb-4 [--glass-tint:#17171a] ${props.className ?? ''}`}
     />
   )
 }
@@ -66,9 +66,9 @@ export function DialogCancel(props: ComponentProps<typeof GlassDialogClose>) {
   return <GlassDialogClose {...props} className={`${answer} ${props.className ?? ''}`} />
 }
 
-/** A plain field on the pane: 40 px, the app's input look. */
+/** A one-line field: a 40 px capsule, the shape of the buttons it always sits with. */
 export const fieldClass =
-  'ts-input h-10 w-full rounded-lg border border-(--ts-line) bg-(--ts-raised) px-3 text-[15px] text-(--ts-text) shadow-[inset_0_1px_2px_rgb(0_0_0/0.3)] placeholder:text-(--ts-text-3)'
+  'ts-input h-10 w-full rounded-full border border-(--ts-line) bg-(--ts-raised) px-4 text-[15px] text-(--ts-text) shadow-[inset_0_1px_2px_rgb(0_0_0/0.3)] placeholder:text-(--ts-text-3)'
 
 export type Confirm = ReturnType<typeof createConfirm>
 

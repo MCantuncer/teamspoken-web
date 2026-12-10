@@ -4,7 +4,6 @@ import { Navigate, Outlet, useParams } from 'react-router'
 import { canManage, useChannel, useChannels, useRooms } from '@/api/queries'
 import type { MyChannel } from '@/api/types'
 import { Icon } from '@/components/Icon'
-import { Panel } from '@/components/Panel'
 import { RoomSidebar } from '@/features/channel/RoomSidebar'
 import { ChannelMark, markClass, markFocus } from '@/features/dock/ChannelMark'
 import { useShell } from '@/features/shell/shellContext'
@@ -88,7 +87,7 @@ function NoChannels() {
       <button
         type="button"
         onClick={shell.openAddChannel}
-        className="mt-4 inline-flex h-10 items-center gap-2 rounded-full bg-(--ts-text) px-4 text-[13px] font-medium text-(--ts-bg) outline-none hover:brightness-90 focus-visible:ring-2 focus-visible:ring-(--ts-accent) focus-visible:ring-offset-2 focus-visible:ring-offset-(--ts-bg)"
+        className="mt-6 inline-flex h-10 items-center gap-2 rounded-full bg-(--ts-text) px-4 text-[13px] font-medium text-(--ts-bg) outline-none hover:brightness-90 focus-visible:ring-2 focus-visible:ring-(--ts-accent) focus-visible:ring-offset-2 focus-visible:ring-offset-(--ts-bg)"
       >
         <Icon icon={PlusSignIcon} size={14} />
         Add a channel
@@ -117,11 +116,12 @@ function EmptyCenter({
       <main
         className={`grid min-h-0 flex-1 place-items-center p-4 ${from === 2 ? 'col-[2/-1]' : 'col-[3/-1]'}`}
       >
-        <Panel className="w-full max-w-[420px] items-center text-center">
-          <p className="text-[15px] font-medium">{title}</p>
+        {/* On the open canvas, with no box: the same voice as an empty room's stage. */}
+        <div className="flex w-full max-w-[420px] flex-col items-center text-center">
+          <p className="text-[15px] leading-5 font-medium">{title}</p>
           <p className="mt-1 text-[13px] leading-5 text-(--ts-text-2)">{body}</p>
           {children}
-        </Panel>
+        </div>
       </main>
     </>
   )

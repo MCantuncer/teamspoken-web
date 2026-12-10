@@ -29,7 +29,7 @@ createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
-      <GlassToaster side="top" align="end" aria-label="Notifications">
+      <GlassToaster side="top" align="center" aria-label="Notifications">
         {/* The kit's parts in the app's type: 15 / 13 px at weight 500 / 400 (its own are 14 px
             semibold), and a description that wraps anywhere, so a link never runs out of it. */}
         {() => (

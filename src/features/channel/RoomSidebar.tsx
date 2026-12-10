@@ -152,9 +152,10 @@ function RoomRow({
 function VoiceMemberRow({ row, entering }: { row: VoiceRow; entering: boolean }) {
   return (
     <li className={entering ? 'ts-enter-row' : ''}>
-      {/* The wrapper is what the row's opening animates; the row inside keeps its 40 px. */}
+      {/* The wrapper is what the row's opening animates; the row inside keeps its 32 px: closer
+          together than the 40 px rooms, so the people read as belonging to the room above. */}
       <div>
-        <div className="flex h-10 items-center gap-3 pr-3 pl-6">
+        <div className="flex h-8 items-center gap-3 pr-3 pl-6">
           <Face userId={row.userId} color={row.color} size={24} speaking={row.speaking} />
           <span
             className={`truncate text-[13px] ${row.speaking ? 'text-(--ts-text)' : 'text-(--ts-text-2)'}`}

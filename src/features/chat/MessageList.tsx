@@ -23,6 +23,7 @@ export function MessageList({ room, members }: { room: Room; members: Map<string
   const arrivals = useArrivals(
     flat.map((message) => message.id),
     (id, seen) => [...seen].every((other) => other < id),
+    !messages.isPending,
   )
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = messages
@@ -130,7 +131,7 @@ function Group({
           {group.messages.map((message) => (
             <p
               key={message.id}
-              className={`mt-1 text-[15px] leading-[22px] break-words whitespace-pre-wrap text-(--ts-text-2) ${
+              className={`mt-1 text-[15px] leading-[22px] break-words whitespace-pre-wrap text-(--ts-text) ${
                 message.id !== first.id && arrivals.has(message.id) ? 'ts-arrive' : ''
               }`}
             >

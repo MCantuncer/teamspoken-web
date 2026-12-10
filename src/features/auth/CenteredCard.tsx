@@ -1,17 +1,23 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
+import { colorWash } from '@/lib/wash'
 
 type Props = {
   title: ReactNode
   description?: ReactNode
   /** Above the title: the channel's mark, say. */
   lead?: ReactNode
+  /** A channel's colour: the canvas behind the panel takes its light. */
+  color?: string
   children?: ReactNode
 }
 
 /** One plain panel in the middle of the canvas, for screens with one task. */
-export function CenteredCard({ title, description, lead, children }: Props) {
+export function CenteredCard({ title, description, lead, color, children }: Props) {
+  const wash = color ? colorWash(color) : null
+  const style =
+    wash && ({ '--ts-wash-l': wash.left, '--ts-wash-r': wash.right, '--ts-wash-y': '50%' } as CSSProperties)
   return (
-    <main className="ts grid place-items-center overflow-y-auto p-4">
+    <main className="ts grid place-items-center overflow-y-auto p-4" style={style ?? undefined}>
       <section className="ts-panel flex w-full max-w-[380px] flex-col gap-4 rounded-[14px] p-6">
         {lead}
         <div className="flex flex-col gap-1">
