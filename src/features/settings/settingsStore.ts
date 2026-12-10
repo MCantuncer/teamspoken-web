@@ -6,6 +6,8 @@ export type Settings = {
   pushToTalkKey: string
   inputDeviceId: string
   outputDeviceId: string
+  /** Noise suppression in calls (the browser's for now; DeepFilterNet in step 3). */
+  noiseSuppression: boolean
 }
 
 const KEY = 'teamspoken.settings'
@@ -14,6 +16,7 @@ const DEFAULTS: Settings = {
   pushToTalkKey: 'Backquote',
   inputDeviceId: 'default',
   outputDeviceId: 'default',
+  noiseSuppression: true,
 }
 
 function read(): Settings {

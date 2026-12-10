@@ -1,0 +1,592 @@
+#!/usr/bin/env node
+// Layout audit: starts a throwaway API + Vite, seeds the brief's scenario through the API, opens
+// every screen and state at 1440×900, 1280×720, 1920×1080 and 390×844, and checks measurable
+// layout rules (see scripts/audit/measure.mjs). Exits 1 when a rule is broken.
+//
+//   pnpm audit:layout                       # check everything
+//   pnpm audit:layout --shots <dir>         # also write the @2x app screenshots (01–15) to <dir>
+//   pnpm audit:layout --only room --viewport 1440x900
+//
+// Needs Playwright (resolved from this project, then NODE_PATH, then /opt/node-tools/node_modules)
+// and the API checkout beside this one (or TEAMSPOKEN_API_DIR).
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { join, resolve } from 'node:path'
+import { focusRingProblem, headerLines, measurePage } from './audit/measure.mjs'
+import { seed } from './audit/seed.mjs'
+import { startStack } from './audit/stack.mjs'
+
+function loadPlaywright() {
+  const require = createRequire(import.meta.url)
+  const places = [
+    import.meta.url,
+    ...(process.env.NODE_PATH ?? '')
+      .split(':')
+      .filter(Boolean)
+      .map((dir) => join(dir, 'noop.js')),
+    '/opt/node-tools/node_modules/noop.js',
+  ]
+  for (const place of places) {
+    try {
+      return (place === import.meta.url ? require : createRequire(place))('playwright')
+    } catch {}
+  }
+  throw new Error('Playwright not found. Install it, or set NODE_PATH to a node_modules that has it.')
+}
+
+const args = process.argv.slice(2)
+const option = (name) => {
+  const index = args.indexOf(name)
+  return index >= 0 ? args[index + 1] : undefined
+}
+const shotsDir = option('--shots') ? resolve(option('--shots')) : null
+/** Every screen, at 2x, for reviewing by eye. */
+const galleryDir = option('--gallery') ? resolve(option('--gallery')) : null
+const only = option('--only')
+const onlyViewports = option('--viewport')?.split(',')
+const verbose = args.includes('--verbose')
+
+const SCALE = [0, 4, 8, 12, 16, 24, 32, 48]
+const RULES = { scale: SCALE, minInset: 8, minTarget: 32 }
+const VIEWPORTS = [
+  { name: '1440x900', width: 1440, height: 900 },
+  { name: '1280x720', width: 1280, height: 720 },
+  { name: '1920x1080', width: 1920, height: 1080 },
+  { name: '390x844', width: 390, height: 844, phone: true },
+]
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+
+/** Lets motion settle (enter animations are 240–300 ms; the dialog spring 600 ms). */
+async function settle(page, ms = 700) {
+  await page.evaluate(() => document.fonts.ready)
+  await sleep(ms)
+}
+
+async function rest(page) {
+  await page.mouse.move(1, 1)
+}
+
+const failures = []
+let checked = 0
+
+let lap = Date.now()
+function report(screen, viewport, problems) {
+  checked++
+  const seconds = ((Date.now() - lap) / 1000).toFixed(1)
+  lap = Date.now()
+  const label = `${screen} @ ${viewport}${verbose ? ` (${seconds} s)` : ''}`
+  if (!problems.length) {
+    console.log(`  ok    ${label}`)
+    return
+  }
+  console.log(`  FAIL  ${label}`)
+  for (const problem of problems) {
+    console.log(`        [${problem.rule}] ${problem.where}: ${problem.detail}`)
+    failures.push({ screen, viewport, ...problem })
+  }
+}
+
+/** Every check that runs on a screen; `scope` limits them to a dialog or a menu. */
+async function audit(page, { scope, hover = [], headers = false, focus = true } = {}) {
+  const problems = await page.evaluate(measurePage, { ...RULES, scope })
+
+  // Hover states: each row's highlight, measured while the pointer is on it.
+  for (const selector of hover) {
+    const rows = await page.locator(selector).all()
+    for (const row of rows) {
+      if (!(await row.isVisible())) continue
+      await row.hover()
+      await sleep(180)
+      const handle = await row.elementHandle()
+      await handle.evaluate((el) => el.setAttribute('data-audit-hovered', ''))
+      const found = await page.evaluate(measurePage, {
+        ...RULES,
+        scope: '[data-audit-hovered]',
+        rules: ['inset', 'rows'],
+      })
+      await handle.evaluate((el) => el.removeAttribute('data-audit-hovered'))
+      for (const problem of found) problems.push({ ...problem, detail: `on hover: ${problem.detail}` })
+    }
+    await rest(page)
+  }
+
+  // Header lines: the three columns' titles, the dock's first mark, and the bottom row line up.
+  if (headers) {
+    const lines = await page.evaluate(headerLines)
+    const near = (a, b) => a == null || b == null || Math.abs(a - b) <= 0.75
+    const sheet = headers === 'sheet'
+    if (sheet) lines.chatTitle = lines.composer = lines.controls = lines.dockLast = null
+    if (sheet) lines.panelTops = lines.panelBottoms = []
+    if (!near(lines.sidebarTitle, lines.chatTitle))
+      problems.push({
+        rule: 'align',
+        where: 'headers',
+        detail: `rooms title at ${lines.sidebarTitle}, chat title at ${lines.chatTitle}`,
+      })
+    if (!near(lines.sidebarTitle, lines.dockFirst))
+      problems.push({
+        rule: 'align',
+        where: 'headers',
+        detail: `rooms title at ${lines.sidebarTitle}, first channel mark at ${lines.dockFirst}`,
+      })
+    if (!near(lines.composer, lines.dockLast))
+      problems.push({
+        rule: 'align',
+        where: 'bottom row',
+        detail: `composer centre at ${lines.composer}, profile button at ${lines.dockLast}`,
+      })
+    if (!near(lines.composer, lines.controls))
+      problems.push({
+        rule: 'align',
+        where: 'bottom row',
+        detail: `composer centre at ${lines.composer}, controls at ${lines.controls}`,
+      })
+    if (new Set(lines.panelTops).size > 1)
+      problems.push({
+        rule: 'align',
+        where: 'panels',
+        detail: `panel tops differ: ${lines.panelTops.join(', ')}`,
+      })
+    if (new Set(lines.panelBottoms).size > 1)
+      problems.push({
+        rule: 'align',
+        where: 'panels',
+        detail: `panel bottoms differ: ${lines.panelBottoms.join(', ')}`,
+      })
+  }
+
+  // Focus rings: each control focused from the keyboard; its ring must not be cut by a scroller.
+  if (focus) {
+    await page.keyboard.press('Shift')
+    // The check goes into the page as source (a function cannot cross into it as an argument).
+    await page.evaluate(`window.__auditRing = ${focusRingProblem}`)
+    const found = await page.evaluate(
+      ({ scope }) => {
+        const ringProblem = window.__auditRing
+        const out = []
+        const root = document.querySelector(scope ?? 'body')
+        if (!root) return out
+        const controls = root.querySelectorAll(
+          'a[href], button, input, textarea, [role=menuitem], [tabindex="0"]',
+        )
+        for (const el of controls) {
+          const box = el.getBoundingClientRect()
+          if (!box.width || !box.height || el.closest('[inert], [aria-hidden=true], [data-glass-toast]'))
+            continue
+          el.focus({ preventScroll: true })
+          if (document.activeElement !== el || !el.matches(':focus-visible')) continue
+          const result = ringProblem(el)
+          const name = el.getAttribute('aria-label') || el.textContent.trim().slice(0, 30)
+          if (result?.cut)
+            out.push({
+              rule: 'focus',
+              where: name,
+              detail: `focus ring cut on the ${result.cut} by ${result.by}`,
+            })
+        }
+        document.activeElement?.blur()
+        return out
+      },
+      { scope },
+    )
+    problems.push(...found)
+  }
+  return problems
+}
+
+async function main() {
+  const { chromium } = loadPlaywright()
+  console.log('Starting the API and Vite…')
+  const stack = await startStack()
+  const cleanup = () => stack.stop()
+  process.on('SIGINT', () => {
+    cleanup()
+    process.exit(130)
+  })
+
+  try {
+    console.log('Seeding…')
+    const data = await seed(stack)
+    const { alex, sam, jo, maya, friday, weekend, rooms } = data
+    const browser = await chromium.launch()
+    const url = (path) => `${stack.web}${path}`
+
+    async function open(viewport, who, path, scale = 1) {
+      const context = await browser.newContext({
+        viewport: { width: viewport.width, height: viewport.height },
+        deviceScaleFactor: scale,
+        reducedMotion: 'no-preference',
+      })
+      if (who) await context.addCookies([who.cookieFor(stack.web)])
+      // The demo call: people take turns, and no one shares a screen until a screen asks for it.
+      await context.addInitScript(() => {
+        if (!localStorage.getItem('teamspoken.demo')) localStorage.setItem('teamspoken.demo', 'talk')
+      })
+      const page = await context.newPage()
+      page.on('pageerror', (error) => console.log(`        page error: ${error.message}`))
+      await page.goto(url(path))
+      await page.waitForLoadState('networkidle').catch(() => {})
+      await settle(page)
+      return { page, context }
+    }
+
+    const shoot = async (page, file, options = {}) => {
+      if (!shotsDir) return
+      await rest(page)
+      await sleep(400)
+      mkdirSync(shotsDir, { recursive: true })
+      await page.screenshot({ path: join(shotsDir, file), ...options })
+      console.log(`        wrote ${file}`)
+    }
+
+    const want = (name) => !only || name.includes(only)
+    const viewports = VIEWPORTS.filter((v) => !onlyViewports || onlyViewports.includes(v.name))
+    const roomPath = (channel, room) => `/c/${channel}/r/${room.id}`
+    const shotScale = (viewport) =>
+      (shotsDir && viewport.name === '1440x900') || (shotsDir && viewport.phone) ? 2 : 1
+
+    /** One screen: open it, set it up, check it, and take its picture at the screenshot size. */
+    async function screen(name, viewport, { who, path, setup, check = {}, shot, shotOptions }) {
+      if (!want(name)) return
+      const { page, context } = await open(
+        viewport,
+        who,
+        path,
+        galleryDir ? 2 : shot ? shotScale(viewport) : 1,
+      )
+      try {
+        const scope = (await setup?.(page)) ?? undefined
+        await settle(page, 150)
+        await rest(page)
+        if (shot && (viewport.name === '1440x900' || viewport.phone)) await shoot(page, shot, shotOptions)
+        if (galleryDir) {
+          await rest(page)
+          mkdirSync(galleryDir, { recursive: true })
+          const slug = name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()
+          await page.screenshot({ path: join(galleryDir, `${viewport.name}-${slug}.png`) })
+        }
+        const problems = await audit(page, { scope, ...check })
+        report(name, viewport.name, problems)
+      } catch (error) {
+        report(name, viewport.name, [{ rule: 'error', where: name, detail: error.message.split('\n')[0] }])
+      } finally {
+        await context.close()
+      }
+    }
+
+    const sidebarRows = '[data-panel=rooms] [data-row]'
+    const menuItems = '[role=menuitem]'
+
+    // Invites first: Alex is not in Weekend crew yet.
+    for (const viewport of viewports) {
+      const phone = viewport.phone
+      await screen('invite (new user)', viewport, {
+        path: `/invite/${data.weekendCode}`,
+        shot: phone ? undefined : '01-invite.png',
+      })
+      await screen('invite (signed in)', viewport, { who: alex, path: `/invite/${data.weekendCode}` })
+    }
+    await alex.post(`/invites/${data.weekendCode}/accept`)
+
+    for (const viewport of viewports) {
+      const phone = viewport.phone
+      console.log(`\n${viewport.name}`)
+      const headers = !phone
+
+      await screen('room chat', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { headers, hover: phone ? [] : [sidebarRows] },
+        shot: phone ? '08-phone.png' : '02-room-chat.png',
+      })
+
+      if (!phone && want('room row detail') && shotsDir && viewport.name === '1440x900') {
+        const { page, context } = await open(viewport, alex, roomPath(friday, rooms.gameNight), 3)
+        await page.locator(sidebarRows, { hasText: 'Study' }).first().hover()
+        await sleep(300)
+        const list = await page.locator('[data-panel=rooms]').boundingBox()
+        const add = await page.locator('[data-panel=rooms] [data-row]', { hasText: 'Add room' }).boundingBox()
+        mkdirSync(shotsDir, { recursive: true })
+        await page.screenshot({
+          path: join(shotsDir, '11-room-row-detail.png'),
+          clip: { x: list.x, y: list.y, width: list.width, height: add.y + add.height + 16 - list.y },
+        })
+        console.log('        wrote 11-room-row-detail.png')
+        await context.close()
+      }
+
+      await screen('locked room (member)', viewport, {
+        who: sam,
+        path: roomPath(friday, rooms.movies),
+        check: { headers },
+        shot: phone ? undefined : '03-locked-room.png',
+      })
+      await screen('locked room (admin)', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.movies),
+        check: { headers },
+      })
+      await screen('long history', viewport, {
+        who: alex,
+        path: roomPath(weekend, rooms.history),
+        check: { headers },
+        setup: async (page) => {
+          // Scroll to the top: the older page loads above.
+          await page.locator('[role=log]').evaluate((el) => {
+            el.scrollTop = -el.scrollHeight
+          })
+          await settle(page, 800)
+        },
+      })
+      await screen('long names and messages', viewport, {
+        who: alex,
+        path: roomPath(weekend, rooms.longRoom),
+        check: { headers, hover: phone ? [] : [sidebarRows] },
+      })
+      await screen('channel with no rooms', viewport, {
+        who: data.leo,
+        path: `/c/${data.bookClub}`,
+        check: { hover: phone ? [] : [sidebarRows] },
+      })
+      await screen('dock and room unread', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { headers },
+        shot: phone ? undefined : '04-dock-unread.png',
+        setup: async (page) => {
+          await maya.post(`/rooms/${rooms.history.id}/messages`, { body: 'anyone free on Saturday?' })
+          await maya.post(`/rooms/${rooms.lounge.id}/messages`, { body: 'Lounge is open' })
+          await page.waitForSelector(phone ? '[data-testid=unread-dot]' : '[data-testid=room-unread]', {
+            timeout: 5000,
+          })
+          await settle(page, 400)
+        },
+      })
+      await screen('channel menu', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { hover: [menuItems] },
+        shot: phone ? undefined : '05-channel-menu.png',
+        setup: async (page) => {
+          if (phone) {
+            await page.getByRole('button', { name: /Channels and rooms/ }).click()
+            await settle(page, 400)
+          }
+          await page.getByRole('button', { name: 'Channel options' }).click()
+          await settle(page, 400)
+          return '[role=menu]'
+        },
+      })
+      await screen('room menu', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { hover: [menuItems] },
+        setup: async (page) => {
+          await page.getByRole('button', { name: 'Room options' }).click()
+          await settle(page, 400)
+          return '[role=menu]'
+        },
+      })
+      await screen('members dialog', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        shot: phone ? undefined : '06-members.png',
+        setup: async (page) => {
+          if (phone) {
+            await page.getByRole('button', { name: /Channels and rooms/ }).click()
+            await settle(page, 400)
+          }
+          await page.getByRole('button', { name: 'Channel options' }).click()
+          await page.getByRole('menuitem', { name: 'Members' }).click()
+          await settle(page)
+          return '[role=dialog]:not([aria-label="Channels and rooms"])'
+        },
+      })
+      await screen('member options', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { hover: [menuItems] },
+        setup: async (page) => {
+          if (phone) {
+            await page.getByRole('button', { name: /Channels and rooms/ }).click()
+            await settle(page, 400)
+          }
+          await page.getByRole('button', { name: 'Channel options' }).click()
+          await page.getByRole('menuitem', { name: 'Members' }).click()
+          await settle(page)
+          await page.getByRole('button', { name: 'Options for Leo' }).click()
+          await settle(page, 400)
+          return '[role=menu]'
+        },
+      })
+      for (const [label, item, scopeName] of [
+        ['rename channel dialog', 'Rename channel', 'channel'],
+        ['invite toast', 'Invite people', 'toast'],
+        ['delete channel confirm', 'Delete channel', 'alert'],
+      ]) {
+        await screen(label, viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          setup: async (page) => {
+            if (phone) {
+              await page.getByRole('button', { name: /Channels and rooms/ }).click()
+              await settle(page, 400)
+            }
+            await page.getByRole('button', { name: 'Channel options' }).click()
+            await page.getByRole('menuitem', { name: item }).click()
+            await settle(page)
+            if (scopeName === 'toast') return undefined
+            return scopeName === 'alert'
+              ? '[role=alertdialog]'
+              : '[role=dialog]:not([aria-label="Channels and rooms"])'
+          },
+        })
+      }
+      await screen('rename room dialog', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        setup: async (page) => {
+          await page.getByRole('button', { name: 'Room options' }).click()
+          await page.getByRole('menuitem', { name: 'Rename room' }).click()
+          await settle(page)
+          return '[role=dialog]'
+        },
+      })
+      if (!phone)
+        await screen('new room dialog', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          setup: async (page) => {
+            await page.locator('[data-panel=rooms] [data-row]', { hasText: 'Add room' }).click()
+            await settle(page)
+            return '[role=dialog]'
+          },
+        })
+      await screen('add channel dialog', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        setup: async (page) => {
+          if (phone) {
+            await page.getByRole('button', { name: /Channels and rooms/ }).click()
+            await settle(page, 400)
+          }
+          await page.getByRole('button', { name: 'Create or join a channel' }).click()
+          await settle(page)
+          await page.getByPlaceholder('Paste an invite link').fill('nope')
+          await page.getByRole('button', { name: 'Join', exact: true }).click()
+          await settle(page, 300)
+          return '[role=dialog]:not([aria-label="Channels and rooms"])'
+        },
+      })
+      await screen('settings dialog', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        setup: async (page) => {
+          if (phone) {
+            await page.getByRole('button', { name: /Channels and rooms/ }).click()
+            await settle(page, 400)
+          }
+          await page.getByRole('button', { name: /profile and settings/ }).click()
+          await settle(page)
+          await page
+            .getByRole('switch', { name: 'Push to talk' })
+            .click()
+            .catch(() => {})
+          await settle(page, 300)
+          return '[role=dialog]:not([aria-label="Channels and rooms"])'
+        },
+      })
+      await screen('voice unavailable', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { headers },
+        shot: phone ? undefined : '07-voice-unavailable.png',
+        setup: async (page) => {
+          await page.evaluate(() => localStorage.setItem('teamspoken.demo', 'down'))
+          await page.getByRole('button', { name: /Join voice/ }).click()
+          // The toast's title; the same words are also announced to screen readers.
+          await page.getByText('Couldn’t join voice').first().waitFor({ timeout: 15000 })
+          await settle(page, 900)
+        },
+      })
+      // The call itself, played by the demo call: Maya speaking, Sam muted, then Leo's screen.
+      const joinCall = async (page) => {
+        await page.getByRole('button', { name: /Join voice/ }).click()
+        await page.getByRole('button', { name: 'Leave call' }).waitFor({ timeout: 15000 })
+        // The pointer is where Join voice was: off it, so the glass under it springs back to rest.
+        await rest(page)
+        await page.evaluate(() => window.demoCall.speak('Maya'))
+        await settle(page, 1500)
+      }
+      await screen('in a call', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { headers },
+        shot: phone ? '14-phone-call.png' : '12-call.png',
+        setup: joinCall,
+      })
+      await screen('live screen in a call', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { headers },
+        shot: phone ? '15-phone-live.png' : '13-live.png',
+        setup: async (page) => {
+          await joinCall(page)
+          await page.evaluate(() => window.demoCall.share('Leo'))
+          await page.locator('video').waitFor({ timeout: 10000 })
+          // The stream's light crossfades in over 1.2 s after its first frame is read.
+          await settle(page, 3000)
+        },
+      })
+      await screen('alone in a call', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.movies),
+        check: { headers },
+        setup: joinCall,
+      })
+      if (phone) {
+        await screen('phone navigation sheet', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          check: { headers: 'sheet', hover: ['[aria-label="Channels and rooms"] [data-row]'] },
+          shot: '09-phone-navigation.png',
+          setup: async (page) => {
+            await page.getByRole('button', { name: /Channels and rooms/ }).click()
+            await settle(page, 500)
+          },
+        })
+      }
+      await screen('not in a channel (removed)', viewport, {
+        who: jo,
+        path: `/c/${friday}`,
+        shot: phone ? undefined : '10-kicked.png',
+        setup: async (page) => {
+          await page.getByRole('log').waitFor({ timeout: 10000 })
+          await alex.del(`/channels/${friday}/members/${jo.user.id}`)
+          await page.getByText('You’re not in a channel').waitFor({ timeout: 10000 })
+          await settle(page, 900)
+        },
+      })
+      // Jo comes back for the next size.
+      await jo.post(`/invites/${data.fridayCode}/accept`)
+    }
+
+    await browser.close()
+  } finally {
+    cleanup()
+  }
+
+  const outFile = join(import.meta.dirname, '..', 'node_modules', '.layout-audit.json')
+  writeFileSync(outFile, JSON.stringify(failures, null, 2))
+  console.log(
+    `\n${checked} screen checks, ${failures.length} problems${failures.length ? ` (also in ${outFile})` : ''}.`,
+  )
+  if (verbose) console.log(JSON.stringify(failures, null, 2))
+  process.exit(failures.length ? 1 : 0)
+}
+
+main().catch((error) => {
+  console.error(error)
+  process.exit(1)
+})

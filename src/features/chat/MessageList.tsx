@@ -1,21 +1,30 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { useMessages, useUserMap } from '@/api/queries'
-import { formatDay } from '@/lib/format'
-import { groupMessages } from './groupMessages'
-import { MessageGroupView } from './MessageGroupView'
+import { useMessages } from '@/api/queries'
+import type { Member, Room } from '@/api/types'
+import { Face } from '@/components/Face'
+import { formatDay, formatFull, formatTime } from '@/lib/format'
+import { useArrivals } from '@/lib/useArrivals'
+import { groupMessages, type MessageGroup } from './groupMessages'
 
 /**
- * The room's messages. The scroller is `flex-col-reverse`, so it starts at the bottom, stays
- * there as messages arrive, and keeps its place when older pages load above.
+ * A room's history, oldest at the top. The scroller is `flex-col-reverse`, so it opens at the
+ * newest message, stays there as messages arrive, and keeps its place when an older page loads
+ * above (at the top, by scrolling up). New messages rise into place.
  */
-export function MessageList({ roomId, roomName }: { roomId: string; roomName: string }) {
-  const messages = useMessages(roomId)
-  const users = useUserMap()
-  const sentinel = useRef<HTMLDivElement>(null)
+export function MessageList({ room, members }: { room: Room; members: Map<string, Member> }) {
+  const messages = useMessages(room.id)
+  const sentinel = useRef<HTMLLIElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
 
   const flat = useMemo(() => messages.data?.pages.flatMap((page) => page.messages) ?? [], [messages.data])
-  const groups = useMemo(() => groupMessages(flat), [flat])
+  // Oldest first, as they read.
+  const groups = useMemo(() => groupMessages(flat).reverse(), [flat])
+  // Only messages newer than any seen so far are arrivals (ULIDs sort by time); older pages are not.
+  const arrivals = useArrivals(
+    flat.map((message) => message.id),
+    (id, seen) => [...seen].every((other) => other < id),
+    !messages.isPending,
+  )
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = messages
   useEffect(() => {
@@ -35,42 +44,102 @@ export function MessageList({ roomId, roomName }: { roomId: string; roomName: st
     <div
       ref={scroller}
       role="log"
-      aria-label={`Messages in ${roomName}`}
+      aria-label={`Messages in ${room.name}`}
       aria-live="polite"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must be reachable by keyboard (WCAG 2.1.1).
       tabIndex={0}
-      className="flex min-h-0 flex-col-reverse overflow-y-auto px-4 pt-4 pb-2 outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-inset"
+      className="ts-history mt-2 flex min-h-0 flex-1 flex-col-reverse overflow-y-auto pt-6 outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent)/40 focus-visible:ring-inset"
     >
-      {messages.isPending ? (
-        <p className="py-6 text-center text-sm text-white/40">Loading messages…</p>
-      ) : messages.isError ? (
-        <p className="py-6 text-center text-sm text-rose-300">Couldn’t load messages.</p>
-      ) : (
-        <>
-          {groups.map((group) => (
-            <div key={group.key}>
-              {group.newDay && (
-                <div className="my-4 flex items-center gap-3 text-[11px] font-semibold tracking-wider text-white/35 uppercase">
-                  <span className="h-px flex-1 bg-white/[0.08]" />
-                  {formatDay(group.messages[0]?.createdAt ?? '')}
-                  <span className="h-px flex-1 bg-white/[0.08]" />
-                </div>
-              )}
-              <MessageGroupView group={group} author={users.get(group.authorId)} />
-            </div>
-          ))}
-          {hasNextPage ? (
-            <div ref={sentinel} className="py-3 text-center text-xs text-white/35">
-              {isFetchingNextPage ? 'Loading older messages…' : ''}
-            </div>
-          ) : (
-            <div className="pt-6 pb-4">
-              <p className="text-xl font-semibold tracking-tight">Welcome to {roomName}</p>
-              <p className="mt-1 text-sm text-white/45">This is the start of the room’s chat.</p>
-            </div>
-          )}
-        </>
-      )}
+      <ol className="flex flex-col gap-4">
+        {hasNextPage ? (
+          <li ref={sentinel} className="h-6 text-center text-[13px] text-(--ts-text-3)">
+            {isFetchingNextPage ? 'Loading older messages…' : ''}
+          </li>
+        ) : (
+          !messages.isPending && (
+            <li className="border-b border-(--ts-line) pb-4">
+              <p className="text-[15px] font-medium">Start of {room.name}</p>
+              <p className="mt-1 text-[13px] leading-5 text-(--ts-text-2)">
+                {room.chatEnabled
+                  ? 'Messages stay here after the call ends.'
+                  : 'Only admins write here. Voice is open to all.'}
+              </p>
+            </li>
+          )
+        )}
+        {messages.isPending && <li className="text-[13px] text-(--ts-text-3)">Loading messages…</li>}
+        {messages.isError && (
+          <li role="alert" className="text-[13px] text-(--ts-text-2)">
+            Couldn’t load messages.{' '}
+            <button
+              type="button"
+              className="underline underline-offset-4"
+              onClick={() => void messages.refetch()}
+            >
+              Try again
+            </button>
+          </li>
+        )}
+        {groups.map((group, index) => (
+          <Group
+            key={group.key}
+            group={group}
+            author={members.get(group.authorId)}
+            arrivals={arrivals}
+            showDay={group.newDay && (index > 0 || !hasNextPage)}
+          />
+        ))}
+      </ol>
     </div>
+  )
+}
+
+function Group({
+  group,
+  author,
+  arrivals,
+  showDay,
+}: {
+  group: MessageGroup
+  author: Member | undefined
+  arrivals: ReadonlySet<string>
+  showDay: boolean
+}) {
+  const first = group.messages[0]
+  if (!first) return null
+  const name = author?.nickname ?? 'Former member'
+  return (
+    <>
+      {showDay && (
+        <li aria-hidden className="text-center text-[13px] text-(--ts-text-3)">
+          {formatDay(first.createdAt)}
+        </li>
+      )}
+      <li className={`flex gap-3 ${arrivals.has(first.id) ? 'ts-arrive' : ''}`}>
+        <Face userId={group.authorId} color={author?.color} size={28} />
+        <div className="min-w-0 flex-1">
+          <div className="flex h-5 items-baseline gap-2">
+            <span className="truncate text-[15px] leading-5 font-medium">{name}</span>
+            <time
+              dateTime={first.createdAt}
+              title={formatFull(first.createdAt)}
+              className="ts-mono text-(--ts-text-3)"
+            >
+              {formatTime(first.createdAt)}
+            </time>
+          </div>
+          {group.messages.map((message) => (
+            <p
+              key={message.id}
+              className={`mt-1 text-[15px] leading-[22px] break-words whitespace-pre-wrap text-(--ts-text) ${
+                message.id !== first.id && arrivals.has(message.id) ? 'ts-arrive' : ''
+              }`}
+            >
+              {message.body}
+            </p>
+          ))}
+        </div>
+      </li>
+    </>
   )
 }

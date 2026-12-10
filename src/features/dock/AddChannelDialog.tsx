@@ -1,0 +1,139 @@
+import { type FormEvent, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { useChannelMutations } from '@/api/queries'
+import {
+  DialogCancel,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+  fieldClass,
+  mainAnswer,
+} from '@/components/Dialog'
+import { GlassDialog } from '@/components/liquid-glass/glass-dialog'
+import { toast } from '@/components/liquid-glass/glass-toast'
+import type { DialogController } from '@/lib/dialog'
+
+/** The code from a pasted invite: a whole link (`…/invite/<code>`) or the code alone. */
+export function inviteCodeFrom(input: string): string | null {
+  const text = input.trim()
+  const fromLink = /\/invite\/([A-Za-z0-9_-]+)/.exec(text)
+  if (fromLink?.[1]) return fromLink[1]
+  return /^[A-Za-z0-9_-]{6,}$/.test(text) ? text : null
+}
+
+const secondary =
+  'inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-full px-4 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent) disabled:cursor-not-allowed disabled:opacity-40'
+
+/** "+" in the dock: create a channel, or join one with an invite link or code. */
+export function AddChannelDialog({ controller }: { controller: DialogController }) {
+  const { create, accept } = useChannelMutations()
+  const navigate = useNavigate()
+  const [name, setName] = useState('')
+  const [invite, setInvite] = useState('')
+  const [inviteError, setInviteError] = useState<string | null>(null)
+
+  const reset = () => {
+    setName('')
+    setInvite('')
+    setInviteError(null)
+  }
+
+  const createChannel = (event: FormEvent) => {
+    event.preventDefault()
+    const trimmed = name.trim()
+    if (!trimmed) return
+    create.mutate(trimmed, {
+      onSuccess: (channel) => {
+        controller.setOpen(false)
+        navigate(`/c/${channel.id}`)
+      },
+      onError: (error) => toast.error('Channel not created', { description: error.message }),
+    })
+  }
+
+  const join = (event: FormEvent) => {
+    event.preventDefault()
+    const code = inviteCodeFrom(invite)
+    if (!code) {
+      setInviteError('Paste an invite link or its code.')
+      return
+    }
+    accept.mutate(code, {
+      onSuccess: (channel) => {
+        controller.setOpen(false)
+        navigate(`/c/${channel.id}`)
+        toast.success(`You joined ${channel.name}`)
+      },
+      onError: () => setInviteError('This invite doesn’t work. It may have expired or been used up.'),
+    })
+  }
+
+  return (
+    <GlassDialog controller={controller} onOpenChange={(open) => open && reset()}>
+      <DialogContent>
+        <DialogTitle>Add a channel</DialogTitle>
+        <DialogDescription>Start a new one for a group, or join one you were invited to.</DialogDescription>
+        <form className="flex flex-col gap-2" onSubmit={createChannel}>
+          <label htmlFor="new-channel" className="text-[13px] text-(--ts-text-2)">
+            Create a channel
+          </label>
+          <div className="flex gap-2">
+            <input
+              id="new-channel"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Channel name"
+              maxLength={50}
+              autoComplete="off"
+              className={fieldClass}
+            />
+            <button
+              type="submit"
+              disabled={!name.trim() || create.isPending}
+              className={`${secondary} ${mainAnswer}`}
+            >
+              Create
+            </button>
+          </div>
+        </form>
+        <div aria-hidden className="h-px bg-white/[0.08]" />
+        <form className="flex flex-col gap-2" onSubmit={join}>
+          <label htmlFor="invite-link" className="text-[13px] text-(--ts-text-2)">
+            Join with an invite
+          </label>
+          <div className="flex gap-2">
+            <input
+              id="invite-link"
+              value={invite}
+              onChange={(event) => {
+                setInvite(event.target.value)
+                setInviteError(null)
+              }}
+              placeholder="Paste an invite link"
+              autoComplete="off"
+              aria-invalid={inviteError ? true : undefined}
+              aria-describedby={inviteError ? 'invite-error' : undefined}
+              className={fieldClass}
+            />
+            <button
+              type="submit"
+              disabled={!invite.trim() || accept.isPending}
+              className={`${secondary} bg-white/10 text-(--ts-text) hover:bg-white/15`}
+            >
+              Join
+            </button>
+          </div>
+          {inviteError && (
+            <p id="invite-error" role="alert" className="text-[13px] text-(--ts-text-2)">
+              {inviteError}
+            </p>
+          )}
+        </form>
+        <DialogFooter>
+          <DialogCancel>Close</DialogCancel>
+        </DialogFooter>
+      </DialogContent>
+    </GlassDialog>
+  )
+}

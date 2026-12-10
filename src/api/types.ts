@@ -1,22 +1,38 @@
-/** Shapes of the TeamSpoken API v1 (see teamspoken-api/docs/ARCHITECTURE.md). */
+/**
+ * Shapes of the TeamSpoken API v1, as documented in teamspoken-api/docs/ARCHITECTURE.md
+ * ("Payload details"). Times are ISO 8601 strings, colours `#rrggbb`.
+ */
 
-export type Role = 'owner' | 'member'
+export type Role = 'owner' | 'admin' | 'member'
 
 export type User = {
   id: string
   nickname: string
-  /** Avatar colour, a CSS colour such as `#7c5cff`. */
   color: string
-  role: Role
   createdAt: string
-  /** Present on `GET /api/users` when the API reports presence. */
-  online?: boolean
 }
+
+export type Channel = {
+  id: string
+  name: string
+  /** 1 to 3 letters or digits, always set (derived from the name unless `customInitials`). */
+  initials: string
+  customInitials: boolean
+  color: string
+  createdAt: string
+}
+
+/** A channel I am in, with my role there. */
+export type MyChannel = Channel & { role: Role }
+
+export type Member = User & { role: Role; joinedAt: string; online: boolean }
 
 export type Room = {
   id: string
+  channelId: string
   name: string
   position: number
+  chatEnabled: boolean
   createdAt: string
   /** User ids of the people in this room's voice call right now. */
   voice: string[]
@@ -35,19 +51,43 @@ export type Message = {
 /** One page of `GET /api/rooms/:id/messages`, newest first. */
 export type MessagePage = { messages: Message[]; hasMore: boolean }
 
-export type InviteCheck = { valid: boolean; groupName?: string }
+export type InviteCheck =
+  | { valid: true; channel: Pick<Channel, 'name' | 'initials' | 'color'> }
+  | { valid: false; channel: null }
+
+export type Invite = {
+  code: string
+  channelId: string
+  createdBy: string | null
+  maxUses: number
+  uses: number
+  expiresAt: string
+  createdAt: string
+  url: string
+}
+
 export type CreatedInvite = { code: string; url: string }
 export type VoiceToken = { token: string; url: string }
 
+type VoiceEvent = { channelId: string; roomId: string; userId: string }
+
+/** Every server → client WebSocket event (`{ type, data }`). */
 export type WsEvent =
+  | { type: 'channel.created'; data: MyChannel }
+  | { type: 'channel.updated'; data: Channel }
+  | { type: 'channel.deleted'; data: { id: string } }
+  | { type: 'dock.updated'; data: { channelIds: string[] } }
+  | { type: 'member.joined'; data: { channelId: string; member: Member } }
+  | { type: 'member.updated'; data: { channelId: string; member: Member } }
+  | { type: 'member.left'; data: { channelId: string; userId: string; kicked: boolean } }
+  | { type: 'room.created'; data: Room }
+  | { type: 'room.updated'; data: Room }
+  | { type: 'room.deleted'; data: { id: string; channelId: string } }
   | { type: 'message.created'; data: Message }
   | { type: 'message.updated'; data: Message }
   | { type: 'message.deleted'; data: { id: string; roomId: string } }
-  | { type: 'room.created'; data: Room }
-  | { type: 'room.updated'; data: Room }
-  | { type: 'room.deleted'; data: { id: string } }
-  | { type: 'voice.joined'; data: { roomId: string; userId: string } }
-  | { type: 'voice.left'; data: { roomId: string; userId: string } }
+  | { type: 'voice.joined'; data: VoiceEvent }
+  | { type: 'voice.left'; data: VoiceEvent }
   | { type: 'user.updated'; data: User }
   | { type: 'presence.online'; data: { userId: string } }
   | { type: 'presence.offline'; data: { userId: string } }

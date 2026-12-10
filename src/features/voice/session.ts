@@ -1,56 +1,96 @@
-import type { Participant, RemoteParticipant, RemoteTrack, Room } from 'livekit-client'
+import type { Participant, RemoteParticipant, RemoteTrack, Room, VideoTrack } from 'livekit-client'
 import { api } from '@/api/endpoints'
-import { getSettings } from '@/features/settings/settingsStore'
+import { levelVar } from '@/components/Face'
+import { getSettings, updateSettings } from '@/features/settings/settingsStore'
 
 export type VoiceStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting'
 
+/** One person in the call, as plain data React can compare. */
+export type VoicePerson = {
+  identity: string
+  name: string
+  isLocal: boolean
+  muted: boolean
+  sharing: boolean
+}
+
+/** One live screen share. */
+export type VoiceScreen = { identity: string; name: string; isLocal: boolean; track: VideoTrack }
+
 export type VoiceSnapshot = {
   status: VoiceStatus
+  channelId: string | null
   roomId: string | null
   /** The user's own choice; push-to-talk and deafen can still keep the mic closed. */
   muted: boolean
   deafened: boolean
-  /** Whether the mic is sending right now. */
-  live: boolean
-  camera: boolean
+  /** Placeholder for the ML filter (ARCHITECTURE.md, step 3): today the browser's own suppression. */
+  noiseSuppression: boolean
+  /** Whether my screen is shared. */
   screen: boolean
   /** The browser blocked playback until the next click. */
   audioBlocked: boolean
   error: string | null
-  participants: Participant[]
+  people: VoicePerson[]
+  /** Identities speaking right now (LiveKit's active speakers). */
+  speaking: ReadonlySet<string>
+  screens: VoiceScreen[]
 }
 
 type LiveKit = typeof import('livekit-client')
 
-/** livekit-client is loaded on the first join, so the app starts without it. */
+/**
+ * livekit-client is loaded on the first join, so the app starts without it. In the demo call
+ * (`pnpm dev:demo`) a stand-in takes its place; a normal build drops that branch and its file.
+ */
 let livekit: Promise<LiveKit> | null = null
 const loadLiveKit = () => {
-  livekit ??= import('livekit-client')
+  livekit ??= __DEMO_CALL__
+    ? (import('@/dev/demoCall') as unknown as Promise<LiveKit>)
+    : import('livekit-client')
   return livekit
 }
 
 const VOLUMES_KEY = 'teamspoken.volumes'
+/** How often the speaking rings read the audio levels, and how much they smooth them. */
+const LEVEL_TICK_MS = 50
+const LEVEL_SMOOTHING_MS = 80
 
 function readVolumes(): Record<string, number> {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(VOLUMES_KEY) ?? '{}')
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {}
+    if (!parsed || typeof parsed !== 'object') return {}
+    return Object.fromEntries(
+      Object.entries(parsed).filter((entry): entry is [string, number] => typeof entry[1] === 'number'),
+    )
   } catch {
     return {}
   }
 }
 
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** What to tell people when a join fails. */
+function joinError(error: unknown): string {
+  const message = error instanceof Error ? error.message : ''
+  if (/permission|notallowed/i.test(message)) return 'Microphone access was blocked.'
+  if (/cancel/i.test(message)) return 'Voice join was cancelled.'
+  return 'Couldn’t reach the voice server. Try again in a moment.'
+}
+
 const IDLE: VoiceSnapshot = {
   status: 'idle',
+  channelId: null,
   roomId: null,
   muted: false,
   deafened: false,
-  live: false,
-  camera: false,
+  noiseSuppression: true,
   screen: false,
   audioBlocked: false,
   error: null,
-  participants: [],
+  people: [],
+  speaking: new Set(),
+  screens: [],
 }
 
 /**
@@ -59,11 +99,14 @@ const IDLE: VoiceSnapshot = {
  */
 class VoiceSession {
   private room: Room | null = null
-  private snapshot: VoiceSnapshot = IDLE
+  private snapshot: VoiceSnapshot = { ...IDLE, noiseSuppression: getSettings().noiseSuppression }
   private listeners = new Set<() => void>()
   private volumes = readVolumes()
   private pttHeld = false
   private audioSink: HTMLDivElement | null = null
+  private levels = new Map<string, number>()
+  private levelTimer: ReturnType<typeof setInterval> | undefined
+  private lk: LiveKit | null = null
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
@@ -72,42 +115,62 @@ class VoiceSession {
 
   getSnapshot = () => this.snapshot
 
-  get currentRoom() {
-    return this.room
-  }
-
   private set(patch: Partial<VoiceSnapshot>) {
     this.snapshot = { ...this.snapshot, ...patch }
     for (const listener of this.listeners) listener()
   }
 
-  /** Re-reads what LiveKit knows: participants and the local tracks. */
+  /** The state a call returns to when it ends: my own choices stay. */
+  private idle(): VoiceSnapshot {
+    const { muted, deafened, noiseSuppression } = this.snapshot
+    return { ...IDLE, muted, deafened, noiseSuppression }
+  }
+
+  /** Re-reads what LiveKit knows: people, their mics and the screens being shared. */
   private sync = () => {
     const room = this.room
-    if (!room) return
-    const local = room.localParticipant
+    const lk = this.lk
+    if (!room || !lk) return
+    const all: Participant[] = [room.localParticipant, ...room.remoteParticipants.values()]
+    const people: VoicePerson[] = []
+    const screens: VoiceScreen[] = []
+    for (const participant of all) {
+      const name = participant.name || participant.identity
+      const share = participant.getTrackPublication(lk.Track.Source.ScreenShare)
+      const track = share?.videoTrack
+      people.push({
+        identity: participant.identity,
+        name,
+        isLocal: participant.isLocal,
+        muted: !participant.isMicrophoneEnabled,
+        sharing: !!share && !share.isMuted,
+      })
+      if (track && !share.isMuted) {
+        screens.push({ identity: participant.identity, name, isLocal: participant.isLocal, track })
+      }
+    }
     this.set({
-      participants: [local, ...room.remoteParticipants.values()],
-      camera: local.isCameraEnabled,
-      screen: local.isScreenShareEnabled,
-      live: local.isMicrophoneEnabled,
+      people,
+      screens,
+      screen: room.localParticipant.isScreenShareEnabled,
       audioBlocked: !room.canPlaybackAudio,
     })
   }
 
-  async join(roomId: string) {
+  async join(channelId: string, roomId: string) {
     if (this.snapshot.roomId === roomId && this.snapshot.status !== 'idle') return
     await this.leave()
-    this.set({ ...IDLE, status: 'connecting', roomId, muted: this.snapshot.muted })
+    this.set({ ...this.idle(), status: 'connecting', channelId, roomId })
     const settings = getSettings()
     const lk = await loadLiveKit()
+    this.lk = lk
     const room = new lk.Room({
       adaptiveStream: true,
       dynacast: true,
       audioCaptureDefaults: {
         deviceId: settings.inputDeviceId,
         echoCancellation: true,
-        noiseSuppression: true,
+        noiseSuppression: this.snapshot.noiseSuppression,
         autoGainControl: true,
       },
       audioOutput: { deviceId: settings.outputDeviceId },
@@ -124,6 +187,7 @@ class VoiceSession {
       // Joining is a click, so playback is allowed now.
       await room.startAudio()
       this.set({ status: 'connected' })
+      this.startLevels()
       await this.applyMic()
       this.sync()
     } catch (error) {
@@ -132,14 +196,8 @@ class VoiceSession {
         await room.disconnect()
       }
       // A failed connect also fires Disconnected (which already went idle): still say why.
-      if (this.room === null) {
-        this.set({
-          ...IDLE,
-          muted: this.snapshot.muted,
-          error: error instanceof Error ? error.message : 'Could not join voice',
-        })
-      }
-      throw error
+      if (this.room === null) this.set({ ...this.idle(), error: joinError(error) })
+      throw new Error(joinError(error))
     }
   }
 
@@ -147,9 +205,10 @@ class VoiceSession {
     const room = this.room
     this.room = null
     this.pttHeld = false
+    this.stopLevels()
     if (room) await room.disconnect()
     this.audioSink?.replaceChildren()
-    this.set({ ...IDLE, muted: this.snapshot.muted, deafened: this.snapshot.deafened })
+    this.set(this.idle())
   }
 
   private bind(room: Room, { RoomEvent, Track }: LiveKit) {
@@ -168,16 +227,53 @@ class VoiceSession {
         for (const element of track.detach()) element.remove()
         this.sync()
       })
+      .on(RoomEvent.TrackPublished, this.sync)
+      .on(RoomEvent.TrackUnpublished, this.sync)
       .on(RoomEvent.TrackMuted, this.sync)
       .on(RoomEvent.TrackUnmuted, this.sync)
       .on(RoomEvent.LocalTrackPublished, this.sync)
       .on(RoomEvent.LocalTrackUnpublished, this.sync)
       .on(RoomEvent.AudioPlaybackStatusChanged, this.sync)
+      .on(RoomEvent.ParticipantNameChanged, this.sync)
+      .on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
+        this.set({ speaking: new Set(speakers.map((speaker) => speaker.identity)) })
+      })
       .on(RoomEvent.Reconnecting, () => this.set({ status: 'reconnecting' }))
       .on(RoomEvent.Reconnected, () => this.set({ status: 'connected' }))
       .on(RoomEvent.Disconnected, () => {
         if (this.room === room) void this.leave()
       })
+  }
+
+  /**
+   * Writes each person's audio level (0–1, ~80 ms smoothing) to a CSS variable on the document,
+   * so the speaking rings breathe without a React render. Under reduced motion the ring is a
+   * static on, so the level stays at 1.
+   */
+  private startLevels() {
+    this.stopLevels()
+    const root = document.documentElement
+    this.levelTimer = setInterval(() => {
+      const room = this.room
+      if (!room) return
+      const still = reducedMotion()
+      const blend = 1 - Math.exp(-LEVEL_TICK_MS / LEVEL_SMOOTHING_MS)
+      for (const participant of [room.localParticipant, ...room.remoteParticipants.values()]) {
+        // Speech sits low on LiveKit's scale: lift it so normal talk reads.
+        const target = Math.min(1, Math.sqrt(participant.audioLevel) * 1.4)
+        const previous = this.levels.get(participant.identity) ?? 0
+        const level = previous + (target - previous) * blend
+        this.levels.set(participant.identity, level)
+        root.style.setProperty(levelVar(participant.identity), still ? '1' : level.toFixed(3))
+      }
+    }, LEVEL_TICK_MS)
+  }
+
+  private stopLevels() {
+    clearInterval(this.levelTimer)
+    for (const identity of this.levels.keys())
+      document.documentElement.style.removeProperty(levelVar(identity))
+    this.levels.clear()
   }
 
   private attachAudio(track: RemoteTrack) {
@@ -221,6 +317,27 @@ class VoiceSession {
     void this.applyMic()
   }
 
+  /**
+   * Turns noise suppression on or off: remembered on this device and applied to the live mic.
+   * Today it is the browser's own suppression; DeepFilterNet replaces it in step 3.
+   */
+  async setNoiseSuppression(on: boolean) {
+    updateSettings({ noiseSuppression: on })
+    this.set({ noiseSuppression: on })
+    const source = this.lk?.Track.Source.Microphone
+    const track = source && this.room?.localParticipant.getTrackPublication(source)?.audioTrack
+    try {
+      await track?.restartTrack({
+        deviceId: getSettings().inputDeviceId,
+        echoCancellation: true,
+        autoGainControl: true,
+        noiseSuppression: on,
+      })
+    } catch {
+      // The flag still applies from the next join.
+    }
+  }
+
   private applyDeafen() {
     for (const participant of this.room?.remoteParticipants.values() ?? []) this.applyVolume(participant)
   }
@@ -247,18 +364,15 @@ class VoiceSession {
     if (participant) this.applyVolume(participant)
   }
 
-  async setCamera(enabled: boolean) {
-    await this.room?.localParticipant.setCameraEnabled(enabled, { resolution: { width: 1280, height: 720 } })
-    this.sync()
-  }
-
   async setScreen(enabled: boolean) {
     // TODO(step 2): Smooth (motion, maintain-framerate, 1080p60, H.264/AV1) and Crisp (detail,
     // maintain-resolution, AV1, 5–15 fps) modes, system/tab audio, simulcast layers. See
-    // ARCHITECTURE.md "Media settings". For now: the browser's defaults with tab audio where offered.
+    // ARCHITECTURE.md "Media settings". For now: 1080p at up to 60 fps with tab audio where offered.
     await this.room?.localParticipant.setScreenShareEnabled(enabled, {
       audio: true,
       selfBrowserSurface: 'exclude',
+      resolution: { width: 1920, height: 1080, frameRate: 60 },
+      contentHint: 'motion',
     })
     this.sync()
   }

@@ -4,7 +4,13 @@ import { createRoot } from 'react-dom/client'
 import { RouterProvider } from 'react-router'
 import { isUnauthorized } from '@/api/client'
 import { router } from '@/app/router'
-import { GlassToaster } from '@/components/liquid-glass/glass-toast'
+import {
+  GlassToast,
+  GlassToastAction,
+  GlassToastDescription,
+  GlassToaster,
+  GlassToastTitle,
+} from '@/components/liquid-glass/glass-toast'
 import './index.css'
 
 const queryClient = new QueryClient({
@@ -23,7 +29,19 @@ createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
-      <GlassToaster side="top" align="end" aria-label="Notifications" />
+      <GlassToaster side="top" align="center" aria-label="Notifications">
+        {/* The kit's parts in the app's type: 15 / 13 px at weight 500 / 400 (its own are 14 px
+            semibold), and a description that wraps anywhere, so a link never runs out of it. */}
+        {() => (
+          <GlassToast>
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <GlassToastTitle className="!text-[15px] !leading-5 !font-medium" />
+              <GlassToastDescription className="!text-[13px] !leading-5 text-(--ts-text-2) !opacity-100 [overflow-wrap:anywhere] empty:hidden" />
+            </div>
+            <GlassToastAction />
+          </GlassToast>
+        )}
+      </GlassToaster>
     </QueryClientProvider>
   </StrictMode>,
 )

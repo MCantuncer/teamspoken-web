@@ -1,0 +1,293 @@
+/* Direction A, "Quiet sidebar": tokens and the few hand-written styles Tailwind does not cover. */
+
+/* Registered colours, so the wash can crossfade (1.2 s) when the stream's light changes. */
+@property --ts-wash-l {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(11 11 12 / 0);
+}
+@property --ts-wash-r {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(11 11 12 / 0);
+}
+
+/* The tokens live on :root, not on .ts: dialogs, menus, popovers and toasts render in the top
+   layer outside the app's root, and must read the same colours. */
+:root {
+  --ts-bg: #0b0b0c;
+  --ts-surface: rgb(19 19 22 / 0.8);
+  --ts-surface-solid: #131316;
+  --ts-raised: #1b1b1f;
+  --ts-line: rgb(255 255 255 / 0.07);
+  --ts-line-lit: rgb(255 255 255 / 0.11);
+  --ts-text: #ededef;
+  --ts-text-2: #a1a1a8;
+  --ts-text-3: #85858d; /* #6B6B73 lifted to pass AA (4.5:1) on every surface */
+  --ts-accent: #4fe3c1;
+  --ts-danger: #ff5a5f;
+  --ts-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ts-level: 1;
+}
+
+.ts {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  color: var(--ts-text);
+  font-family: "Geist Variable", "Geist", ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: "ss01" off;
+  letter-spacing: -0.005em;
+  -webkit-font-smoothing: antialiased;
+  /* The wash: the stream's light, cool from its left third, warm from its right, at 18% at
+     most. Under it, a faint grain so the canvas reads as a surface, not a void. */
+  background:
+    radial-gradient(
+      var(--ts-wash-size, 44% 84%) at var(--ts-wash-lx, 36%) var(--ts-wash-y, 58%),
+      var(--ts-wash-l) 0%,
+      var(--ts-wash-l) 42%,
+      rgb(11 11 12 / 0) 100%
+    ),
+    radial-gradient(
+      var(--ts-wash-size, 44% 84%) at var(--ts-wash-rx, 64%) var(--ts-wash-y, 58%),
+      var(--ts-wash-r) 0%,
+      var(--ts-wash-r) 42%,
+      rgb(11 11 12 / 0) 100%
+    ),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>"),
+    var(--ts-bg);
+  transition:
+    --ts-wash-l 1.2s var(--ts-ease),
+    --ts-wash-r 1.2s var(--ts-ease);
+}
+
+.ts-mono {
+  font-family: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
+  font-size: 13px;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Elevation 1: the panels. A lit top hairline, a short contact shadow and a long soft one. */
+.ts-panel {
+  background: var(--ts-surface);
+  border: 1px solid var(--ts-line);
+  border-top-color: var(--ts-line-lit);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.03),
+    0 1px 2px rgb(0 0 0 / 0.35),
+    0 18px 40px -18px rgb(0 0 0 / 0.55);
+}
+
+/* Elevation 2: menus and popovers, raised over the panels. */
+.ts-menu {
+  background: var(--ts-raised);
+  border: 1px solid var(--ts-line);
+  border-top-color: var(--ts-line-lit);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.03),
+    0 2px 4px rgb(0 0 0 / 0.35),
+    0 24px 48px -16px rgb(0 0 0 / 0.7);
+  transform-origin: var(--transform-origin, top right);
+  transition:
+    opacity 160ms var(--ts-ease),
+    transform 160ms var(--ts-ease);
+}
+.ts-menu[data-starting-style],
+.ts-menu[data-ending-style] {
+  opacity: 0;
+  transform: scale(0.97);
+}
+
+/* Elevation 2: the stream, the one object that sits above everything. */
+.ts-screen {
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.08),
+    0 2px 4px rgb(0 0 0 / 0.3),
+    0 30px 70px -28px rgb(0 0 0 / 0.75);
+}
+
+/* A screen goes live: it comes up into place rather than cutting in. */
+.ts-screen-in {
+  animation: ts-screen-in 320ms var(--ts-ease) both;
+}
+@keyframes ts-screen-in {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+}
+
+/* Portraits: a hairline so a light hue still sits on the dark. */
+.ts-face {
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+  outline: 1px solid rgb(255 255 255 / 0.06);
+  outline-offset: 0;
+}
+
+/* Speaking ring: 2 px of accent, breathing with the voice level. It never fades out, so
+   "Maya is speaking" still reads in a pause. */
+.ts-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 9999px;
+  border: 2px solid var(--ts-accent);
+  pointer-events: none;
+  opacity: calc(0.5 + var(--ts-level) * 0.5);
+  transform: scale(calc(1 + var(--ts-level) * 0.06));
+  box-shadow: 0 0 calc(var(--ts-level) * 10px) calc(var(--ts-level) * 1px) rgb(79 227 193 / 0.35);
+}
+
+/* The stage's large portraits: the same ring, set further out, with a wider glow. */
+.ts-ring-lg {
+  inset: -5px;
+  box-shadow: 0 0 calc(var(--ts-level) * 28px) calc(var(--ts-level) * 2px) rgb(79 227 193 / 0.3);
+}
+
+/* Live: a dot with one soft ring that leaves it, every two seconds. */
+.ts-live {
+  position: relative;
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--ts-accent);
+}
+.ts-live::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ts-accent);
+  animation: ts-pulse 2.2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+@keyframes ts-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  55%,
+  100% {
+    transform: scale(3);
+    opacity: 0;
+  }
+}
+
+/* Someone arrives: the row opens (240 ms) and they slide in from the left. */
+.ts-enter-row {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: ts-open-row 240ms var(--ts-ease) both;
+}
+.ts-enter-col {
+  display: grid;
+  grid-template-columns: 1fr;
+  animation: ts-open-col 240ms var(--ts-ease) both;
+}
+.ts-enter-row > *,
+.ts-enter-col > * {
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  animation: ts-slide 280ms var(--ts-ease) 60ms both;
+}
+@keyframes ts-open-row {
+  from {
+    grid-template-rows: 0fr;
+  }
+}
+@keyframes ts-open-col {
+  from {
+    grid-template-columns: 0fr;
+  }
+}
+@keyframes ts-slide {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+
+/* Phone: the channels and rooms slide in from the left. */
+.ts-sheet {
+  animation: ts-sheet 240ms var(--ts-ease) both;
+}
+@keyframes ts-sheet {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+}
+
+/* A message arrives: it rises 8 px into place. */
+.ts-arrive {
+  animation: ts-arrive 260ms var(--ts-ease) both;
+}
+@keyframes ts-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* The droplet's arrow leans forward once every few seconds: an invitation, not a loop you watch. */
+.ts-nudge {
+  animation: ts-nudge 4.8s var(--ts-ease) 1.5s infinite;
+}
+@keyframes ts-nudge {
+  0%,
+  88%,
+  100% {
+    transform: translateX(0);
+  }
+  93% {
+    transform: translateX(3px);
+  }
+}
+
+.ts-row {
+  transition: background-color 160ms var(--ts-ease);
+}
+
+.ts-input:focus-visible {
+  outline: 2px solid var(--ts-accent);
+  outline-offset: -1px;
+}
+
+/* Chat: the history fades out under the header instead of being cut through a line. */
+.ts-history {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 28px);
+  scrollbar-width: none;
+}
+.ts-history::-webkit-scrollbar {
+  display: none;
+}
+
+/* Reduced motion: the ring is a static on, the wash holds without the crossfade, the live dot
+   does not pulse, people and messages appear in place. The droplet stays because the user
+   triggers it; its idle nudge stops. */
+@media (prefers-reduced-motion: reduce) {
+  .ts {
+    transition: none;
+  }
+  .ts-ring {
+    opacity: 1;
+    transform: none;
+    box-shadow: none;
+  }
+  .ts-live::after,
+  .ts-enter-row,
+  .ts-enter-col,
+  .ts-enter-row > *,
+  .ts-enter-col > *,
+  .ts-arrive,
+  .ts-sheet,
+  .ts-screen-in,
+  .ts-nudge {
+    animation: none;
+  }
+  .ts-row,
+  .ts-menu {
+    transition: none;
+  }
+}
