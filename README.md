@@ -7,6 +7,9 @@ API contract: `teamspoken-api/docs/ARCHITECTURE.md`.
 
 ## Quick start
 
+Needs Node 22.18 or newer (the same as `teamspoken-api`) and pnpm. On an older Node,
+`pnpm install` stops and says so.
+
 ```bash
 pnpm install
 # In ../teamspoken-api: cp .env.example .env && pnpm install && pnpm dev
