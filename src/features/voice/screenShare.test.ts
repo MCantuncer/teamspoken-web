@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import {
+  chooseCodec,
+  isScreenMode,
+  SCREEN_CAPTURE,
+  SCREEN_MODES,
+  SCREEN_PROFILES,
+  senderEncodings,
+  sentScreen,
+  snapFps,
+} from './screenShare.ts'
+
+test('every mode fits inside what is captured, and its fallback is the lighter layer', () => {
+  for (const mode of SCREEN_MODES) {
+    const { top, low } = SCREEN_PROFILES[mode]
+    assert.ok(top.lines <= SCREEN_CAPTURE.height, `${mode}: taller than the capture`)
+    assert.ok(top.maxFramerate <= SCREEN_CAPTURE.frameRate, `${mode}: faster than the capture`)
+    assert.ok(low.lines < top.lines, `${mode}: the fallback is not smaller`)
+    assert.ok(low.maxBitrate < top.maxBitrate, `${mode}: the fallback is not lighter`)
+    assert.ok(low.maxFramerate <= top.maxFramerate, `${mode}: the fallback is faster`)
+  }
+})
+
+test('Smooth gives up size before frames, Crisp gives up frames before size', () => {
+  assert.equal(SCREEN_PROFILES.smooth.hint, 'motion')
+  assert.equal(SCREEN_PROFILES.smooth.degradation, 'maintain-framerate')
+  assert.equal(SCREEN_PROFILES.crisp.hint, 'detail')
+  assert.equal(SCREEN_PROFILES.crisp.degradation, 'maintain-resolution')
+  assert.ok(SCREEN_PROFILES.smooth.top.maxFramerate > SCREEN_PROFILES.crisp.top.maxFramerate)
+  assert.ok(SCREEN_PROFILES.crisp.top.lines > SCREEN_PROFILES.smooth.top.lines)
+})
+
+test('Smooth sends a 1440p screen as 1080p60 with a 720p30 fallback', () => {
+  const [low, top] = senderEncodings('smooth', 1440, 2)
+  assert.deepEqual(top, { scaleResolutionDownBy: 1440 / 1080, maxBitrate: 8_000_000, maxFramerate: 60 })
+  assert.deepEqual(low, { scaleResolutionDownBy: 2, maxBitrate: 1_500_000, maxFramerate: 30 })
+})
+
+test('Crisp sends a 1440p screen at full size, 15 frames a second', () => {
+  const [low, top] = senderEncodings('crisp', 1440, 2)
+  assert.deepEqual(top, { scaleResolutionDownBy: 1, maxBitrate: 4_000_000, maxFramerate: 15 })
+  assert.deepEqual(low, { scaleResolutionDownBy: 2, maxBitrate: 800_000, maxFramerate: 15 })
+})
+
+test('a 1080p screen is sent at full size in both modes', () => {
+  for (const mode of SCREEN_MODES) {
+    const [low, top] = senderEncodings(mode, 1080, 2)
+    assert.equal(top?.scaleResolutionDownBy, 1)
+    assert.equal(low?.scaleResolutionDownBy, 1.5)
+  }
+})
+
+test('a layer is never scaled up, and an unknown size is left alone', () => {
+  assert.deepEqual(
+    senderEncodings('smooth', 600, 2).map((encoding) => encoding.scaleResolutionDownBy),
+    [1, 1],
+  )
+  assert.deepEqual(
+    senderEncodings('crisp', 0, 2).map((encoding) => encoding.scaleResolutionDownBy),
+    [1, 1],
+  )
+})
+
+test('a lone encoding is what people watch, and no encodings is no parameters', () => {
+  assert.deepEqual(senderEncodings('smooth', 1080, 1), [
+    { scaleResolutionDownBy: 1, maxBitrate: 8_000_000, maxFramerate: 60 },
+  ])
+  assert.deepEqual(senderEncodings('smooth', 1080, 0), [])
+})
+
+test('H.264 only when this device encodes it in hardware', () => {
+  assert.equal(chooseCodec({ supported: true, powerEfficient: true }), 'h264')
+  assert.equal(chooseCodec({ supported: true, powerEfficient: false }), 'vp8')
+  assert.equal(chooseCodec({ supported: false, powerEfficient: true }), 'vp8')
+  assert.equal(chooseCodec(null), 'vp8')
+})
+
+test('what is sent is the largest layer that is really going out', () => {
+  assert.equal(sentScreen([]), null)
+  assert.deepEqual(
+    sentScreen([
+      { frameWidth: 1280, frameHeight: 720, framesPerSecond: 30 },
+      { frameWidth: 1920, frameHeight: 1080, framesPerSecond: 60 },
+    ]),
+    { width: 1920, height: 1080, fps: 60 },
+  )
+  // The larger layer is paused (nobody needs it), or has not sent a frame yet.
+  assert.deepEqual(
+    sentScreen([
+      { frameWidth: 1280, frameHeight: 720, framesPerSecond: 30 },
+      { frameWidth: 1920, frameHeight: 1080, framesPerSecond: 60, active: false },
+    ]),
+    { width: 1280, height: 720, fps: 30 },
+  )
+  assert.equal(sentScreen([{ frameWidth: 1920, frameHeight: 1080, framesPerSecond: 0 }]), null)
+  assert.equal(sentScreen([{}]), null)
+})
+
+test('a measured frame rate reads as the common rate it is near', () => {
+  assert.equal(snapFps(59.6), 60)
+  assert.equal(snapFps(61), 60)
+  assert.equal(snapFps(14), 15)
+  assert.equal(snapFps(37), 37)
+})
+
+test('only the two modes are modes', () => {
+  assert.ok(isScreenMode('smooth'))
+  assert.ok(isScreenMode('crisp'))
+  assert.ok(!isScreenMode('sharp'))
+  assert.ok(!isScreenMode(undefined))
+})

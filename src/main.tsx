@@ -11,7 +11,23 @@ import {
   GlassToaster,
   GlassToastTitle,
 } from '@/components/liquid-glass/glass-toast'
+import { voice } from '@/features/voice/session'
 import './index.css'
+
+// Dev builds only: `teamspoken.screenStats()` in the console prints how my share is being sent.
+if (import.meta.env.DEV) {
+  Object.assign(window, {
+    teamspoken: {
+      screenStats: async () => {
+        const stats = await voice.screenStats()
+        if (!stats) return 'Not sharing a screen.'
+        const { layers, ...share } = stats
+        console.table(layers)
+        return share
+      },
+    },
+  })
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {

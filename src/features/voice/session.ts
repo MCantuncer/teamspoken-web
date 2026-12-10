@@ -1,7 +1,32 @@
-import type { Participant, RemoteParticipant, RemoteTrack, Room, VideoTrack } from 'livekit-client'
+import type {
+  LocalVideoTrack,
+  Participant,
+  RemoteParticipant,
+  RemoteTrack,
+  Room,
+  ScreenShareCaptureOptions,
+  TrackPublishOptions,
+  VideoTrack,
+} from 'livekit-client'
 import { api } from '@/api/endpoints'
 import { levelVar } from '@/components/Face'
 import { getSettings, updateSettings } from '@/features/settings/settingsStore'
+import {
+  chooseCodec,
+  type EncoderAnswer,
+  H264_QUESTION,
+  LOW_LAYER_FRAME,
+  type OutboundVideo,
+  SCREEN_AUDIO_BITRATE,
+  SCREEN_CAPTURE,
+  SCREEN_PROFILES,
+  type ScreenCodec,
+  type ScreenMode,
+  type SentScreen,
+  senderEncodings,
+  sentScreen,
+  snapFps,
+} from './screenShare'
 
 export type VoiceStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting'
 
@@ -28,6 +53,10 @@ export type VoiceSnapshot = {
   noiseSuppression: boolean
   /** Whether my screen is shared. */
   screen: boolean
+  /** How my screen is sent: Smooth for games and video, Crisp for text and code. */
+  screenMode: ScreenMode
+  /** What of my screen is leaving this device right now, measured; null while nothing is. */
+  sent: SentScreen | null
   /** The browser blocked playback until the next click. */
   audioBlocked: boolean
   error: string | null
@@ -55,6 +84,17 @@ const VOLUMES_KEY = 'teamspoken.volumes'
 /** How often the speaking rings read the audio levels, and how much they smooth them. */
 const LEVEL_TICK_MS = 50
 const LEVEL_SMOOTHING_MS = 80
+/** How often my own share is measured, and its mode re-applied if the shared window changed size. */
+const SCREEN_TICK_MS = 1000
+
+/** Does this device encode H.264 in hardware? Null when the browser cannot say. */
+async function askH264(): Promise<EncoderAnswer> {
+  try {
+    return await navigator.mediaCapabilities.encodingInfo(H264_QUESTION)
+  } catch {
+    return null
+  }
+}
 
 function readVolumes(): Record<string, number> {
   try {
@@ -86,6 +126,8 @@ const IDLE: VoiceSnapshot = {
   deafened: false,
   noiseSuppression: true,
   screen: false,
+  screenMode: 'smooth',
+  sent: null,
   audioBlocked: false,
   error: null,
   people: [],
@@ -99,7 +141,11 @@ const IDLE: VoiceSnapshot = {
  */
 class VoiceSession {
   private room: Room | null = null
-  private snapshot: VoiceSnapshot = { ...IDLE, noiseSuppression: getSettings().noiseSuppression }
+  private snapshot: VoiceSnapshot = {
+    ...IDLE,
+    noiseSuppression: getSettings().noiseSuppression,
+    screenMode: getSettings().screenMode,
+  }
   private listeners = new Set<() => void>()
   private volumes = readVolumes()
   private pttHeld = false
@@ -107,6 +153,11 @@ class VoiceSession {
   private levels = new Map<string, number>()
   private levelTimer: ReturnType<typeof setInterval> | undefined
   private lk: LiveKit | null = null
+  /** Decided when the call connects, so Share screen can go straight to the browser's picker. */
+  private screenCodec: ScreenCodec = 'vp8'
+  private screenTimer: ReturnType<typeof setInterval> | undefined
+  /** The mode and source height the sender's parameters were last set for. */
+  private screenApplied: { mode: ScreenMode; lines: number } | null = null
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
@@ -122,8 +173,8 @@ class VoiceSession {
 
   /** The state a call returns to when it ends: my own choices stay. */
   private idle(): VoiceSnapshot {
-    const { muted, deafened, noiseSuppression } = this.snapshot
-    return { ...IDLE, muted, deafened, noiseSuppression }
+    const { muted, deafened, noiseSuppression, screenMode } = this.snapshot
+    return { ...IDLE, muted, deafened, noiseSuppression, screenMode }
   }
 
   /** Re-reads what LiveKit knows: people, their mics and the screens being shared. */
@@ -149,12 +200,15 @@ class VoiceSession {
         screens.push({ identity: participant.identity, name, isLocal: participant.isLocal, track })
       }
     }
+    const screen = room.localParticipant.isScreenShareEnabled
     this.set({
       people,
       screens,
-      screen: room.localParticipant.isScreenShareEnabled,
+      screen,
+      sent: screen ? this.snapshot.sent : null,
       audioBlocked: !room.canPlaybackAudio,
     })
+    this.watchScreen(screen)
   }
 
   async join(channelId: string, roomId: string) {
@@ -187,6 +241,9 @@ class VoiceSession {
       // Joining is a click, so playback is allowed now.
       await room.startAudio()
       this.set({ status: 'connected' })
+      void askH264().then((answer) => {
+        this.screenCodec = chooseCodec(answer)
+      })
       this.startLevels()
       await this.applyMic()
       this.sync()
@@ -206,6 +263,7 @@ class VoiceSession {
     this.room = null
     this.pttHeld = false
     this.stopLevels()
+    this.watchScreen(false)
     if (room) await room.disconnect()
     this.audioSink?.replaceChildren()
     this.set(this.idle())
@@ -285,8 +343,12 @@ class VoiceSession {
     this.audioSink.append(track.attach())
   }
 
+  /** A person's voice at the volume chosen for them. Deafen silences it, and their stream's sound. */
   private applyVolume(participant: RemoteParticipant) {
-    participant.setVolume(this.snapshot.deafened ? 0 : (this.volumes[participant.identity] ?? 1))
+    const { deafened } = this.snapshot
+    participant.setVolume(deafened ? 0 : (this.volumes[participant.identity] ?? 1))
+    const streamAudio = this.lk?.Track.Source.ScreenShareAudio
+    if (streamAudio) participant.setVolume(deafened ? 0 : 1, streamAudio)
   }
 
   /** The mic is open when not muted, not deafened, and (with push-to-talk) while the key is held. */
@@ -364,17 +426,173 @@ class VoiceSession {
     if (participant) this.applyVolume(participant)
   }
 
+  /**
+   * Starts or stops sharing my screen. The browser captures the same thing in both modes
+   * (screenShare.ts); the mode decides what is encoded from it, and can change while sharing.
+   * Tab or system audio comes along where the browser offers it (Chrome and Edge).
+   */
   async setScreen(enabled: boolean) {
-    // TODO(step 2): Smooth (motion, maintain-framerate, 1080p60, H.264/AV1) and Crisp (detail,
-    // maintain-resolution, AV1, 5–15 fps) modes, system/tab audio, simulcast layers. See
-    // ARCHITECTURE.md "Media settings". For now: 1080p at up to 60 fps with tab audio where offered.
-    await this.room?.localParticipant.setScreenShareEnabled(enabled, {
-      audio: true,
+    const room = this.room
+    const lk = this.lk
+    if (!room || !lk) return
+    if (!enabled) {
+      await room.localParticipant.setScreenShareEnabled(false)
+      this.sync()
+      return
+    }
+    const profile = SCREEN_PROFILES[this.snapshot.screenMode]
+    const capture: ScreenShareCaptureOptions = {
+      // What a tab or the system plays is music and film: no voice processing on it. Without
+      // this call's own sound, where the browser can leave it out, so nobody hears an echo.
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        channelCount: 2,
+        restrictOwnAudio: true,
+      },
       selfBrowserSurface: 'exclude',
-      resolution: { width: 1920, height: 1080, frameRate: 60 },
-      contentHint: 'motion',
-    })
+      resolution: { ...SCREEN_CAPTURE },
+      contentHint: profile.hint,
+    }
+    const publish: TrackPublishOptions = {
+      videoCodec: this.screenCodec,
+      screenShareEncoding: { maxBitrate: profile.top.maxBitrate, maxFramerate: profile.top.maxFramerate },
+      screenShareSimulcastLayers: [
+        new lk.VideoPreset(
+          LOW_LAYER_FRAME.width,
+          LOW_LAYER_FRAME.height,
+          profile.low.maxBitrate,
+          profile.low.maxFramerate,
+        ),
+      ],
+      degradationPreference: profile.degradation,
+      audioPreset: { maxBitrate: SCREEN_AUDIO_BITRATE },
+      forceStereo: true,
+      dtx: false,
+      red: false,
+    }
+    // No await before this one: the browser's picker needs the click that got us here.
+    await room.localParticipant.setScreenShareEnabled(true, capture, publish)
+    await this.applyScreenMode()
     this.sync()
+  }
+
+  /** Smooth or Crisp: remembered on this device, and applied to a share that is already live. */
+  setScreenMode(mode: ScreenMode) {
+    if (mode === this.snapshot.screenMode) return
+    updateSettings({ screenMode: mode })
+    this.set({ screenMode: mode })
+    void this.applyScreenMode()
+  }
+
+  private screenTrack(): LocalVideoTrack | undefined {
+    const source = this.lk?.Track.Source.ScreenShare
+    return source && this.room?.localParticipant.getTrackPublication(source)?.videoTrack
+  }
+
+  /**
+   * Puts the mode on the live share without a new capture or a new publish, so nobody watching
+   * sees a break: the encoder's hint, what gives way first, and each layer's size, rate and
+   * bitrate. LiveKit only switches layers on and off after this, it does not put these back.
+   */
+  private async applyScreenMode() {
+    const track = this.screenTrack()
+    if (!track) return
+    const mode = this.snapshot.screenMode
+    const profile = SCREEN_PROFILES[mode]
+    const media = track.mediaStreamTrack
+    const { width = 0, height = 0 } = media.getSettings()
+    const lines = Math.min(width, height)
+    try {
+      if ('contentHint' in media) media.contentHint = profile.hint
+      await track.setDegradationPreference(profile.degradation)
+      const sender = track.sender
+      if (!sender) return
+      const parameters = sender.getParameters()
+      const next = senderEncodings(mode, lines, parameters.encodings.length)
+      parameters.encodings.forEach((encoding, index) => {
+        Object.assign(encoding, next[index])
+      })
+      await sender.setParameters(parameters)
+      this.screenApplied = { mode, lines }
+    } catch {
+      // The sender was busy with a change of LiveKit's own: the next tick tries again.
+    }
+  }
+
+  /**
+   * While my screen is shared: once a second, reads what is really being sent (for the label
+   * above my own stream, which would otherwise show what is captured), and sets the mode again
+   * when the shared window changed size or an earlier try did not go through.
+   */
+  private watchScreen(on: boolean) {
+    if (!on) {
+      clearInterval(this.screenTimer)
+      this.screenTimer = undefined
+      this.screenApplied = null
+      return
+    }
+    if (this.screenTimer !== undefined) return
+    this.screenTimer = setInterval(() => void this.measureScreen(), SCREEN_TICK_MS)
+  }
+
+  private async measureScreen() {
+    const track = this.screenTrack()
+    if (!track) return
+    const { width = 0, height = 0 } = track.mediaStreamTrack.getSettings()
+    const applied = this.screenApplied
+    if (applied?.mode !== this.snapshot.screenMode || applied.lines !== Math.min(width, height))
+      await this.applyScreenMode()
+    const reports: OutboundVideo[] = []
+    try {
+      const stats = await track.sender?.getStats()
+      stats?.forEach((report: OutboundVideo & { type: string }) => {
+        if (report.type === 'outbound-rtp') reports.push(report)
+      })
+    } catch {
+      return
+    }
+    if (this.screenTrack() !== track) return
+    const sent = sentScreen(reports)
+    const next = sent && { ...sent, fps: sent.fps ? snapFps(sent.fps) : null }
+    const previous = this.snapshot.sent
+    if (previous?.width !== next?.width || previous?.height !== next?.height || previous?.fps !== next?.fps)
+      this.set({ sent: next })
+  }
+
+  /**
+   * For checking a share on a real call (`teamspoken.screenStats()` in the console of a dev
+   * build): what was asked for, and one row per layer as the browser reports it. `hardware` and
+   * `limitedBy` say whether the encoder keeps up, which no test without a real encoder can.
+   */
+  async screenStats() {
+    const track = this.screenTrack()
+    if (!track) return null
+    const stats = await track.sender?.getStats()
+    const layers: Record<string, unknown>[] = []
+    stats?.forEach((report) => {
+      if (report.type !== 'outbound-rtp') return
+      layers.push({
+        layer: report.rid ?? 'only',
+        active: report.active,
+        codec: stats.get(report.codecId)?.mimeType,
+        encoder: report.encoderImplementation,
+        hardware: report.powerEfficientEncoder,
+        size: `${report.frameWidth ?? 0}x${report.frameHeight ?? 0}`,
+        fps: report.framesPerSecond,
+        targetKbps: Math.round((report.targetBitrate ?? 0) / 1000),
+        limitedBy: report.qualityLimitationReason,
+      })
+    })
+    const { width, height, frameRate } = track.mediaStreamTrack.getSettings()
+    return {
+      mode: this.snapshot.screenMode,
+      codecAskedFor: this.screenCodec,
+      hint: track.mediaStreamTrack.contentHint,
+      captured: `${width ?? 0}x${height ?? 0} at ${Math.round(frameRate ?? 0)} fps`,
+      layers,
+    }
   }
 
   async startAudio() {

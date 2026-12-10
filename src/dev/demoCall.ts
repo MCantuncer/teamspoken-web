@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { api } from '@/api/endpoints'
+import { SCREEN_CAPTURE, senderEncodings } from '@/features/voice/screenShare'
 import { StreamScene } from './StreamScene'
 
 /**
@@ -10,7 +11,9 @@ import { StreamScene } from './StreamScene'
  * Joining is real up to the API's voice token. From there the people the API lists in the room
  * are "in the call": they take turns speaking, the third one is muted, and a few seconds in the
  * first one shares a screen (a drawn scene, captured from a canvas at 1080p60). No microphone or
- * screen is ever asked for: your own share is the same drawn scene.
+ * screen is ever asked for: your own share is the same drawn scene at the size a real capture
+ * asks for, behind a pretend sender that "sends" what the mode's parameters say, so Smooth and
+ * Crisp can be switched and read off the label as in a real call.
  *
  * In the console, `demoCall.share()`, `demoCall.stopShare()`, `demoCall.speak('Maya')` and
  * `demoCall.speak(null)` (back to turns) drive it by hand. `localStorage['teamspoken.demo']`
@@ -40,25 +43,75 @@ export const RoomEvent = {
 } as const
 
 export const Track = {
-  Source: { ScreenShare: 'screen_share', Microphone: 'microphone' },
+  Source: { ScreenShare: 'screen_share', ScreenShareAudio: 'screen_share_audio', Microphone: 'microphone' },
   Kind: { Audio: 'audio', Video: 'video' },
 } as const
 
-const WIDTH = 1920
-const HEIGHT = 1080
+/** A layer's size and limits, as session.ts hands them to LiveKit. */
+export class VideoPreset {
+  constructor(
+    readonly width: number,
+    readonly height: number,
+    readonly maxBitrate: number,
+    readonly maxFramerate: number,
+  ) {}
+}
+
+/** Someone else's screen: a 1080p monitor. */
+const REMOTE_FRAME = { width: 1920, height: 1080 }
 const TICK_MS = 100
 const SHARE_AFTER_MS = 6000
 
 const delay = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
+type Encoding = { scaleResolutionDownBy?: number; maxBitrate?: number; maxFramerate?: number }
+
 /** What the session and the stream view use of a video track. */
 type DemoTrack = {
   attach: (element: HTMLVideoElement) => HTMLVideoElement
   detach: (element?: HTMLVideoElement) => HTMLVideoElement[]
+  mediaStreamTrack: { contentHint: string; getSettings: () => { width: number; height: number } }
+  setDegradationPreference: (preference: string) => Promise<void>
+  sender: {
+    getParameters: () => { encodings: Encoding[] }
+    setParameters: (parameters: { encodings: Encoding[] }) => Promise<void>
+    getStats: () => Promise<Map<string, Record<string, unknown>>>
+  }
 }
 
-/** The drawn scene as a live 1080p60 track: it drifts a little, as a game does. */
-function startScene(): { track: DemoTrack; stop: () => void } {
+/**
+ * A sender that sends nothing and reports as a real one would: two layers, the larger one at
+ * the size and rate its parameters allow.
+ */
+function pretendSender(frame: { width: number; height: number }): DemoTrack['sender'] {
+  let encodings: Encoding[] = senderEncodings('smooth', Math.min(frame.width, frame.height), 2)
+  return {
+    getParameters: () => ({ encodings: encodings.map((encoding) => ({ ...encoding })) }),
+    setParameters: async (parameters) => {
+      encodings = parameters.encodings
+    },
+    getStats: async () => {
+      const top = encodings.at(-1) ?? {}
+      const scale = top.scaleResolutionDownBy ?? 1
+      return new Map([
+        [
+          'top',
+          {
+            type: 'outbound-rtp',
+            active: true,
+            frameWidth: Math.round(frame.width / scale),
+            frameHeight: Math.round(frame.height / scale),
+            framesPerSecond: Math.min(60, top.maxFramerate ?? 60),
+          },
+        ],
+      ])
+    },
+  }
+}
+
+/** The drawn scene as a live 60 fps track of `frame`'s size: it drifts a little, as a game does. */
+function startScene(size: { width: number; height: number }): { track: DemoTrack; stop: () => void } {
+  const { width: WIDTH, height: HEIGHT } = size
   const canvas = document.createElement('canvas')
   canvas.width = WIDTH
   canvas.height = HEIGHT
@@ -90,6 +143,9 @@ function startScene(): { track: DemoTrack; stop: () => void } {
   const attached = new Set<HTMLVideoElement>()
   return {
     track: {
+      mediaStreamTrack: { contentHint: '', getSettings: () => ({ ...size }) },
+      setDegradationPreference: async () => {},
+      sender: pretendSender(size),
       attach(element) {
         element.srcObject = stream
         attached.add(element)
@@ -140,11 +196,11 @@ class DemoParticipant {
     this.isMicrophoneEnabled = open
   }
 
-  async setScreenShareEnabled(enabled: boolean) {
+  async setScreenShareEnabled(enabled: boolean, _capture?: unknown, _publish?: unknown) {
     if (enabled === this.isScreenShareEnabled) return
     // As long as a real picker takes, so the action button's "Starting" can be seen.
     await delay(500)
-    if (enabled) this.scene = startScene()
+    if (enabled) this.scene = startScene(this.isLocal ? SCREEN_CAPTURE : REMOTE_FRAME)
     else this.stopScene()
     this.room.emit(enabled ? RoomEvent.TrackPublished : RoomEvent.TrackUnpublished)
   }

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { isScreenMode, type ScreenMode } from '@/features/voice/screenShare'
 
 export type Settings = {
   pushToTalk: boolean
@@ -8,6 +9,8 @@ export type Settings = {
   outputDeviceId: string
   /** Noise suppression in calls (the browser's for now; DeepFilterNet in step 3). */
   noiseSuppression: boolean
+  /** How a shared screen is sent: Smooth for games and video, Crisp for text and code. */
+  screenMode: ScreenMode
 }
 
 const KEY = 'teamspoken.settings'
@@ -17,6 +20,7 @@ const DEFAULTS: Settings = {
   inputDeviceId: 'default',
   outputDeviceId: 'default',
   noiseSuppression: true,
+  screenMode: 'smooth',
 }
 
 function read(): Settings {
@@ -24,7 +28,9 @@ function read(): Settings {
     const raw = localStorage.getItem(KEY)
     if (!raw) return DEFAULTS
     const parsed: unknown = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' ? { ...DEFAULTS, ...(parsed as Partial<Settings>) } : DEFAULTS
+    if (!parsed || typeof parsed !== 'object') return DEFAULTS
+    const settings = { ...DEFAULTS, ...(parsed as Partial<Settings>) }
+    return isScreenMode(settings.screenMode) ? settings : { ...settings, screenMode: DEFAULTS.screenMode }
   } catch {
     return DEFAULTS
   }

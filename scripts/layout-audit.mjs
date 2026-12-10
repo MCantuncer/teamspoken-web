@@ -567,6 +567,53 @@ async function main() {
           await settle(page, 600)
         },
       })
+      if (!phone) {
+        // My own screen (a phone has nothing to share): the header carries the mode, and the
+        // label says what is sent, not what is captured.
+        const shareMine = async (page) => {
+          await joinCall(page)
+          await page.getByRole('button', { name: 'Share screen' }).click()
+          await page.locator('video').waitFor({ timeout: 10000 })
+          await page.getByRole('button', { name: 'Stream mode: Smooth' }).waitFor({ timeout: 10000 })
+          await page.getByText('1080p60', { exact: true }).waitFor({ timeout: 10000 })
+          await rest(page)
+          await settle(page, 3000)
+        }
+        await screen('sharing my screen', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          check: { headers },
+          shot: '16-sharing.png',
+          setup: shareMine,
+        })
+        await screen('stream mode menu', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          check: { hover: ['[role=menuitemradio]'] },
+          shot: '17-stream-mode.png',
+          setup: async (page) => {
+            await shareMine(page)
+            await page.getByRole('button', { name: 'Stream mode: Smooth' }).click()
+            await settle(page, 400)
+            return '[role=menu]'
+          },
+        })
+        // The other mode, chosen while sharing: the trigger and the label follow.
+        await screen('sharing my screen in Crisp', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          check: { headers },
+          setup: async (page) => {
+            await shareMine(page)
+            await page.getByRole('button', { name: 'Stream mode: Smooth' }).click()
+            await page.getByRole('menuitemradio', { name: /Crisp/ }).click()
+            await page.getByRole('button', { name: 'Stream mode: Crisp' }).waitFor({ timeout: 10000 })
+            await page.getByText('1440p15', { exact: true }).waitFor({ timeout: 10000 })
+            await rest(page)
+            await settle(page, 600)
+          },
+        })
+      }
       if (phone) {
         await screen('phone navigation sheet', viewport, {
           who: alex,

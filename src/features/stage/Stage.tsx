@@ -6,12 +6,14 @@ import { voice } from '@/features/voice/session'
 import { CallControls, JoinVoice } from './CallControls'
 import { PeopleStrip } from './PeopleStrip'
 import { RoomPeople } from './RoomPeople'
+import { ScreenModeMenu } from './ScreenModeMenu'
 import { StreamView } from './StreamView'
 import { type Stage as StageModel, stageCopy, useStage } from './useStage'
 
 /**
  * The centre column: the room. Live: the first shared screen fills the stage at its own aspect
- * ratio, nothing over its pixels, its title and real `1080p60` above, the people strip below.
+ * ratio, nothing over its pixels, its title and real `1080p60` above (over my own screen: what is
+ * being sent, and the choice of Smooth or Crisp), the people strip below.
  * Otherwise the room is its people: large portraits on the open canvas, which takes its light from
  * who is here (lib/wash.ts), with no box around them and Join voice right under them. In the call,
  * the controls sit centred at the bottom.
@@ -79,6 +81,7 @@ function StreamHeader({ stage }: { stage: StageModel }) {
       </h2>
       <span className="flex items-center gap-3 text-[13px] text-(--ts-text-3)">
         <ScreenSwitcher stage={stage} />
+        {hero.isLocal && <ScreenModeMenu />}
         {stage.label && (
           <span className="ts-mono" title="Stream quality">
             {stage.label}

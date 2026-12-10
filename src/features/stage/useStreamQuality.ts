@@ -1,14 +1,7 @@
 import { useEffect, useState } from 'react'
+import { snapFps } from '@/features/voice/screenShare'
 
 export type StreamQuality = { width: number; height: number; fps: number | null }
-
-const COMMON_FPS = [5, 10, 15, 24, 25, 30, 48, 50, 60, 90, 120, 144]
-
-/** A measured frame rate, snapped to the common rate it is within 10% of (59.6 → 60). */
-function snapFps(fps: number) {
-  const near = COMMON_FPS.find((common) => Math.abs(fps - common) <= common * 0.1)
-  return near ?? Math.round(fps)
-}
 
 /** `1080p60`: the plain label of a stream's real size and rate. */
 export function qualityLabel(quality: StreamQuality | null) {
