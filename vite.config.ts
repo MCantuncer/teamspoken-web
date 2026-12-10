@@ -2,11 +2,29 @@ import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { noiseSuppressionAudioWorkletVitePlugin } from '@workadventure/noise-suppression/vite'
-import { defineConfig } from 'vite'
+import { createLogger, defineConfig } from 'vite'
 
 const api = process.env.TEAMSPOKEN_API ?? 'http://localhost:3000'
 
+/**
+ * The dev terminal, without the noise of tabs going away. The API's event socket runs through
+ * the proxy below, and a tab that closes or reloads leaves it in the middle of a write. Vite
+ * prints that as two errors, each with a stack ("ws proxy socket error: write EPIPE"), although
+ * nothing is wrong: the next page opens a new socket. The same goes for the API restarting under
+ * open tabs (ECONNRESET). Those lines are dropped and every other error still prints, an API
+ * that is not running among them (ECONNREFUSED).
+ */
+const PEER_GONE = new Set(['EPIPE', 'ECONNRESET'])
+const logger = createLogger()
+const printError = logger.error
+logger.error = (message, options) => {
+  const code = (options?.error as { code?: string } | null | undefined)?.code
+  if (code && PEER_GONE.has(code) && /ws proxy (socket )?error/.test(message)) return
+  printError(message, options)
+}
+
 export default defineConfig(({ mode }) => ({
+  customLogger: logger,
   // The last one only acts on the dev server: it serves the noise filter's worklet, engine and
   // model as plain files (a build takes them as assets by itself).
   plugins: [react(), tailwindcss(), noiseSuppressionAudioWorkletVitePlugin()],
