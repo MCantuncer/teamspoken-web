@@ -545,6 +545,28 @@ async function main() {
         check: { headers },
         setup: joinCall,
       })
+      // Each control pressed and pressed back: a label that has changed is laid out by the kit's
+      // swap, not by the first render, and must come out the same.
+      await screen('call controls after use', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { headers },
+        setup: async (page) => {
+          await joinCall(page)
+          for (const [press, back] of [
+            ['Mute', 'Unmute'],
+            ['Deafen', 'Undeafen'],
+            ['Noise suppression', 'Noise suppression'],
+          ]) {
+            await page.getByRole('button', { name: press, exact: true }).click()
+            await settle(page, 400)
+            await page.getByRole('button', { name: back, exact: true }).click()
+            await settle(page, 400)
+          }
+          await rest(page)
+          await settle(page, 600)
+        },
+      })
       if (phone) {
         await screen('phone navigation sheet', viewport, {
           who: alex,

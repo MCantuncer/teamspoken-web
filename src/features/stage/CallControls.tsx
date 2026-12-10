@@ -83,14 +83,16 @@ export function CallControls({ compact = false }: { compact?: boolean }) {
           <Icon icon={HeadphonesIcon} />
         </GlassButtonGroupItem>
         {!compact && <GlassButtonGroupSeparator />}
-        <GlassButtonGroupItem
-          aria-label="Noise suppression"
-          aria-pressed={noiseSuppression}
-          onClick={() => void voice.setNoiseSuppression(!noiseSuppression)}
-          className={`!text-[13px] !font-medium ${compact ? square : ''}`}
-        >
-          {compact ? (
-            // Phone: no room for words; "on" is a filled well around the icon.
+        {/* The icon, the words and the value are the item's own children, never one wrapped
+            node: the group swaps each child by itself, and its gap lies between its children. */}
+        {compact ? (
+          <GlassButtonGroupItem
+            aria-label="Noise suppression"
+            aria-pressed={noiseSuppression}
+            onClick={() => void voice.setNoiseSuppression(!noiseSuppression)}
+            className={square}
+          >
+            {/* Phone: no room for words; "on" is a filled well around the icon. */}
             <span
               className={`grid size-8 place-items-center rounded-full transition-colors duration-150 ${
                 noiseSuppression ? 'bg-white/[0.14] text-(--ts-text)' : 'text-(--ts-text-3)'
@@ -98,16 +100,21 @@ export function CallControls({ compact = false }: { compact?: boolean }) {
             >
               <Icon icon={VoiceIdIcon} />
             </span>
-          ) : (
-            <>
-              <Icon icon={VoiceIdIcon} />
-              <span>Noise suppression</span>
-              <span className={noiseSuppression ? 'text-(--ts-text)' : 'text-(--ts-text-3)'}>
-                {noiseSuppression ? 'On' : 'Off'}
-              </span>
-            </>
-          )}
-        </GlassButtonGroupItem>
+          </GlassButtonGroupItem>
+        ) : (
+          <GlassButtonGroupItem
+            aria-label="Noise suppression"
+            aria-pressed={noiseSuppression}
+            onClick={() => void voice.setNoiseSuppression(!noiseSuppression)}
+            className="!text-[13px] !font-medium"
+          >
+            <Icon icon={VoiceIdIcon} />
+            <span>Noise suppression</span>
+            <span className={noiseSuppression ? 'text-(--ts-text)' : 'text-(--ts-text-3)'}>
+              {noiseSuppression ? 'On' : 'Off'}
+            </span>
+          </GlassButtonGroupItem>
+        )}
       </GlassButtonGroup>
       <GlassActionButton
         // A new start each time sharing starts or stops: the droplet splits off again.
