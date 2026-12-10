@@ -12,7 +12,7 @@ export class ApiError extends Error {
   }
 }
 
-type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE'
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 function errorMessage(body: unknown, fallback: string): { message: string; code?: string } {
   if (body && typeof body === 'object') {
@@ -27,10 +27,14 @@ function errorMessage(body: unknown, fallback: string): { message: string; code?
   return { message: fallback }
 }
 
-export async function request(method: Method, path: string, body?: unknown): Promise<unknown> {
+/**
+ * Sends one request. Every state-changing request carries a JSON body (an empty object when it
+ * has nothing to say): the API refuses anything else, which is what blocks form CSRF.
+ */
+export async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, credentials: 'same-origin', headers: { Accept: 'application/json' } }
+  if (method !== 'GET') body ??= {}
   if (body !== undefined) {
-    // State-changing requests must be JSON: the API relies on it against form CSRF.
     init.headers = { ...init.headers, 'Content-Type': 'application/json' }
     init.body = JSON.stringify(body)
   }
@@ -48,15 +52,13 @@ export async function request(method: Method, path: string, body?: unknown): Pro
     const { message, code } = errorMessage(data, response.statusText || `HTTP ${response.status}`)
     throw new ApiError(response.status, message, code)
   }
-  return data
-}
-
-/** Reads `body[key]` when the API wraps a value (`{ rooms: [...] }`), else the body itself. */
-export function unwrap(body: unknown, key: string): unknown {
-  if (body && typeof body === 'object' && !Array.isArray(body) && key in body) {
-    return (body as Record<string, unknown>)[key]
-  }
-  return body
+  // The response shape is the API's contract (docs/ARCHITECTURE.md), mirrored in ./types.
+  return data as T
 }
 
 export const isUnauthorized = (error: unknown) => error instanceof ApiError && error.status === 401
+
+export const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404
+
+/** The API's error code, when the error came from it. */
+export const errorCode = (error: unknown) => (error instanceof ApiError ? error.code : undefined)

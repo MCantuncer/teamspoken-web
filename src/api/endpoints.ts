@@ -1,75 +1,78 @@
-import { request, unwrap } from './client'
-import type { CreatedInvite, InviteCheck, Message, MessagePage, Room, User, VoiceToken } from './types'
+import { request } from './client'
+import type {
+  CreatedInvite,
+  Invite,
+  InviteCheck,
+  Member,
+  Message,
+  MessagePage,
+  MyChannel,
+  Role,
+  Room,
+  User,
+  VoiceToken,
+} from './types'
 
-/** The API may list voice members as ids or as `{ userId }` objects; the app uses ids. */
-function voiceIds(value: unknown): string[] {
-  if (!Array.isArray(value)) return []
-  return value.flatMap((entry: unknown) => {
-    if (typeof entry === 'string') return [entry]
-    if (entry && typeof entry === 'object') {
-      const record = entry as Record<string, unknown>
-      const id = record.userId ?? record.id
-      if (typeof id === 'string') return [id]
-    }
-    return []
-  })
-}
+const code = (value: string) => encodeURIComponent(value)
 
-export function normalizeRoom(raw: unknown): Room {
-  const room = raw as Room & { voice?: unknown }
-  return { ...room, voice: voiceIds(room.voice) }
-}
-
-const asArray = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
-
+/** Every route of the API v1 the app uses, typed. */
 export const api = {
-  checkInvite: async (code: string) =>
-    (await request('GET', `/invites/${encodeURIComponent(code)}`)) as InviteCheck,
+  // Auth and invites
+  checkInvite: (invite: string) => request<InviteCheck>('GET', `/invites/${code(invite)}`),
+  join: (invite: string, nickname: string) =>
+    request<{ user: User; channel: MyChannel }>('POST', '/auth/join', { code: invite, nickname }),
+  acceptInvite: async (invite: string) =>
+    (await request<{ channel: MyChannel }>('POST', `/invites/${code(invite)}/accept`)).channel,
+  logout: () => request<{ ok: true }>('POST', '/auth/logout'),
 
-  join: async (code: string, nickname: string) =>
-    unwrap(await request('POST', '/auth/join', { code, nickname }), 'user') as User,
-
-  logout: () => request('POST', '/auth/logout', {}),
-
-  me: async () => {
-    const body = await request('GET', '/me')
-    const groupName = (body as { groupName?: unknown } | null)?.groupName
-    return {
-      user: unwrap(body, 'user') as User,
-      groupName: typeof groupName === 'string' ? groupName : undefined,
-    }
-  },
-
+  // Me
+  me: async () => (await request<{ user: User }>('GET', '/me')).user,
   updateMe: async (patch: { nickname?: string; color?: string }) =>
-    unwrap(await request('PATCH', '/me', patch), 'user') as User,
+    (await request<{ user: User }>('PATCH', '/me', patch)).user,
+  reorderChannels: async (channelIds: string[]) =>
+    (await request<{ channels: MyChannel[] }>('PUT', '/me/channels/order', { channelIds })).channels,
 
-  users: async () => asArray(unwrap(await request('GET', '/users'), 'users')) as User[],
+  // Channels
+  channels: async () => (await request<{ channels: MyChannel[] }>('GET', '/channels')).channels,
+  createChannel: async (name: string) =>
+    (await request<{ channel: MyChannel }>('POST', '/channels', { name })).channel,
+  updateChannel: async (id: string, patch: { name?: string; initials?: string | null }) =>
+    (await request<{ channel: MyChannel }>('PATCH', `/channels/${id}`, patch)).channel,
+  deleteChannel: (id: string) => request<{ ok: true }>('DELETE', `/channels/${id}`),
 
-  createInvite: async (options: { maxUses?: number; expiresInHours?: number } = {}) =>
-    (await request('POST', '/invites', options)) as CreatedInvite,
+  // Members
+  members: async (channelId: string) =>
+    (await request<{ members: Member[] }>('GET', `/channels/${channelId}/members`)).members,
+  setRole: async (channelId: string, userId: string, role: Role) =>
+    (await request<{ member: Member }>('PATCH', `/channels/${channelId}/members/${userId}`, { role })).member,
+  /** Yourself: leave the channel. Someone else: kick them. */
+  removeMember: (channelId: string, userId: string) =>
+    request<{ ok: true }>('DELETE', `/channels/${channelId}/members/${userId}`),
 
-  rooms: async () => asArray(unwrap(await request('GET', '/rooms'), 'rooms')).map(normalizeRoom),
+  // Invites
+  createInvite: (channelId: string, options: { maxUses?: number; expiresInHours?: number } = {}) =>
+    request<CreatedInvite>('POST', `/channels/${channelId}/invites`, options),
+  invites: async (channelId: string) =>
+    (await request<{ invites: Invite[] }>('GET', `/channels/${channelId}/invites`)).invites,
 
-  createRoom: async (name: string) =>
-    normalizeRoom(unwrap(await request('POST', '/rooms', { name }), 'room')),
+  // Rooms
+  rooms: async (channelId: string) =>
+    (await request<{ rooms: Room[] }>('GET', `/channels/${channelId}/rooms`)).rooms,
+  createRoom: async (channelId: string, name: string) =>
+    (await request<{ room: Room }>('POST', `/channels/${channelId}/rooms`, { name })).room,
+  updateRoom: async (id: string, patch: { name?: string; chatEnabled?: boolean; position?: number }) =>
+    (await request<{ room: Room }>('PATCH', `/rooms/${id}`, patch)).room,
+  deleteRoom: (id: string) => request<{ ok: true }>('DELETE', `/rooms/${id}`),
 
-  renameRoom: async (id: string, name: string) =>
-    normalizeRoom(unwrap(await request('PATCH', `/rooms/${id}`, { name }), 'room')),
-
-  deleteRoom: (id: string) => request('DELETE', `/rooms/${id}`, {}),
-
-  messages: async (roomId: string, before?: string, limit = 50): Promise<MessagePage> => {
+  // Messages
+  messages: (roomId: string, before: string | undefined, limit: number) => {
     const query = new URLSearchParams({ limit: String(limit) })
     if (before) query.set('before', before)
-    const body = await request('GET', `/rooms/${roomId}/messages?${query}`)
-    const messages = asArray(unwrap(body, 'messages')) as Message[]
-    const hasMore = (body as { hasMore?: unknown } | null)?.hasMore
-    return { messages, hasMore: typeof hasMore === 'boolean' ? hasMore : messages.length === limit }
+    return request<MessagePage>('GET', `/rooms/${roomId}/messages?${query}`)
   },
-
   sendMessage: async (roomId: string, body: string) =>
-    unwrap(await request('POST', `/rooms/${roomId}/messages`, { body }), 'message') as Message,
+    (await request<{ message: Message }>('POST', `/rooms/${roomId}/messages`, { body })).message,
 
-  voiceToken: async (roomId: string) =>
-    (await request('POST', `/rooms/${roomId}/voice-token`, {})) as VoiceToken,
-}
+  // Voice
+  voiceToken: (roomId: string) => request<VoiceToken>('POST', `/rooms/${roomId}/voice-token`),
+} satisfies Record<string, (...args: never[]) => Promise<unknown>>

@@ -3,42 +3,38 @@ import {
   type QueryClient,
   useInfiniteQuery,
   useMutation,
+  useQueries,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
+import { useMemo } from 'react'
 import { isUnauthorized } from './client'
 import { api } from './endpoints'
-import type { Message, MessagePage, Room, User } from './types'
+import type { Channel, Member, Message, MessagePage, MyChannel, Role, Room, User } from './types'
 
 export const PAGE_SIZE = 50
 
 export const keys = {
   me: ['me'] as const,
-  users: ['users'] as const,
-  rooms: ['rooms'] as const,
-  presence: ['presence'] as const,
+  channels: ['channels'] as const,
+  rooms: (channelId: string) => ['rooms', channelId] as const,
+  members: (channelId: string) => ['members', channelId] as const,
   messages: (roomId: string) => ['messages', roomId] as const,
 }
 
 export type MessagePages = InfiniteData<MessagePage, string | undefined>
 
-const GROUP_NAME_KEY = 'teamspoken.groupName'
+const byPosition = (a: Room, b: Room) => a.position - b.position
 
-export function rememberGroupName(name: string) {
-  localStorage.setItem(GROUP_NAME_KEY, name)
-}
+/* ------------------------------------------------------------------ reads */
 
+/** The signed-in user, or `null` when signed out. */
 export function useMe() {
   return useQuery({
     queryKey: keys.me,
     queryFn: async () => {
       try {
-        const me = await api.me()
-        if (me.groupName) rememberGroupName(me.groupName)
-        return {
-          user: me.user,
-          groupName: me.groupName ?? localStorage.getItem(GROUP_NAME_KEY) ?? 'TeamSpoken',
-        }
+        return await api.me()
       } catch (error) {
         if (isUnauthorized(error)) return null
         throw error
@@ -48,38 +44,59 @@ export function useMe() {
   })
 }
 
-export function useUsers() {
-  return useQuery({ queryKey: keys.users, queryFn: api.users, staleTime: 60_000 })
+/** My channels, in my dock order. */
+export function useChannels() {
+  return useQuery({ queryKey: keys.channels, queryFn: api.channels, staleTime: 60_000 })
 }
 
-/** Users by id, for looking up authors and voice members. */
-export function useUserMap() {
-  const { data } = useUsers()
-  const map = new Map<string, User>()
-  for (const user of data ?? []) map.set(user.id, user)
-  return map
+export function useChannel(channelId: string | undefined) {
+  const { data } = useChannels()
+  return data?.find((channel) => channel.id === channelId)
 }
 
-export function useRooms() {
+export function useRooms(channelId: string | undefined) {
   return useQuery({
-    queryKey: keys.rooms,
-    queryFn: async () => (await api.rooms()).sort((a, b) => a.position - b.position),
-    staleTime: 30_000,
+    queryKey: keys.rooms(channelId ?? ''),
+    queryFn: async () => (await api.rooms(channelId ?? '')).sort(byPosition),
+    enabled: !!channelId,
+    staleTime: 60_000,
   })
 }
 
-/** Ids of the users the WebSocket says are online. Seeded from `GET /api/users` when it reports it. */
-export function usePresence() {
-  const users = useUsers().data
-  const { data } = useQuery({
-    queryKey: keys.presence,
-    queryFn: () => new Set<string>(),
-    initialData: () => new Set<string>(),
-    staleTime: Number.POSITIVE_INFINITY,
+/**
+ * The rooms of every channel I am in, loaded up front: a message event names only its room, and
+ * the dock needs to know which channel that room is in to show it as unread.
+ */
+export function useRoomChannelIndex(channels: MyChannel[] | undefined) {
+  const results = useQueries({
+    queries: (channels ?? []).map((channel) => ({
+      queryKey: keys.rooms(channel.id),
+      queryFn: async () => (await api.rooms(channel.id)).sort(byPosition),
+      staleTime: 60_000,
+    })),
   })
-  const online = new Set(data)
-  for (const user of users ?? []) if (user.online) online.add(user.id)
-  return online
+  const signature = results.map((result) => result.dataUpdatedAt).join()
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `signature` changes whenever any room list does.
+  return useMemo(() => {
+    const index = new Map<string, string>()
+    for (const result of results) for (const room of result.data ?? []) index.set(room.id, room.channelId)
+    return index
+  }, [signature])
+}
+
+export function useMembers(channelId: string | undefined) {
+  return useQuery({
+    queryKey: keys.members(channelId ?? ''),
+    queryFn: () => api.members(channelId ?? ''),
+    enabled: !!channelId,
+    staleTime: 60_000,
+  })
+}
+
+/** A channel's members by user id, for authors and voice rows. */
+export function useMemberMap(channelId: string | undefined) {
+  const { data } = useMembers(channelId)
+  return useMemo(() => new Map((data ?? []).map((member) => [member.id, member])), [data])
 }
 
 export function useMessages(roomId: string) {
@@ -88,9 +105,105 @@ export function useMessages(roomId: string) {
     queryFn: ({ pageParam }) => api.messages(roomId, pageParam, PAGE_SIZE),
     initialPageParam: undefined as string | undefined,
     // Pages are newest first: the next page starts before the oldest message of the last one.
-    getNextPageParam: (last) => (last.hasMore ? last.messages[last.messages.length - 1]?.id : undefined),
+    getNextPageParam: (last) => (last.hasMore ? last.messages.at(-1)?.id : undefined),
     staleTime: Number.POSITIVE_INFINITY,
   })
+}
+
+/* ------------------------------------------------------------------ cache writes (shared with the socket) */
+
+export function upsertChannel(client: QueryClient, channel: Channel | MyChannel) {
+  client.setQueryData<MyChannel[]>(keys.channels, (channels) => {
+    if (!channels) return channels
+    const existing = channels.find((c) => c.id === channel.id)
+    if (existing) return channels.map((c) => (c.id === channel.id ? { ...c, ...channel } : c))
+    return 'role' in channel ? [...channels, channel] : channels
+  })
+}
+
+export function dropChannel(client: QueryClient, channelId: string) {
+  client.setQueryData<MyChannel[]>(keys.channels, (channels) => channels?.filter((c) => c.id !== channelId))
+  for (const room of client.getQueryData<Room[]>(keys.rooms(channelId)) ?? []) {
+    client.removeQueries({ queryKey: keys.messages(room.id) })
+  }
+  client.removeQueries({ queryKey: keys.rooms(channelId) })
+  client.removeQueries({ queryKey: keys.members(channelId) })
+}
+
+export function orderChannels(client: QueryClient, channelIds: string[]) {
+  client.setQueryData<MyChannel[]>(keys.channels, (channels) => {
+    if (!channels) return channels
+    const rank = new Map(channelIds.map((id, index) => [id, index]))
+    const last = channelIds.length
+    return [...channels].sort((a, b) => (rank.get(a.id) ?? last) - (rank.get(b.id) ?? last))
+  })
+}
+
+export function setMyRole(client: QueryClient, channelId: string, role: Role) {
+  client.setQueryData<MyChannel[]>(keys.channels, (channels) =>
+    channels?.map((c) => (c.id === channelId ? { ...c, role } : c)),
+  )
+}
+
+export function updateRooms(client: QueryClient, channelId: string, update: (rooms: Room[]) => Room[]) {
+  client.setQueryData<Room[]>(keys.rooms(channelId), (rooms) =>
+    rooms ? update(rooms).sort(byPosition) : rooms,
+  )
+}
+
+export function upsertRoom(client: QueryClient, room: Room) {
+  updateRooms(client, room.channelId, (rooms) => {
+    const existing = rooms.find((r) => r.id === room.id)
+    // Voice presence has its own events; a room update may not carry the latest of it.
+    const next = existing ? { ...room, voice: room.voice ?? existing.voice } : room
+    return [...rooms.filter((r) => r.id !== room.id), next]
+  })
+}
+
+export function dropRoom(client: QueryClient, channelId: string, roomId: string) {
+  updateRooms(client, channelId, (rooms) => rooms.filter((r) => r.id !== roomId))
+  client.removeQueries({ queryKey: keys.messages(roomId) })
+}
+
+/** One voice call at a time per person: joining one room of a channel leaves the others. */
+export function setVoice(
+  client: QueryClient,
+  channelId: string,
+  roomId: string,
+  userId: string,
+  joined: boolean,
+) {
+  updateRooms(client, channelId, (rooms) =>
+    rooms.map((room) => {
+      const without = room.voice.filter((id) => id !== userId)
+      return { ...room, voice: joined && room.id === roomId ? [...without, userId] : without }
+    }),
+  )
+}
+
+export function upsertMember(client: QueryClient, channelId: string, member: Member) {
+  client.setQueryData<Member[]>(keys.members(channelId), (members) => {
+    if (!members) return members
+    const found = members.some((m) => m.id === member.id)
+    return found ? members.map((m) => (m.id === member.id ? member : m)) : [...members, member]
+  })
+}
+
+export function dropMember(client: QueryClient, channelId: string, userId: string) {
+  client.setQueryData<Member[]>(keys.members(channelId), (members) => members?.filter((m) => m.id !== userId))
+  updateRooms(client, channelId, (rooms) =>
+    rooms.map((room) => ({ ...room, voice: room.voice.filter((id) => id !== userId) })),
+  )
+}
+
+/** A user's profile or presence changed: every members list they appear in follows. */
+export function patchUser(client: QueryClient, userId: string, patch: Partial<User> & { online?: boolean }) {
+  for (const [key] of client.getQueriesData<Member[]>({ queryKey: ['members'] })) {
+    client.setQueryData<Member[]>(key, (members) =>
+      members?.map((m) => (m.id === userId ? { ...m, ...patch } : m)),
+    )
+  }
+  client.setQueryData<User | null>(keys.me, (me) => (me && me.id === userId ? { ...me, ...patch } : me))
 }
 
 /** Puts a message at the front of a room's newest page, once. */
@@ -118,11 +231,7 @@ export function patchMessage(client: QueryClient, roomId: string, id: string, ne
   })
 }
 
-export function setRooms(client: QueryClient, update: (rooms: Room[]) => Room[]) {
-  client.setQueryData<Room[]>(keys.rooms, (rooms) =>
-    rooms ? update(rooms).sort((a, b) => a.position - b.position) : rooms,
-  )
-}
+/* ------------------------------------------------------------------ mutations */
 
 export function useSendMessage(roomId: string) {
   const client = useQueryClient()
@@ -132,33 +241,84 @@ export function useSendMessage(roomId: string) {
   })
 }
 
-export function useRoomMutations() {
+export function useChannelMutations() {
   const client = useQueryClient()
   const create = useMutation({
-    mutationFn: api.createRoom,
-    onSuccess: (room) => setRooms(client, (rooms) => [...rooms.filter((r) => r.id !== room.id), room]),
+    mutationFn: api.createChannel,
+    onSuccess: (channel) => upsertChannel(client, channel),
   })
-  const rename = useMutation({
-    mutationFn: ({ id, name }: { id: string; name: string }) => api.renameRoom(id, name),
-    onSuccess: (room) =>
-      setRooms(client, (rooms) => rooms.map((r) => (r.id === room.id ? { ...room, voice: r.voice } : r))),
+  const accept = useMutation({
+    mutationFn: api.acceptInvite,
+    onSuccess: (channel) => upsertChannel(client, channel),
+  })
+  const update = useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => api.updateChannel(id, { name }),
+    onSuccess: (channel) => upsertChannel(client, channel),
+  })
+  const remove = useMutation({
+    mutationFn: api.deleteChannel,
+    onSuccess: (_, id) => dropChannel(client, id),
+  })
+  const leave = useMutation({
+    mutationFn: ({ channelId, userId }: { channelId: string; userId: string }) =>
+      api.removeMember(channelId, userId),
+    onSuccess: (_, { channelId }) => dropChannel(client, channelId),
+  })
+  const reorder = useMutation({
+    mutationFn: api.reorderChannels,
+    // The dock moves at once; the server's answer (or a refetch, on failure) settles it.
+    onMutate: (channelIds) => orderChannels(client, channelIds),
+    onSuccess: (channels) => client.setQueryData(keys.channels, channels),
+    onError: () => void client.invalidateQueries({ queryKey: keys.channels }),
+  })
+  return { create, accept, update, remove, leave, reorder }
+}
+
+export function useMemberMutations(channelId: string) {
+  const client = useQueryClient()
+  const setRole = useMutation({
+    mutationFn: ({ userId, role }: { userId: string; role: Role }) => api.setRole(channelId, userId, role),
+    onSuccess: (member) => {
+      upsertMember(client, channelId, member)
+      // Handing ownership over makes me an admin: the members list and my role both change.
+      if (member.role === 'owner') {
+        void client.invalidateQueries({ queryKey: keys.members(channelId) })
+        void client.invalidateQueries({ queryKey: keys.channels })
+      }
+    },
+  })
+  const kick = useMutation({
+    mutationFn: (userId: string) => api.removeMember(channelId, userId),
+    onSuccess: (_, userId) => dropMember(client, channelId, userId),
+  })
+  return { setRole, kick }
+}
+
+export function useRoomMutations(channelId: string) {
+  const client = useQueryClient()
+  const create = useMutation({
+    mutationFn: (name: string) => api.createRoom(channelId, name),
+    onSuccess: (room) => upsertRoom(client, room),
+  })
+  const update = useMutation({
+    mutationFn: ({ id, ...patch }: { id: string; name?: string; chatEnabled?: boolean }) =>
+      api.updateRoom(id, patch),
+    onSuccess: (room) => upsertRoom(client, room),
   })
   const remove = useMutation({
     mutationFn: api.deleteRoom,
-    onSuccess: (_, id) => setRooms(client, (rooms) => rooms.filter((r) => r.id !== id)),
+    onSuccess: (_, id) => dropRoom(client, channelId, id),
   })
-  return { create, rename, remove }
+  return { create, update, remove }
 }
 
 export function useUpdateMe() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: api.updateMe,
-    onSuccess: (user) => {
-      client.setQueryData(keys.me, (me: { user: User; groupName: string } | null | undefined) =>
-        me ? { ...me, user } : me,
-      )
-      client.setQueryData<User[]>(keys.users, (users) => users?.map((u) => (u.id === user.id ? user : u)))
-    },
+    onSuccess: (user) => patchUser(client, user.id, user),
   })
 }
+
+/** Owner and admin can manage rooms, invites and the channel's name. */
+export const canManage = (role: Role | undefined) => role === 'owner' || role === 'admin'

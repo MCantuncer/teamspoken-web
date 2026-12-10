@@ -1,35 +1,80 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
-import { addMessage, keys, patchMessage, setRooms } from '@/api/queries'
+import { useEffect, useRef, useState } from 'react'
+import {
+  addMessage,
+  dropChannel,
+  dropMember,
+  dropRoom,
+  keys,
+  orderChannels,
+  patchMessage,
+  patchUser,
+  setMyRole,
+  setVoice,
+  upsertChannel,
+  upsertMember,
+  upsertRoom,
+} from '@/api/queries'
 import type { User, WsEvent } from '@/api/types'
 import { connectSocket, type SocketStatus } from './socket'
+import { noteMessage } from './unread'
 
-function setPresence(client: QueryClient, userId: string, online: boolean) {
-  client.setQueryData<Set<string>>(keys.presence, (current) => {
-    const next = new Set(current)
-    if (online) next.add(userId)
-    else next.delete(userId)
-    return next
-  })
-  client.setQueryData<User[]>(keys.users, (users) =>
-    users?.map((u) => (u.id === userId ? { ...u, online } : u)),
-  )
+export type RealtimeHandlers = {
+  /** I left, was kicked from, or lost a channel (it was deleted). */
+  onChannelGone: (channelId: string, reason: 'kicked' | 'left' | 'deleted') => void
 }
 
-function setVoice(client: QueryClient, roomId: string, userId: string, joined: boolean) {
-  setRooms(client, (rooms) =>
-    rooms.map((room) => {
-      // One voice call at a time: joining one room leaves any other.
-      const without = room.voice.filter((id) => id !== userId)
-      return { ...room, voice: joined && room.id === roomId ? [...without, userId] : without }
-    }),
-  )
+function myId(client: QueryClient) {
+  return client.getQueryData<User | null>(keys.me)?.id
 }
 
-export function applyEvent(client: QueryClient, event: WsEvent) {
+export function applyEvent(client: QueryClient, event: WsEvent, handlers: RealtimeHandlers) {
   switch (event.type) {
+    case 'channel.created':
+    case 'channel.updated':
+      upsertChannel(client, event.data)
+      break
+    case 'channel.deleted':
+      // The handler still reads the channel's name from the cache.
+      handlers.onChannelGone(event.data.id, 'deleted')
+      dropChannel(client, event.data.id)
+      break
+    case 'dock.updated':
+      orderChannels(client, event.data.channelIds)
+      break
+    case 'member.joined':
+    case 'member.updated': {
+      const { channelId, member } = event.data
+      upsertMember(client, channelId, member)
+      if (member.id === myId(client)) {
+        setMyRole(client, channelId, member.role)
+        // I joined from another tab: the dock needs the channel itself.
+        if (!client.getQueryData<{ id: string }[]>(keys.channels)?.some((c) => c.id === channelId)) {
+          void client.invalidateQueries({ queryKey: keys.channels })
+        }
+      }
+      break
+    }
+    case 'member.left': {
+      const { channelId, userId, kicked } = event.data
+      if (userId === myId(client)) {
+        handlers.onChannelGone(channelId, kicked ? 'kicked' : 'left')
+        dropChannel(client, channelId)
+      } else {
+        dropMember(client, channelId, userId)
+      }
+      break
+    }
+    case 'room.created':
+    case 'room.updated':
+      upsertRoom(client, event.data)
+      break
+    case 'room.deleted':
+      dropRoom(client, event.data.channelId, event.data.id)
+      break
     case 'message.created':
       addMessage(client, event.data)
+      if (event.data.authorId !== myId(client)) noteMessage(event.data.roomId)
       break
     case 'message.updated':
       patchMessage(client, event.data.roomId, event.data.id, event.data)
@@ -37,64 +82,40 @@ export function applyEvent(client: QueryClient, event: WsEvent) {
     case 'message.deleted':
       patchMessage(client, event.data.roomId, event.data.id, null)
       break
-    case 'room.created':
-    case 'room.updated': {
-      const room = { ...event.data, voice: event.data.voice ?? [] }
-      setRooms(client, (rooms) => {
-        const existing = rooms.find((r) => r.id === room.id)
-        const next = existing ? { ...room, voice: existing.voice } : room
-        return [...rooms.filter((r) => r.id !== room.id), next]
-      })
-      break
-    }
-    case 'room.deleted':
-      setRooms(client, (rooms) => rooms.filter((r) => r.id !== event.data.id))
-      client.removeQueries({ queryKey: keys.messages(event.data.id) })
-      break
     case 'voice.joined':
-      setVoice(client, event.data.roomId, event.data.userId, true)
-      break
-    case 'voice.left':
-      setVoice(client, event.data.roomId, event.data.userId, false)
-      break
-    case 'user.updated': {
-      const user = event.data
-      client.setQueryData<User[]>(keys.users, (users) => {
-        if (!users) return users
-        const found = users.some((u) => u.id === user.id)
-        return found ? users.map((u) => (u.id === user.id ? { ...u, ...user } : u)) : [...users, user]
-      })
-      client.setQueryData(keys.me, (me: { user: User; groupName: string } | null | undefined) =>
-        me && me.user.id === user.id ? { ...me, user: { ...me.user, ...user } } : me,
-      )
+    case 'voice.left': {
+      const { channelId, roomId, userId } = event.data
+      setVoice(client, channelId, roomId, userId, event.type === 'voice.joined')
       break
     }
-    case 'presence.online':
-      setPresence(client, event.data.userId, true)
-      // A newcomer may not be in the cached list yet.
-      if (!client.getQueryData<User[]>(keys.users)?.some((u) => u.id === event.data.userId)) {
-        void client.invalidateQueries({ queryKey: keys.users })
-      }
+    case 'user.updated':
+      patchUser(client, event.data.id, event.data)
       break
+    case 'presence.online':
     case 'presence.offline':
-      setPresence(client, event.data.userId, false)
+      patchUser(client, event.data.userId, { online: event.type === 'presence.online' })
       break
   }
 }
 
 /** Opens the app's WebSocket while signed in and feeds its events into the query cache. */
-export function useRealtime(enabled: boolean) {
+export function useRealtime(enabled: boolean, handlers: RealtimeHandlers) {
   const client = useQueryClient()
   const [status, setStatus] = useState<SocketStatus>('connecting')
+  // The socket outlives renders; it always calls the latest handlers.
+  const latest = useRef(handlers)
+  latest.current = handlers
   useEffect(() => {
     if (!enabled) return
     return connectSocket({
-      onEvent: (event) => applyEvent(client, event),
+      onEvent: (event) =>
+        applyEvent(client, event, { onChannelGone: (...args) => latest.current.onChannelGone(...args) }),
       onStatus: setStatus,
       onReconnect: () => {
         // Events were missed while the socket was down: refetch what they would have changed.
-        void client.invalidateQueries({ queryKey: keys.rooms })
-        void client.invalidateQueries({ queryKey: keys.users })
+        void client.invalidateQueries({ queryKey: keys.channels })
+        void client.invalidateQueries({ queryKey: ['rooms'] })
+        void client.invalidateQueries({ queryKey: ['members'] })
         void client.invalidateQueries({ queryKey: ['messages'] })
       },
     })
