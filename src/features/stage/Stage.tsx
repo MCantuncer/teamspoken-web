@@ -10,6 +10,7 @@ import { StreamTools } from './StreamTools'
 import { StreamView } from './StreamView'
 import { useFullscreen } from './useFullscreen'
 import { type Stage as StageModel, stageCopy, useStage } from './useStage'
+import { useTurn } from './useTurn'
 
 /**
  * The centre column: the room. Live: the first shared screen fills the stage at its own aspect
@@ -21,13 +22,15 @@ import { type Stage as StageModel, stageCopy, useStage } from './useStage'
  */
 export function Stage({ channel, room }: { channel: MyChannel; room: Room }) {
   const stage = useStage(channel, room)
-  const inCall = stage.here && stage.mode !== 'connecting'
   const fullscreen = useFullscreen<HTMLDivElement>()
+  // Joining turns the stage behind the button's ring: until it has, the stage stays as it was.
+  const turn = useTurn()
+  const inCall = stage.here && stage.mode !== 'connecting' && !turn.turning
   return (
     // Top and bottom rows line up with the side panels: the header with theirs (border + 16 px),
     // the controls with the composer.
     <main aria-label={`${room.name} stage`} className="flex min-h-0 flex-col py-[17px] [container-type:size]">
-      {stage.mode === 'live' && stage.hero ? (
+      {stage.mode === 'live' && stage.hero && !turn.turning ? (
         // As wide as the column allows, and never so tall that it pushes the controls off.
         <div
           className="m-auto flex w-full flex-col"
@@ -57,7 +60,11 @@ export function Stage({ channel, room }: { channel: MyChannel; room: Room }) {
       ) : (
         <RoomStage
           stage={stage}
-          action={inCall ? null : <JoinVoice channelId={channel.id} roomId={room.id} roomName={room.name} />}
+          action={
+            inCall ? null : (
+              <JoinVoice channelId={channel.id} roomId={room.id} roomName={room.name} turn={turn} />
+            )
+          }
         />
       )}
       <StageNotices stage={stage} />
