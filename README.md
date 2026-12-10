@@ -51,8 +51,9 @@ from what ships: the demo call plays the call), starts a throwaway API from `../
 (or `TEAMSPOKEN_API_DIR`) on a fresh SQLite file, seeds the brief's scenario plus edge cases
 through the API (people in calls via signed LiveKit webhooks), and opens every screen and state
 at 1440×900, 1280×720, 1920×1080 and 390×844: invites, rooms, long names and history, locked
-chat, menus, dialogs, toasts, voice unavailable, in a call, a live screen, alone in a call, no
-rooms, no channel, the phone sheet. It fails on any of these:
+chat, menus, dialogs, toasts, voice unavailable, in a call, a live screen, alone in a call, the
+call controls after each has been pressed, no rooms, no channel, the phone sheet. It fails on any
+of these:
 
 - **inset**: text closer than 8 px to the edge of the box that paints around it (a highlighted
   row, a field, a button), at rest and while hovered; a placeholder wider than its field.
@@ -64,6 +65,7 @@ rooms, no channel, the phone sheet. It fails on any of these:
 - **icons**: an icon whose centre is more than 1 px off the centre of the text beside it.
 - **rows**: a `data-row` that is not 40 px tall, or whose highlight is cut by its scroller or not
   symmetric in its panel or menu.
+- **touching**: two pieces of a control's label (an icon, a word, a value) less than 4 px apart.
 - **align**: the rooms and chat titles and the first channel mark off one line; the composer, the
   call controls and the profile button off one line; panel tops and bottoms uneven.
 - **focus**: a focus ring cut by a scrolling or clipping ancestor (every control is focused from

@@ -6,7 +6,9 @@
  */
 export function measurePage(options) {
   const { scale, minInset, minTarget } = options
-  const rules = new Set(options.rules ?? ['inset', 'gaps', 'overflow', 'targets', 'icons', 'rows'])
+  const rules = new Set(
+    options.rules ?? ['inset', 'gaps', 'overflow', 'targets', 'icons', 'rows', 'touching'],
+  )
   const root = options.scope ? document.querySelector(options.scope) : document.body
   const problems = []
   if (!root) return [{ rule: 'scope', where: options.scope, detail: 'scope not found' }]
@@ -386,6 +388,53 @@ export function measurePage(options) {
           where: describe(row),
           detail: `highlight is ${r1(left)} px from the panel's left edge and ${r1(right)} px from its right`,
         })
+    }
+  }
+
+  // 7. Touching: the pieces of a control's label (an icon, a word, a value) never run into each
+  //    other. Side by side they are at least 4 px apart. Kit buttons are checked too: what is
+  //    inside them is ours.
+  if (rules.has('touching')) {
+    const controls = 'button, a[href], [role=menuitem], [role=tab], [role=switch], [role=option]'
+    for (const control of root.querySelectorAll(controls)) {
+      if (!visible(control) || !seen(control)) continue
+      const pieces = new Map()
+      const walker = document.createTreeWalker(control, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.nodeType === 1) {
+          if (node.tagName.toLowerCase() === 'svg' && seen(node) && visible(node))
+            pieces.set(node, node.getBoundingClientRect())
+          continue
+        }
+        if (!node.textContent.trim() || node.parentElement.closest('svg')) continue
+        // A word the kit spells letter by letter is one piece: its letters' parent.
+        const span = node.parentElement
+        const letter =
+          span.hasAttribute('data-glass-letter') || span.style.getPropertyValue('--glass-c') !== ''
+        const owner = letter ? span.parentElement : span
+        if (!owner || pieces.has(owner) || owner.closest('.sr-only') || !seen(owner)) continue
+        const range = document.createRange()
+        range.selectNodeContents(owner)
+        const box = range.getBoundingClientRect()
+        if (box.width > 0 && box.height > 0) pieces.set(owner, box)
+      }
+      const list = [...pieces]
+      // Words inside words are a sentence with its own spaces, not pieces laid side by side.
+      if (list.some(([a]) => list.some(([b]) => a !== b && a.contains(b)))) continue
+      for (let index = 1; index < list.length; index++) {
+        const [first, a] = list[index - 1]
+        const [second, b] = list[index]
+        const overlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+        if (overlap < Math.min(a.height, b.height) / 2) continue // on different lines
+        const gap = b.left - a.right
+        if (gap < -0.5 || gap >= 3.5) continue // overlapping on purpose, or apart
+        const name = (el) => (el.tagName.toLowerCase() === 'svg' ? 'icon' : `"${el.textContent.trim()}"`)
+        problems.push({
+          rule: 'touching',
+          where: describe(control),
+          detail: `${name(first)} and ${name(second)} are ${r1(gap)} px apart, pieces of a label need 4`,
+        })
+      }
     }
   }
 
