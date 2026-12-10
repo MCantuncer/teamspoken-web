@@ -8,7 +8,7 @@ import { Icon } from '@/components/Icon'
 import { createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { NameDialog } from '@/components/NameDialog'
-import { focusRing, Panel } from '@/components/Panel'
+import { Panel, rowClass, rowList } from '@/components/Panel'
 import { useArrivals } from '@/lib/useArrivals'
 import { useUnreadRooms } from '@/realtime/unread'
 import { ChannelMenu } from './ChannelMenu'
@@ -29,18 +29,18 @@ export function RoomSidebar({ channelId }: { channelId: string }) {
 
   if (!channel || !me)
     return (
-      <Panel label="Rooms" className="w-full">
+      <Panel label="Rooms" name="rooms" className="w-full">
         {null}
       </Panel>
     )
 
   return (
-    <Panel as="nav" label={`${channel.name} rooms`} className="w-full">
+    <Panel as="nav" label={`${channel.name} rooms`} name="rooms" className="w-full">
       <header className="flex h-10 shrink-0 items-center justify-between gap-2">
         <h1 className="truncate text-[15px] font-medium">{channel.name}</h1>
         <ChannelMenu channel={channel} meId={me.id} />
       </header>
-      <div className="mt-2 min-h-0 flex-1 overflow-auto">
+      <div className={`mt-2 ${rowList}`}>
         <ul className="flex flex-col gap-2">
           {rooms.map((room) => (
             <RoomItem
@@ -57,7 +57,8 @@ export function RoomSidebar({ channelId }: { channelId: string }) {
           <button
             type="button"
             onClick={() => void addRoom.open()}
-            className={`ts-row -mx-2 mt-2 flex h-10 w-[calc(100%+16px)] items-center gap-2 rounded-lg px-2 text-[13px] text-(--ts-text-3) hover:bg-(--ts-raised)/60 hover:text-(--ts-text-2) ${focusRing}`}
+            data-row
+            className={`${rowClass} ${rooms.length ? 'mt-2' : ''} text-[13px] text-(--ts-text-3) hover:bg-(--ts-raised)/60 hover:text-(--ts-text-2)`}
           >
             <Icon icon={PlusSignIcon} size={14} />
             Add room
@@ -117,7 +118,8 @@ function RoomRow({
       to={`/c/${room.channelId}/r/${room.id}`}
       aria-current={current ? 'page' : undefined}
       aria-label={label}
-      className={`ts-row -mx-2 flex h-10 items-center justify-between gap-2 rounded-lg px-2 text-[15px] ${focusRing} ${
+      data-row
+      className={`${rowClass} justify-between text-[15px] ${
         current
           ? 'bg-(--ts-raised) font-medium text-(--ts-text) shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]'
           : unread
@@ -152,7 +154,7 @@ function VoiceMemberRow({ row, entering }: { row: VoiceRow; entering: boolean })
     <li className={entering ? 'ts-enter-row' : ''}>
       {/* The wrapper is what the row's opening animates; the row inside keeps its 40 px. */}
       <div>
-        <div className="flex h-10 items-center gap-3 pl-3">
+        <div className="flex h-10 items-center gap-3 pr-3 pl-6">
           <Face userId={row.userId} color={row.color} size={24} speaking={row.speaking} />
           <span
             className={`truncate text-[13px] ${row.speaking ? 'text-(--ts-text)' : 'text-(--ts-text-2)'}`}

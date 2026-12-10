@@ -68,7 +68,7 @@ export function ChannelMenu({ channel, meId }: { channel: MyChannel; meId: strin
 
   return (
     <>
-      <MoreMenu label="Channel options" actions={actions} className="-mr-2" />
+      <MoreMenu label="Channel options" actions={actions} className="-mr-3" />
       <MembersDialog controller={members} channel={channel} meId={meId} />
       <NameDialog
         controller={rename}

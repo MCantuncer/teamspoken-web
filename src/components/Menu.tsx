@@ -32,14 +32,14 @@ export function MoreMenu({
       <MenuTrigger
         aria-label={label}
         title={label}
-        className={`ts-row grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-(--ts-text-2) outline-none hover:bg-(--ts-raised) hover:text-(--ts-text) focus-visible:ring-2 focus-visible:ring-(--ts-accent) data-[popup-open]:bg-(--ts-raised) data-[popup-open]:text-(--ts-text) ${className}`}
+        className={`ts-row grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg text-(--ts-text-2) outline-none hover:bg-(--ts-raised) hover:text-(--ts-text) focus-visible:ring-2 focus-visible:ring-(--ts-accent) focus-visible:ring-inset data-[popup-open]:bg-(--ts-raised) data-[popup-open]:text-(--ts-text) ${className}`}
       >
         <Icon icon={MoreHorizontalIcon} />
       </MenuTrigger>
       <MenuContent
         side="bottom"
         align="end"
-        sideOffset={6}
+        sideOffset={4}
         className="ts-menu z-50 flex min-w-48 flex-col rounded-[12px] p-1 text-[13px] text-(--ts-text) outline-none"
       >
         {items.map((action, index) =>
@@ -47,14 +47,15 @@ export function MoreMenu({
             <MenuItem
               key={action.label}
               onSelect={action.onSelect}
-              className="flex h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-(--ts-text) outline-none select-none data-[highlighted]:bg-white/[0.07] [&_svg]:text-(--ts-text-2)"
+              data-row
+              className="flex h-10 cursor-pointer items-center gap-2 rounded-lg px-3 text-(--ts-text) outline-none select-none data-[highlighted]:bg-white/[0.07] [&_svg]:text-(--ts-text-2)"
             >
               <Icon icon={action.icon} />
               {action.label}
             </MenuItem>
           ) : (
             // biome-ignore lint/suspicious/noArrayIndexKey: separators have no identity of their own.
-            <MenuSeparator key={`separator-${index}`} className="mx-2.5 my-1 h-px bg-white/[0.07]" />
+            <MenuSeparator key={`separator-${index}`} className="mx-3 my-1 h-px bg-white/[0.07]" />
           ),
         )}
       </MenuContent>

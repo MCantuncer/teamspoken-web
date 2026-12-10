@@ -43,7 +43,7 @@ export function RoomMenu({ channel, room }: { channel: MyChannel; room: Room }) 
     <>
       <MoreMenu
         label="Room options"
-        className="-mr-2"
+        className="-mr-3"
         actions={[
           room.chatEnabled
             ? { label: 'Turn chat off', icon: SquareLock01Icon, onSelect: toggleChat }
