@@ -73,6 +73,18 @@ rooms, no channel, the phone sheet. It fails on any of these:
 for review, `--only <name>` and `--viewport 1440x900,390x844` narrow the run. Playwright is
 resolved from this project, `NODE_PATH` or `/opt/node-tools/node_modules`.
 
+## Container image
+
+`Dockerfile` builds the app and serves it with Caddy on port 8080 (plain HTTP),
+as the unprivileged `nobody` user. `Caddyfile` holds the serving rules: built
+files under `/assets/` are cached for a year, the app shell is revalidated on
+every load so a release reaches people on their next visit, every app route
+gets the shell, and the security headers (a Content-Security-Policy that only
+allows the app's own files plus the LiveKit host in `RTC_DOMAIN`) are set here.
+
+TLS and the `/api` proxy belong to the reverse proxy in front of it. The whole
+setup for one server is in `teamspoken-api`: `docs/DEPLOYMENT.md`.
+
 ## Stack and layout
 
 Vite 8, React 19, TypeScript 7, Tailwind CSS 4, TanStack Query, React Router,
