@@ -36,11 +36,15 @@ export function AudioDevices() {
           onValueChange={(id) => pick('audiooutput', id)}
         />
       ) : (
-        <p className="text-sm text-white/50">This browser plays sound on the system’s default speaker.</p>
+        <p className="text-[13px] text-(--ts-text-2)">
+          This browser plays sound on the system’s default speaker.
+        </p>
       )}
       {!named && (
         <div className="flex h-12 items-center justify-between gap-2">
-          <span className="text-sm text-white/60">Device names are hidden until you allow the mic.</span>
+          <span className="text-[13px] text-(--ts-text-2)">
+            Device names are hidden until you allow the mic.
+          </span>
           <GlassButton size="lg" onClick={() => void reveal()}>
             Show names
           </GlassButton>

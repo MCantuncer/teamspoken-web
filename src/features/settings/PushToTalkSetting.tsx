@@ -28,14 +28,14 @@ export function PushToTalkSetting() {
         labelSide="left"
         checked={pushToTalk}
         onChange={(checked) => updateSettings({ pushToTalk: checked })}
-        color="#2ee6c3"
+        color="#4FE3C1"
         theme="dark"
       />
       {pushToTalk && (
         <div className="flex h-10 items-center justify-between gap-2">
-          <span className="text-sm text-white/70" id="ptt-key">
+          <span className="text-[13px] text-(--ts-text-2)" id="ptt-key">
             Key:{' '}
-            <kbd className="rounded-md border border-white/15 bg-white/10 px-1.5 py-0.5 font-mono text-xs text-white">
+            <kbd className="rounded-md border border-white/15 bg-white/10 px-1.5 py-0.5 ts-mono text-white">
               {keyLabel(pushToTalkKey)}
             </kbd>
           </span>
