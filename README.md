@@ -18,11 +18,26 @@ Open the owner invite link the API prints on its first start. Routes: `/invite/:
 `/c/:channelId/r/:roomId` (`/` and `/c/:channelId` redirect to the last room you had open). Set `TEAMSPOKEN_API`
 to proxy to another API origin.
 
+## Demo call
+
+`pnpm dev:demo` runs the app with a stand-in for the media server (`src/dev/demoCall.ts`), so the
+whole call can be seen and clicked through with only the API running. Join voice works as usual;
+the people the API lists in the room take turns speaking, one is muted, and a few seconds in the
+first one shares a screen (a drawn scene, played as a real 1080p60 track). No microphone or screen
+is asked for: your own share is the same scene.
+
+In the browser console, `demoCall.share('Leo')`, `demoCall.stopShare()`, `demoCall.speak('Maya')`
+and `demoCall.speak(null)` drive it by hand. `localStorage['teamspoken.demo']` changes the script:
+`'talk'` (no one shares on their own) or `'down'` (the voice server cannot be reached).
+
+It exists only in `vite --mode demo`. A normal build drops the branch and the file.
+
 ## Scripts
 
 | Script                      | What it does                                                   |
 | --------------------------- | -------------------------------------------------------------- |
 | `pnpm dev`                  | Vite dev server                                                |
+| `pnpm dev:demo`             | the same, with the demo call in place of a media server        |
 | `pnpm build`                | type check (`tsc --noEmit`, TypeScript 7) and production build |
 | `pnpm typecheck`            | type check only                                                |
 | `pnpm lint` / `pnpm format` | Biome check / fix and format                                   |
@@ -31,12 +46,13 @@ to proxy to another API origin.
 
 ## Layout audit
 
-`pnpm audit:layout` (`scripts/layout-audit.mjs`) builds the app, starts a throwaway API from
-`../teamspoken-api` (or `TEAMSPOKEN_API_DIR`) on a fresh SQLite file, seeds the brief's scenario
-plus edge cases through the API (people in calls via signed LiveKit webhooks), and opens every
-screen and state at 1440×900, 1280×720, 1920×1080 and 390×844: invites, rooms, long names and
-history, locked chat, menus, dialogs, toasts, voice unavailable, no rooms, no channel, the phone
-sheet. It fails on any of these:
+`pnpm audit:layout` (`scripts/layout-audit.mjs`) builds the app in demo mode (the one difference
+from what ships: the demo call plays the call), starts a throwaway API from `../teamspoken-api`
+(or `TEAMSPOKEN_API_DIR`) on a fresh SQLite file, seeds the brief's scenario plus edge cases
+through the API (people in calls via signed LiveKit webhooks), and opens every screen and state
+at 1440×900, 1280×720, 1920×1080 and 390×844: invites, rooms, long names and history, locked
+chat, menus, dialogs, toasts, voice unavailable, in a call, a live screen, alone in a call, no
+rooms, no channel, the phone sheet. It fails on any of these:
 
 - **inset**: text closer than 8 px to the edge of the box that paints around it (a highlighted
   row, a field, a button), at rest and while hovered; a placeholder wider than its field.
@@ -53,7 +69,7 @@ sheet. It fails on any of these:
 - **focus**: a focus ring cut by a scrolling or clipping ancestor (every control is focused from
   the keyboard).
 
-`--shots <dir>` also writes the app screenshots (`01`–`11`, @2x), `--gallery <dir>` every screen
+`--shots <dir>` also writes the app screenshots (`01`–`15`, @2x), `--gallery <dir>` every screen
 for review, `--only <name>` and `--viewport 1440x900,390x844` narrow the run. Playwright is
 resolved from this project, `NODE_PATH` or `/opt/node-tools/node_modules`.
 
@@ -68,17 +84,24 @@ src/realtime/         the one WebSocket (backoff + reconnect) feeding the cache;
 src/features/dock/    channel dock: order (drag or Alt+Arrow), unread, in-call badge, add channel
 src/features/channel/ rooms sidebar, people in voice, channel menu, members and roles, invites
 src/features/room/    routes and redirects, the room screen (desktop and phone)
-src/features/stage/   live screen share, quality label, people strip, volume, call controls
+src/features/stage/   the room's people, live screen share, quality label, volume, call controls
 src/features/chat/    history with paging, composer, chat lock, room menu
 src/features/voice/   the LiveKit session, push-to-talk
 src/components/       Face (portraits), dialogs, menu, icons; liquid-glass/ (vendored)
-src/lib/              portraits (DiceBear Lorelei, CC0), stream wash, formatting
+src/lib/              portraits (DiceBear Lorelei, CC0), the canvas's light, formatting
+src/dev/              the demo call (only in `--mode demo`)
 ```
 
 Design: Direction A, "Quiet sidebar" (round 5). One accent (`#4FE3C1`) for the speaking ring,
-live dot, the action button, focus and unread; Geist at 13 / 15 / 20 px. A live stream lights
-the canvas (two colours sampled from the video once a second, 18% at most). All motion stops
-under `prefers-reduced-motion`.
+live dot, the action button, focus and unread; Geist at 13 / 15 / 20 px.
+
+The centre column is the room. With no screen live it is the room's people: large portraits on
+the open canvas with no box around them, the speaking ring breathing with each voice, and Join
+voice right under them before the call. A room is lit by who is in it: the canvas takes two soft
+lights from the hues of the first two people (12%, kept to the tones that stay clean on a dark
+canvas: emerald through blue and violet to rose), and an empty room is dark. A live stream takes
+the stage and lights the canvas instead (two colours sampled from the video once a second, 18% at
+most), with the people in a strip under it. All motion stops under `prefers-reduced-motion`.
 
 ## Design rules
 
@@ -101,3 +124,8 @@ outside the app's root.
 `npx shadcn@4.24.1 add https://liquidglass.onemorethink.dev/r/liquid-glass.json` and kept
 verbatim (MIT, see its `LICENSE`). Customise it only through documented props and classes;
 Biome skips that folder.
+
+One-line fields are 40 px capsules, the shape of the pill buttons they always sit with; the
+chat composer, which grows, keeps the panels' 8 px corners. Empty states (an empty room, no
+rooms, no channel) are words on the open canvas with their one action 24 px under them, never
+a box. Toasts come in at the top centre, over the stage, so they do not cover a panel's header.

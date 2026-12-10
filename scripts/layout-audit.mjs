@@ -4,7 +4,7 @@
 // layout rules (see scripts/audit/measure.mjs). Exits 1 when a rule is broken.
 //
 //   pnpm audit:layout                       # check everything
-//   pnpm audit:layout --shots <dir>         # also write the @2x app screenshots (01–11) to <dir>
+//   pnpm audit:layout --shots <dir>         # also write the @2x app screenshots (01–15) to <dir>
 //   pnpm audit:layout --only room --viewport 1440x900
 //
 // Needs Playwright (resolved from this project, then NODE_PATH, then /opt/node-tools/node_modules)
@@ -219,6 +219,10 @@ async function main() {
         reducedMotion: 'no-preference',
       })
       if (who) await context.addCookies([who.cookieFor(stack.web)])
+      // The demo call: people take turns, and no one shares a screen until a screen asks for it.
+      await context.addInitScript(() => {
+        if (!localStorage.getItem('teamspoken.demo')) localStorage.setItem('teamspoken.demo', 'talk')
+      })
       const page = await context.newPage()
       page.on('pageerror', (error) => console.log(`        page error: ${error.message}`))
       await page.goto(url(path))
@@ -499,10 +503,47 @@ async function main() {
         check: { headers },
         shot: phone ? undefined : '07-voice-unavailable.png',
         setup: async (page) => {
+          await page.evaluate(() => localStorage.setItem('teamspoken.demo', 'down'))
           await page.getByRole('button', { name: /Join voice/ }).click()
-          await page.getByText('Couldn’t join voice').waitFor({ timeout: 15000 })
+          // The toast's title; the same words are also announced to screen readers.
+          await page.getByText('Couldn’t join voice').first().waitFor({ timeout: 15000 })
           await settle(page, 900)
         },
+      })
+      // The call itself, played by the demo call: Maya speaking, Sam muted, then Leo's screen.
+      const joinCall = async (page) => {
+        await page.getByRole('button', { name: /Join voice/ }).click()
+        await page.getByRole('button', { name: 'Leave call' }).waitFor({ timeout: 15000 })
+        // The pointer is where Join voice was: off it, so the glass under it springs back to rest.
+        await rest(page)
+        await page.evaluate(() => window.demoCall.speak('Maya'))
+        await settle(page, 1500)
+      }
+      await screen('in a call', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { headers },
+        shot: phone ? '14-phone-call.png' : '12-call.png',
+        setup: joinCall,
+      })
+      await screen('live screen in a call', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { headers },
+        shot: phone ? '15-phone-live.png' : '13-live.png',
+        setup: async (page) => {
+          await joinCall(page)
+          await page.evaluate(() => window.demoCall.share('Leo'))
+          await page.locator('video').waitFor({ timeout: 10000 })
+          // The stream's light crossfades in over 1.2 s after its first frame is read.
+          await settle(page, 3000)
+        },
+      })
+      await screen('alone in a call', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.movies),
+        check: { headers },
+        setup: joinCall,
       })
       if (phone) {
         await screen('phone navigation sheet', viewport, {

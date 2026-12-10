@@ -58,7 +58,7 @@ export async function startStack({
         HOST: '127.0.0.1',
         DATABASE_PATH: join(dataDir, 'audit.db'),
         PUBLIC_URL: web,
-        LIVEKIT_URL: 'ws://127.0.0.1:9', // nothing listens: voice is "unavailable"
+        LIVEKIT_URL: 'ws://127.0.0.1:9', // nothing listens: the demo call never dials it
         LIVEKIT_API_KEY: 'devkey',
         LIVEKIT_API_SECRET: 'secret',
         COOKIE_SECURE: 'false',
@@ -70,11 +70,13 @@ export async function startStack({
 
     // The production build, served by `vite preview` (same proxy as the dev server): it is what
     // ships, and each fresh browser context loads it far faster than the dev server's modules.
+    // Built in demo mode, the one difference from what ships: the call is played by
+    // src/dev/demoCall.ts, so the screens of a call can be checked without a media server.
     const vite = resolve(root, 'node_modules/vite/bin/vite.js')
     const outDir = join(dataDir, 'dist')
     const build = spawn(
       process.execPath,
-      [vite, 'build', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'warn'],
+      [vite, 'build', '--mode', 'demo', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'warn'],
       {
         cwd: root,
       },
