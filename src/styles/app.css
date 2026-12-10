@@ -12,7 +12,9 @@
   initial-value: rgb(11 11 12 / 0);
 }
 
-.ts {
+/* The tokens live on :root, not on .ts: dialogs, menus, popovers and toasts render in the top
+   layer outside the app's root, and must read the same colours. */
+:root {
   --ts-bg: #0b0b0c;
   --ts-surface: rgb(19 19 22 / 0.8);
   --ts-surface-solid: #131316;
@@ -26,6 +28,9 @@
   --ts-danger: #ff5a5f;
   --ts-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ts-level: 1;
+}
+
+.ts {
   position: fixed;
   inset: 0;
   overflow: hidden;
