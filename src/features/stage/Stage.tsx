@@ -1,20 +1,24 @@
+import type { ReactNode } from 'react'
 import type { MyChannel, Room } from '@/api/types'
 import { Face } from '@/components/Face'
 import { LiveDot } from '@/components/Panel'
 import { voice } from '@/features/voice/session'
 import { CallControls, JoinVoice } from './CallControls'
 import { PeopleStrip } from './PeopleStrip'
+import { RoomPeople } from './RoomPeople'
 import { StreamView } from './StreamView'
 import { type Stage as StageModel, stageCopy, useStage } from './useStage'
 
 /**
- * The centre column. Live: the first shared screen fills the stage at its own aspect ratio,
- * nothing over its pixels, its title and real `1080p60` above, the people strip below. Otherwise
- * a calm card says who is here. The controls sit centred at the bottom: Join voice before the
- * call, the call controls in it.
+ * The centre column: the room. Live: the first shared screen fills the stage at its own aspect
+ * ratio, nothing over its pixels, its title and real `1080p60` above, the people strip below.
+ * Otherwise the room is its people: large portraits on the open canvas, which takes its light from
+ * who is here (lib/wash.ts), with no box around them and Join voice right under them. In the call,
+ * the controls sit centred at the bottom.
  */
 export function Stage({ channel, room }: { channel: MyChannel; room: Room }) {
   const stage = useStage(channel, room)
+  const inCall = stage.here && stage.mode !== 'connecting'
   return (
     // Top and bottom rows line up with the side panels: the header with theirs (border + 16 px),
     // the controls with the composer.
@@ -27,7 +31,7 @@ export function Stage({ channel, room }: { channel: MyChannel; room: Room }) {
         >
           <StreamHeader stage={stage} />
           <div
-            className="ts-screen mt-3 w-full overflow-hidden rounded-[14px] bg-black"
+            className="ts-screen ts-screen-in mt-3 w-full overflow-hidden rounded-[14px] bg-black"
             style={{ aspectRatio: stage.aspect }}
           >
             <StreamView
@@ -42,21 +46,18 @@ export function Stage({ channel, room }: { channel: MyChannel; room: Room }) {
           </div>
         </div>
       ) : (
-        <div className="m-auto flex w-full max-w-[480px] flex-col">
-          <StageCard stage={stage} roomName={room.name} />
-          {stage.people.length > 0 && (
-            <div className="mt-3">
-              <PeopleStrip people={stage.people} adjustable={stage.here} />
-            </div>
-          )}
-        </div>
+        <RoomStage
+          stage={stage}
+          action={inCall ? null : <JoinVoice channelId={channel.id} roomId={room.id} roomName={room.name} />}
+        />
       )}
       <StageNotices stage={stage} />
+      {/* The call's controls, on the composer's line. Empty before the call, so nothing shifts. */}
       <div data-stage-controls className="flex h-10 shrink-0 items-center justify-center">
-        {stage.here && stage.mode !== 'connecting' ? (
-          <CallControls />
-        ) : (
-          <JoinVoice channelId={channel.id} roomId={room.id} roomName={room.name} />
+        {inCall && (
+          <div className="ts-arrive">
+            <CallControls />
+          </div>
         )}
       </div>
     </main>
@@ -115,18 +116,57 @@ export function ScreenSwitcher({ stage }: { stage: StageModel }) {
   )
 }
 
-/** Where the stream would be: a calm card that says who is here, or that no one is. */
-export function StageCard({ stage, roomName }: { stage: StageModel; roomName: string }) {
-  const { title, body } = stageCopy(stage, roomName)
-  return (
+/**
+ * The room when no screen is live: who is in its call and, in one 40 px slot under them, what
+ * comes next. Before the call that is `action` (Join voice, which also says "Joining"); in it, a
+ * line of words when there is something to say. The slot keeps its height, so the portraits hold
+ * still while the call connects. `compact` is the phone's band: its action is at the bottom of
+ * the screen, in thumb reach.
+ */
+export function RoomStage({
+  stage,
+  action = null,
+  compact = false,
+}: {
+  stage: StageModel
+  action?: ReactNode
+  compact?: boolean
+}) {
+  const copy = stageCopy(stage)
+  const people = stage.people.length > 0
+  const words = copy && (
     <div
-      className="ts-panel grid aspect-video w-full place-items-center rounded-[14px]"
+      className="flex flex-col items-center gap-1 text-center"
       role={stage.mode === 'connecting' ? 'status' : undefined}
     >
-      <div className="flex flex-col items-center gap-1 px-6 text-center">
-        <p className="text-[15px] font-medium">{title}</p>
-        <p className="text-[13px] leading-5 text-(--ts-text-2)">{body}</p>
-      </div>
+      <p
+        className={people ? 'text-[13px] leading-5 text-(--ts-text-2)' : 'text-[15px] leading-5 font-medium'}
+      >
+        {copy.title}
+      </p>
+      {copy.body && <p className="text-[13px] leading-5 text-(--ts-text-2)">{copy.body}</p>}
+    </div>
+  )
+  return (
+    <div
+      data-room-stage
+      className={`flex w-full flex-col items-center ${compact ? 'gap-2 px-4' : 'm-auto gap-6 px-6'}`}
+    >
+      {people ? (
+        <RoomPeople
+          people={stage.people}
+          adjustable={stage.here && stage.mode !== 'connecting'}
+          connecting={stage.mode === 'connecting'}
+          compact={compact}
+        />
+      ) : (
+        words
+      )}
+      {(!compact || (people && words)) && (
+        <div className={`flex items-center justify-center ${compact ? '' : 'min-h-10'}`}>
+          {action ?? (people ? words : null)}
+        </div>
+      )}
     </div>
   )
 }

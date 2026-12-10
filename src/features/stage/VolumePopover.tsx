@@ -17,10 +17,13 @@ export function VolumePopover({
   userId,
   name,
   children,
+  shape = 'rounded-full',
 }: {
   userId: string
   name: string
   children: ReactNode
+  /** The trigger's corners: a pill around a chip, a soft square around a portrait. */
+  shape?: string
 }) {
   const [volume, setVolume] = useState(() => Math.round(voice.getVolume(userId) * 100))
   const change = (value: number) => {
@@ -31,7 +34,7 @@ export function VolumePopover({
     <Popover>
       <PopoverTrigger
         aria-label={`Volume for ${name}, ${volume}%`}
-        className="rounded-full outline-none hover:bg-white/[0.04] focus-visible:ring-2 focus-visible:ring-(--ts-accent)"
+        className={`${shape} outline-none hover:bg-white/[0.04] focus-visible:ring-2 focus-visible:ring-(--ts-accent)`}
       >
         {children}
       </PopoverTrigger>

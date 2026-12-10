@@ -6,7 +6,7 @@ import { useUnreadChannels } from '@/features/dock/useChannelStatus'
 import { useShell } from '@/features/shell/shellContext'
 import { CallControls, JoinVoice } from '@/features/stage/CallControls'
 import { PeopleStrip } from '@/features/stage/PeopleStrip'
-import { Stage, StageCard, StageNotices } from '@/features/stage/Stage'
+import { RoomStage, Stage, StageNotices } from '@/features/stage/Stage'
 import { StreamView } from '@/features/stage/StreamView'
 import { useStage } from '@/features/stage/useStage'
 import { useIsPhone } from '@/lib/media'
@@ -25,8 +25,9 @@ export function RoomScreen({ channel, room }: { channel: MyChannel; room: Room }
 
 /**
  * Phone: the dock folds into the channel's own mark, top left; tapping it opens the channels and
- * rooms. Its dot says another channel has unread messages. The stream runs 16:9 across the top,
- * then the people, then chat; the controls are pinned to the bottom, in thumb reach.
+ * rooms. Its dot says another channel has unread messages. The room runs across the top (the
+ * stream 16:9 with the people under it, or the people's portraits alone), then chat; the controls
+ * are pinned to the bottom, in thumb reach.
  */
 function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
   const shell = useShell()
@@ -53,20 +54,25 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
         </span>
       </header>
       {stage.mode === 'live' && stage.hero ? (
-        <div className="ts-screen w-full shrink-0 bg-black" style={{ aspectRatio: stage.aspect }}>
-          <StreamView
-            key={stage.hero.identity}
-            track={stage.hero.track}
-            label={stage.heroName}
-            onQuality={stage.setQuality}
-          />
-        </div>
+        <>
+          <div
+            className="ts-screen ts-screen-in w-full shrink-0 bg-black"
+            style={{ aspectRatio: stage.aspect }}
+          >
+            <StreamView
+              key={stage.hero.identity}
+              track={stage.hero.track}
+              label={stage.heroName}
+              onQuality={stage.setQuality}
+            />
+          </div>
+          <PeopleStrip people={stage.people} adjustable={stage.here} compact />
+        </>
       ) : (
-        <div className="shrink-0 px-4 pb-2">
-          <StageCard stage={stage} roomName={room.name} />
+        <div className="shrink-0 pt-2 pb-4">
+          <RoomStage stage={stage} compact />
         </div>
       )}
-      {stage.people.length > 0 && <PeopleStrip people={stage.people} adjustable={stage.here} compact />}
       <section
         aria-label={`Chat in ${room.name}`}
         data-panel="chat"

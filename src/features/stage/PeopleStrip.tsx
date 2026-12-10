@@ -22,7 +22,7 @@ export function PeopleStrip({ people, adjustable, compact = false }: Props) {
       aria-label="In voice"
       className={
         compact
-          ? 'flex h-[72px] shrink-0 items-center justify-around overflow-x-auto px-2'
+          ? 'flex h-[72px] shrink-0 items-center justify-center gap-2 overflow-x-auto px-4'
           : 'flex min-h-10 flex-wrap items-center justify-center'
       }
     >

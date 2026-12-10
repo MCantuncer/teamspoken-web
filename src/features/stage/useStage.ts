@@ -4,6 +4,7 @@ import type { MyChannel, Room } from '@/api/types'
 import { useRoomVoice } from '@/features/channel/useRoomVoice'
 import type { VoiceScreen } from '@/features/voice/session'
 import { useVoice } from '@/features/voice/useVoice'
+import { usePresenceWash } from '@/lib/wash'
 import { qualityLabel, type StreamQuality } from './useStreamQuality'
 
 export type StageMode = 'live' | 'call' | 'connecting' | 'preview' | 'empty'
@@ -32,6 +33,10 @@ export function useStage(channel: MyChannel, room: Room) {
         : people.length
           ? 'preview'
           : 'empty'
+
+  // The room's own light: the hues of the people in it, until a screen lights the canvas instead.
+  const hues = people.flatMap((row) => row.color ?? [])
+  usePresenceWash(mode === 'live' ? null : hues)
 
   const heroName = hero
     ? hero.isLocal
@@ -62,24 +67,15 @@ export function useStage(channel: MyChannel, room: Room) {
 
 export type Stage = ReturnType<typeof useStage>
 
-/** The words on the stage's card when nothing is live. */
-export function stageCopy(stage: Stage, roomName: string): { title: string; body: string } {
-  switch (stage.mode) {
-    case 'connecting':
-      return { title: 'Connecting…', body: `Joining voice in ${roomName}.` }
-    case 'call':
-      return { title: 'No one is sharing', body: 'Share your screen to watch together.' }
-    case 'preview': {
-      const names = stage.people.map((row) => row.name)
-      const who =
-        names.length === 1
-          ? `${names[0]} is`
-          : names.length === 2
-            ? `${names[0]} and ${names[1]} are`
-            : `${names[0]}, ${names[1]} and ${names.length - 2} more are`
-      return { title: `${who} in voice`, body: 'Join to talk and watch together.' }
-    }
-    default:
-      return { title: `No one is in ${roomName}`, body: 'Join voice to watch together.' }
-  }
+/**
+ * The words on the stage when nothing is live. Most of the time there are none: the portraits say
+ * who is here, and Join voice says what to do (and that it is connecting).
+ */
+export function stageCopy(stage: Stage): { title: string; body?: string } | null {
+  if (stage.mode === 'empty') return { title: 'No one here yet', body: 'Join voice and others can drop in.' }
+  if (stage.mode === 'call' && stage.people.length <= 1)
+    return { title: 'Only you so far. Others can drop in any time.' }
+  // The phone has no Join voice beside the people to say it.
+  if (stage.mode === 'connecting') return { title: 'Connecting…' }
+  return null
 }

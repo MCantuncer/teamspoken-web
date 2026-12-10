@@ -117,6 +117,7 @@ export function CallControls({ compact = false }: { compact?: boolean }) {
         pendingLabel={screen ? 'Stopping' : 'Starting'}
         successLabel={screen ? 'Stopped' : 'Sharing'}
         icon={<NudgeArrow />}
+        aria-label={screen ? 'Stop sharing' : 'Share screen'}
         onAction={() => voice.setScreen(!screen)}
         onActionError={(error) => {
           if (!cancelled(error))
@@ -125,7 +126,8 @@ export function CallControls({ compact = false }: { compact?: boolean }) {
             })
         }}
       >
-        {screen ? 'Stop sharing' : 'Share screen'}
+        {/* The phone's row is 358 px: one word, so the gaps beside the droplet keep their 8 px. */}
+        {compact ? (screen ? 'Stop' : 'Share') : screen ? 'Stop sharing' : 'Share screen'}
       </GlassActionButton>
       <GlassButton
         aria-label="Leave call"

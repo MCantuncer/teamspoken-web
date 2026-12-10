@@ -1,10 +1,13 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { hueOf as hueOfHex } from '@/lib/portrait/portrait'
 
 /**
- * The stream's light, laid behind the stage. While a screen is live, a frame of the shared video
- * is read once a second through a tiny canvas; its two main colours become two radial lights at
- * 18% at most, which the glass controls refract. With nothing live, the wash is the neutral
- * near-black. The canvas crossfades the change over 1.2 s (CSS, off under reduced motion).
+ * The light laid behind the stage. A room is lit by who is in it: with people in its call and no
+ * screen live, the canvas takes two soft lights from their hues (12%). While a screen is live,
+ * its picture lights the canvas instead: a frame of the shared video is read once a second through
+ * a tiny canvas, and its two main colours become the two lights, at 18% at most. An empty room is
+ * the neutral near-black. The canvas crossfades every change over 1.2 s (CSS, off under reduced
+ * motion), and the glass controls refract whatever light is there.
  */
 
 /** What the canvas shows when the wash has nothing to read. */
@@ -35,6 +38,53 @@ export function useWash(): Wash {
 
 const W = 48
 const H = 27
+
+/**
+ * A hue as one of the canvas's two soft lights: quieter than a stream's (12%, not 18%). Dimmed
+ * on a dark canvas, warm hues go muddy (orange turns brown, yellow-green turns olive), so the
+ * light keeps to the tones that stay clean there: reds, oranges and ambers lean to rose
+ * (345–320°), yellows, limes and greens to emerald (150–170°), and everything from teal through
+ * blue and violet to pink is the hue itself.
+ */
+export function hueLight(hue: number, alpha = 0.12) {
+  const turned = ((hue % 360) + 360) % 360
+  const fromRed = (turned + 15) % 360
+  const clean =
+    fromRed < 75 ? 345 - (fromRed / 75) * 25 : turned < 170 ? 150 + ((turned - 60) / 110) * 20 : turned
+  return `hsl(${Math.round(clean)} 72% 62% / ${alpha})`
+}
+
+/**
+ * The two lights of one colour (a channel's): its own hue and a near neighbour, each at 8%
+ * because they are close enough in hue to add up where they overlap.
+ */
+export function colorWash(color: string): Wash {
+  const hue = hueOfHex(color)
+  return { left: hueLight(hue, 0.08), right: hueLight(hue + 40, 0.08) }
+}
+
+/**
+ * Lights the canvas with the hues of the people in the open room's call (their `#rrggbb` colours).
+ * `null` while a screen is live: then the stream's own light is on, and this one stays out of it.
+ */
+export function usePresenceWash(colors: readonly string[] | null) {
+  const key = colors ? colors.join(',') : null
+  useEffect(() => {
+    if (key === null) return
+    const hues = key.split(',').filter(Boolean).map(hueOfHex)
+    const first = hues[0]
+    if (first === undefined) {
+      setWash(neutral)
+      return
+    }
+    // The first two people give the two lights, so someone joining later does not turn the room
+    // another colour; one person alone gets a near neighbour of their own hue.
+    const second = hues[1] ?? first + 40
+    setWash({ left: hueLight(first), right: hueLight(second) })
+  }, [key])
+  // Leaving the room turns its light off.
+  useEffect(() => () => setWash(neutral), [])
+}
 
 /**
  * Samples `video` once a second while it plays and sets the wash from it. Back to neutral when
