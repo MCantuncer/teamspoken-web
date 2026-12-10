@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react'
 import { useMe } from '@/api/queries'
 import { GlassButton } from '@/components/liquid-glass'
-import { CenteredCard } from './CenteredCard'
+import { CenteredCard, primaryButton } from './CenteredCard'
 
 export function RequireAuth({ children }: { children: ReactNode }) {
   const me = useMe()
   if (me.isPending) {
     return (
-      <div className="grid h-dvh place-items-center text-sm text-white/50" role="status">
+      <div className="ts grid place-items-center text-[13px] text-(--ts-text-3)" role="status">
         Loading…
       </div>
     )
@@ -18,7 +18,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
         title="Can’t reach TeamSpoken"
         description="The server didn’t answer. Try again in a moment."
       >
-        <GlassButton size="lg" className="w-full" onClick={() => void me.refetch()}>
+        <GlassButton material="tinted" className={primaryButton} onClick={() => void me.refetch()}>
           Try again
         </GlassButton>
       </CenteredCard>

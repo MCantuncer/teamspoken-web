@@ -1,20 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { type FormEvent, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { ApiError } from '@/api/client'
+import { ApiError, errorCode } from '@/api/client'
 import { api } from '@/api/endpoints'
-import { keys, rememberGroupName } from '@/api/queries'
+import { keys, upsertChannel, useMe } from '@/api/queries'
+import { fieldClass } from '@/components/Dialog'
 import { GlassButton } from '@/components/liquid-glass'
-import { GlassInput, GlassInputError } from '@/components/liquid-glass/glass-input'
-import { CenteredCard } from './CenteredCard'
+import { markClass } from '@/features/dock/ChannelMark'
+import { CenteredCard, primaryButton } from './CenteredCard'
 
 const NICKNAME_MAX = 32
 
+/** `/invite/:code`: names the channel; a new user picks a nickname, a signed-in one just joins. */
 export function InvitePage() {
   const { code = '' } = useParams()
   const navigate = useNavigate()
   const client = useQueryClient()
+  const me = useMe()
   const [nickname, setNickname] = useState('')
 
   const invite = useQuery({
@@ -25,22 +27,24 @@ export function InvitePage() {
 
   const join = useMutation({
     mutationFn: () => api.join(code, nickname.trim()),
-    onSuccess: (user) => {
-      const groupName = invite.data?.groupName ?? 'TeamSpoken'
-      rememberGroupName(groupName)
-      client.setQueryData(keys.me, { user, groupName })
-      navigate('/', { replace: true })
+    onSuccess: ({ user, channel }) => {
+      client.setQueryData(keys.me, user)
+      client.setQueryData(keys.channels, [channel])
+      void client.invalidateQueries({ queryKey: keys.channels })
+      navigate(`/c/${channel.id}`, { replace: true })
     },
   })
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    if (nickname.trim()) join.mutate()
-  }
+  const accept = useMutation({
+    mutationFn: () => api.acceptInvite(code),
+    onSuccess: (channel) => {
+      upsertChannel(client, channel)
+      void client.invalidateQueries({ queryKey: keys.channels })
+      navigate(`/c/${channel.id}`, { replace: true })
+    },
+  })
 
-  if (invite.isPending) {
-    return <CenteredCard title="Checking your invite…" />
-  }
+  if (invite.isPending || me.isPending) return <CenteredCard title="Checking your invite…" />
 
   if (invite.isError && !(invite.error instanceof ApiError && invite.error.status < 500)) {
     return (
@@ -48,7 +52,7 @@ export function InvitePage() {
         title="Can’t reach TeamSpoken"
         description="The server didn’t answer. Check your connection and try again."
       >
-        <GlassButton size="lg" className="w-full" onClick={() => void invite.refetch()}>
+        <GlassButton material="tinted" className={primaryButton} onClick={() => void invite.refetch()}>
           Try again
         </GlassButton>
       </CenteredCard>
@@ -59,50 +63,91 @@ export function InvitePage() {
     return (
       <CenteredCard
         title="This invite doesn’t work"
-        description="It may have expired or been used up. Ask a friend in the group for a fresh link."
+        description="It may have expired or been used up. Ask someone in the channel for a fresh link."
       />
     )
   }
 
-  const groupName = invite.data.groupName ?? 'your friends'
+  const channel = invite.data.channel
+  const lead = (
+    <div className="flex items-center gap-3">
+      <span aria-hidden className={markClass(true)}>
+        {channel.initials}
+      </span>
+      <span className="text-[13px] text-(--ts-text-2)">You’re invited</span>
+    </div>
+  )
+
+  if (me.data) {
+    return (
+      <CenteredCard
+        lead={lead}
+        title={`Join ${channel.name}`}
+        description={`You’re signed in as ${me.data.nickname}.`}
+      >
+        {accept.isError && (
+          <p role="alert" className="text-[13px] text-(--ts-text-2)">
+            {errorCode(accept.error) === 'invalid_invite'
+              ? 'This invite was just used up.'
+              : accept.error.message}
+          </p>
+        )}
+        <GlassButton
+          material="tinted"
+          className={primaryButton}
+          disabled={accept.isPending}
+          onClick={() => accept.mutate()}
+        >
+          {accept.isPending ? 'Joining…' : `Join ${channel.name}`}
+        </GlassButton>
+      </CenteredCard>
+    )
+  }
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if (nickname.trim().length >= 2) join.mutate()
+  }
 
   return (
     <CenteredCard
-      title={`Join ${groupName}`}
-      description="Pick the name your friends will see. You can change it later."
+      lead={lead}
+      title={`Join ${channel.name}`}
+      description="Pick the name people will see. You can change it later."
     >
-      <form className="flex flex-col gap-4" onSubmit={submit}>
-        <Field name="nickname" className="flex flex-col gap-2">
-          <FieldLabel className="text-sm font-medium text-white/75">Nickname</FieldLabel>
-          <GlassInput
-            size="lg"
-            className="w-full"
-            required
-            autoFocus
-            autoComplete="nickname"
-            minLength={2}
-            maxLength={NICKNAME_MAX}
-            placeholder="What should we call you?"
-            clearLabel="Clear nickname"
-            value={nickname}
-            onValueChange={(value) => setNickname(value)}
-          />
-          <GlassInputError match="valueMissing">Pick a nickname first.</GlassInputError>
-          <GlassInputError match="tooShort">Use at least 2 characters.</GlassInputError>
-        </Field>
+      <form className="flex flex-col gap-3" onSubmit={submit}>
+        <label htmlFor="nickname" className="sr-only">
+          Nickname
+        </label>
+        <input
+          id="nickname"
+          className={fieldClass}
+          required
+          // biome-ignore lint/a11y/noAutofocus: the page's one field, its one task.
+          autoFocus
+          autoComplete="nickname"
+          minLength={2}
+          maxLength={NICKNAME_MAX}
+          placeholder="Your nickname"
+          value={nickname}
+          onChange={(event) => setNickname(event.target.value)}
+          aria-invalid={join.isError || undefined}
+          aria-describedby={join.isError ? 'join-error' : undefined}
+        />
         {join.isError && (
-          <p role="alert" className="text-sm text-rose-300">
-            {join.error instanceof ApiError && join.error.code === 'nickname_taken'
+          <p id="join-error" role="alert" className="text-[13px] text-(--ts-text-2)">
+            {errorCode(join.error) === 'nickname_taken'
               ? 'That nickname is taken. Try another.'
-              : join.error.message || 'Could not join. Try again.'}
+              : errorCode(join.error) === 'invalid_invite'
+                ? 'This invite was just used up. Ask for a fresh link.'
+                : join.error.message || 'Could not join. Try again.'}
           </p>
         )}
         <GlassButton
           type="submit"
-          size="lg"
           material="tinted"
-          className="w-full bg-accent text-neutral-950"
-          disabled={join.isPending}
+          className={primaryButton}
+          disabled={join.isPending || nickname.trim().length < 2}
         >
           {join.isPending ? 'Joining…' : 'Join'}
         </GlassButton>
