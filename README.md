@@ -31,8 +31,9 @@ is asked for: your own share is the same scene behind a pretend sender, so Smoot
 switched and read off the label.
 
 In the browser console, `demoCall.share('Leo')`, `demoCall.stopShare()`, `demoCall.speak('Maya')`
-and `demoCall.speak(null)` drive it by hand. `localStorage['teamspoken.demo']` changes the script:
-`'talk'` (no one shares on their own) or `'down'` (the voice server cannot be reached).
+and `demoCall.speak(null)` drive it by hand, and `demoCall.slowDevice()` plays a device too slow
+for the noise filter. `localStorage['teamspoken.demo']` changes the script: `'talk'` (no one
+shares on their own) or `'down'` (the voice server cannot be reached).
 
 It exists only in `vite --mode demo`. A normal build drops the branch and the file.
 
@@ -64,6 +65,30 @@ On a real call, `teamspoken.screenStats()` in the console of a dev build prints 
 going out: the codec, whether the encoder is hardware, each layer's size, rate and bitrate, and
 what limits it (`cpu`, `bandwidth` or `none`).
 
+## Noise suppression
+
+With noise suppression on, your mic goes through a speech model on your own device before it is
+sent: DeepFilterNet3, running as WebAssembly in an audio worklet
+(`src/features/voice/noiseFilter.ts`, through `@workadventure/noise-suppression`). Nothing is
+uploaded for it. It removes what the browser's own suppression lets through: a keyboard, a tap on
+the desk, a fan, a street.
+
+- **Route.** The mic opens on the browser's own suppression, which covers the wait for the
+  model. Once the model runs, the mic is reopened without it, so one denoiser works on the voice,
+  not two. Echo cancellation and gain control stay the browser's. Off means neither.
+- **Download.** About 12 MB on the first join with noise suppression on (the model 8 MB, its
+  engine under 4 MB compressed), from this app's own files, then cached for good.
+- **Delay.** 71 ms on your voice's way out.
+- **When it cannot run.** A device that cannot keep up in real time, or a load that fails, gets
+  the browser's own suppression instead and a notice saying so. Too slow lasts until the page is
+  loaded again; a failed load is tried again on the next call.
+- **Serving it.** The page's Content-Security-Policy needs `'wasm-unsafe-eval'` in `script-src`
+  to compile the engine; the `Caddyfile` has it, and compresses the engine.
+
+On a real call, `teamspoken.noiseStats()` in the console of a dev build prints what is cleaning
+your mic (`model`, `browser` or `off`), the delay it adds, and what the model costs on your
+device as a share of real time.
+
 ## Scripts
 
 | Script                      | What it does                                                   |
@@ -85,9 +110,9 @@ from what ships: the demo call plays the call), starts a throwaway API from `../
 through the API (people in calls via signed LiveKit webhooks), and opens every screen and state
 at 1440×900, 1280×720, 1920×1080 and 390×844: invites, rooms, long names and history, locked
 chat, menus, dialogs, toasts, voice unavailable, in a call, a live screen, alone in a call, the
-call controls after each has been pressed and while left pressed (muted, deafened), sharing your
-own screen in each mode and its mode menu, a stream's volume and full screen, no rooms, no channel,
-the phone sheet. It fails on any of these:
+call controls after each has been pressed and while left pressed (muted, deafened), the noise
+filter giving way, sharing your own screen in each mode and its mode menu, a stream's volume and
+full screen, no rooms, no channel, the phone sheet. It fails on any of these:
 
 - **inset**: text closer than 8 px to the edge of the box that paints around it (a highlighted
   row, a field, a button), at rest and while hovered; a placeholder wider than its field.
@@ -134,7 +159,7 @@ src/features/channel/ rooms sidebar, people in voice, channel menu, members and 
 src/features/room/    routes and redirects, the room screen (desktop and phone)
 src/features/stage/   the room's people, live screen share and its tools, volume, call controls
 src/features/chat/    history with paging, composer, chat lock, room menu
-src/features/voice/   the LiveKit session, push-to-talk
+src/features/voice/   the LiveKit session, push-to-talk, the noise filter
 src/components/       Face (portraits), dialogs, menu, icons; liquid-glass/ (vendored)
 src/lib/              portraits (DiceBear Lorelei, CC0), the canvas's light, formatting
 src/dev/              the demo call (only in `--mode demo`)

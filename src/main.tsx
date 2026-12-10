@@ -14,10 +14,12 @@ import {
 import { voice } from '@/features/voice/session'
 import './index.css'
 
-// Dev builds only: `teamspoken.screenStats()` in the console prints how my share is being sent.
+// Dev builds only: `teamspoken.screenStats()` in the console prints how my share is being sent,
+// `teamspoken.noiseStats()` what is cleaning my mic and what it costs.
 if (import.meta.env.DEV) {
   Object.assign(window, {
     teamspoken: {
+      noiseStats: () => voice.noiseStats(),
       screenStats: async () => {
         const stats = await voice.screenStats()
         if (!stats) return 'Not sharing a screen.'

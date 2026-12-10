@@ -649,6 +649,19 @@ async function main() {
           await settle(page, 800)
         },
       })
+      // What a device too slow for the noise filter is told, once, when the browser's own
+      // suppression takes over.
+      await screen('noise filter gives way', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { headers },
+        setup: async (page) => {
+          await joinCall(page)
+          await page.evaluate(() => window.demoCall.slowDevice())
+          await page.getByText('Noise filter switched off').first().waitFor({ timeout: 5000 })
+          await settle(page, 900)
+        },
+      })
       if (!phone) {
         // My own screen (a phone has nothing to share): the header carries the mode, and the
         // label says what is sent, not what is captured.

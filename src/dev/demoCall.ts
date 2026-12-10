@@ -16,9 +16,10 @@ import { StreamScene } from './StreamScene'
  * Crisp can be switched and read off the label as in a real call.
  *
  * In the console, `demoCall.share()`, `demoCall.stopShare()`, `demoCall.speak('Maya')` and
- * `demoCall.speak(null)` (back to turns) drive it by hand. `localStorage['teamspoken.demo']`
- * changes the script: `'talk'` keeps the first one from sharing on their own, `'down'` makes the
- * voice server unreachable.
+ * `demoCall.speak(null)` (back to turns) drive it by hand, and `demoCall.slowDevice()` reports
+ * what a device too slow for the noise filter reports. `localStorage['teamspoken.demo']` changes
+ * the script: `'talk'` keeps the first one from sharing on their own, `'down'` makes the voice
+ * server unreachable.
  *
  * A normal build never includes this file: session.ts imports it behind `__DEMO_CALL__`.
  */
@@ -331,12 +332,16 @@ export class Room {
 
 let current: Room | null = null
 
+/** No microphone is open here, so nothing can measure the noise filter: the demo says it instead. */
+const SLOW_DEVICE = 'demo:slow-device'
+
 declare global {
   interface Window {
     demoCall?: {
       share: (who?: string) => Promise<void>
       stopShare: () => Promise<void>
       speak: (who: string | null) => void
+      slowDevice: () => void
     }
   }
 }
@@ -345,6 +350,7 @@ window.demoCall = {
   share: async (who) => current?.share(who),
   stopShare: async () => current?.stopShare(),
   speak: (who) => current?.speak(who),
+  slowDevice: () => current?.emit(SLOW_DEVICE),
 }
 
 /** The identity, name and room in a LiveKit token (a JWT; its signature is the server's business). */
