@@ -1,15 +1,23 @@
-import { SentIcon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
+import { SquareLock01Icon } from '@hugeicons/core-free-icons'
 import { type FormEvent, type KeyboardEvent, useRef, useState } from 'react'
+import { errorCode } from '@/api/client'
 import { useSendMessage } from '@/api/queries'
-import { GlassButton } from '@/components/liquid-glass'
+import { Icon } from '@/components/Icon'
 import { toast } from '@/components/liquid-glass/glass-toast'
 
 const MAX = 4000
-const MAX_HEIGHT = 200
+const MAX_HEIGHT = 160
 
 /** Enter sends, Shift+Enter starts a new line. The field grows with its text. */
-export function Composer({ roomId, roomName }: { roomId: string; roomName: string }) {
+export function Composer({
+  roomId,
+  roomName,
+  adminOnly,
+}: {
+  roomId: string
+  roomName: string
+  adminOnly: boolean
+}) {
   const [body, setBody] = useState('')
   const field = useRef<HTMLTextAreaElement>(null)
   const send = useSendMessage(roomId)
@@ -20,11 +28,6 @@ export function Composer({ roomId, roomName }: { roomId: string; roomName: strin
     if (!element) return
     element.style.height = 'auto'
     element.style.height = `${Math.min(element.scrollHeight, MAX_HEIGHT)}px`
-  }
-
-  const change = (value: string) => {
-    setBody(value)
-    fit()
   }
 
   const submit = (event?: FormEvent) => {
@@ -38,7 +41,10 @@ export function Composer({ roomId, roomName }: { roomId: string; roomName: strin
         // Give the words back so nothing is lost.
         setBody((current) => current || text)
         requestAnimationFrame(fit)
-        toast.error('Message not sent', { description: error.message })
+        toast.error('Message not sent', {
+          description:
+            errorCode(error) === 'chat_disabled' ? 'An admin turned chat off in this room.' : error.message,
+        })
       },
     })
   }
@@ -51,39 +57,40 @@ export function Composer({ roomId, roomName }: { roomId: string; roomName: strin
   }
 
   const tooLong = body.length > MAX
+  const placeholder = adminOnly ? `Message ${roomName} (admins only)` : `Message ${roomName}`
 
   return (
-    <form onSubmit={submit} className="flex items-end gap-2 border-t border-white/[0.06] p-3">
-      <label className="sr-only" htmlFor={`composer-${roomId}`}>
-        Message {roomName}
-      </label>
+    <form className="mt-2 shrink-0" onSubmit={submit}>
       <textarea
-        id={`composer-${roomId}`}
         ref={field}
         rows={1}
         value={body}
-        onChange={(event) => change(event.target.value)}
+        onChange={(event) => {
+          setBody(event.target.value)
+          fit()
+        }}
         onKeyDown={onKeyDown}
-        placeholder={`Message ${roomName}`}
+        aria-label={`Message ${roomName}`}
+        placeholder={placeholder}
         aria-invalid={tooLong || undefined}
-        aria-describedby={tooLong ? `composer-${roomId}-limit` : undefined}
-        className="max-h-[200px] min-h-12 flex-1 resize-none rounded-3xl border border-white/10 bg-white/[0.06] px-4 py-3 text-[14.5px] leading-6 text-white outline-none placeholder:text-white/35 focus-visible:border-accent/50 focus-visible:ring-2 focus-visible:ring-accent/25"
+        enterKeyHint="send"
+        className="ts-input block min-h-10 w-full resize-none rounded-lg border border-(--ts-line) bg-(--ts-raised) px-3 py-[9px] text-[15px] leading-5 text-(--ts-text) shadow-[inset_0_1px_2px_rgb(0_0_0/0.3)] placeholder:text-(--ts-text-3)"
       />
       {tooLong && (
-        <span id={`composer-${roomId}-limit`} className="sr-only">
+        <p role="alert" className="mt-1 text-[13px] text-(--ts-text-2)">
           Messages can be up to {MAX} characters.
-        </span>
+        </p>
       )}
-      <GlassButton
-        type="submit"
-        size="lg"
-        material="tinted"
-        aria-label="Send message"
-        disabled={!body.trim() || tooLong}
-        className="w-12 bg-accent !px-0 text-neutral-950"
-      >
-        <HugeiconsIcon icon={SentIcon} />
-      </GlassButton>
     </form>
+  )
+}
+
+/** Where the composer would be: one calm line, the same height, so nothing jumps. */
+export function LockedNotice() {
+  return (
+    <p className="mt-2 flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-(--ts-line) text-[13px] text-(--ts-text-3)">
+      <Icon icon={SquareLock01Icon} size={14} />
+      Only admins can write in this room
+    </p>
   )
 }

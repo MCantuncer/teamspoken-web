@@ -1,8 +1,7 @@
 import { createBrowserRouter, Navigate } from 'react-router'
 import { InvitePage } from '@/features/auth/InvitePage'
 import { RequireAuth } from '@/features/auth/RequireAuth'
-import { RoomIndex } from '@/features/room/RoomIndex'
-import { RoomPage } from '@/features/room/RoomPage'
+import { ChannelIndex, ChannelLayout, HomeRedirect, RoomRoute } from '@/features/room/routes'
 import { AppShell } from '@/features/shell/AppShell'
 
 export const router = createBrowserRouter([
@@ -15,8 +14,16 @@ export const router = createBrowserRouter([
       </RequireAuth>
     ),
     children: [
-      { index: true, element: <RoomIndex /> },
-      { path: 'rooms/:roomId', element: <RoomPage /> },
+      { index: true, element: <HomeRedirect /> },
+      {
+        path: 'c/:channelId',
+        element: <ChannelLayout />,
+        children: [
+          { index: true, element: <ChannelIndex /> },
+          { path: 'r/:roomId', element: <RoomRoute /> },
+          { path: '*', element: <Navigate to=".." replace /> },
+        ],
+      },
     ],
   },
   { path: '*', element: <Navigate to="/" replace /> },
