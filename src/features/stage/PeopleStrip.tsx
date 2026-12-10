@@ -80,7 +80,9 @@ function PhoneChip({ row }: { row: VoiceRow }) {
           </span>
         ) : null}
       </span>
-      <span className="max-w-16 truncate text-[13px] leading-4 text-(--ts-text-2)">{row.name}</span>
+      <span className="max-w-16 truncate text-[13px] leading-4 text-(--ts-text-2)">
+        {row.you ? 'You' : row.name}
+      </span>
     </span>
   )
 }
