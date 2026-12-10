@@ -27,13 +27,36 @@ to proxy to another API origin.
 whole call can be seen and clicked through with only the API running. Join voice works as usual;
 the people the API lists in the room take turns speaking, one is muted, and a few seconds in the
 first one shares a screen (a drawn scene, played as a real 1080p60 track). No microphone or screen
-is asked for: your own share is the same scene.
+is asked for: your own share is the same scene behind a pretend sender, so Smooth and Crisp can be
+switched and read off the label.
 
 In the browser console, `demoCall.share('Leo')`, `demoCall.stopShare()`, `demoCall.speak('Maya')`
 and `demoCall.speak(null)` drive it by hand. `localStorage['teamspoken.demo']` changes the script:
 `'talk'` (no one shares on their own) or `'down'` (the voice server cannot be reached).
 
 It exists only in `vite --mode demo`. A normal build drops the branch and the file.
+
+## Screen share
+
+A shared screen is sent in one of two modes, chosen above your own stream and switchable while
+sharing (`src/features/voice/screenShare.ts` has the numbers, `session.ts` applies them):
+
+| Mode   | For             | Sends                   | When the line or the machine cannot keep up |
+| ------ | --------------- | ----------------------- | ------------------------------------------- |
+| Smooth | games and video | up to 1080p60, 8 Mbit/s | the picture gets smaller, never choppy      |
+| Crisp  | text and code   | up to 1440p15, 4 Mbit/s | frames are dropped, never sharpness         |
+
+Both capture the same thing (up to 1440p at 60 frames a second), so changing mode needs no new
+pick of the screen and nobody watching sees a break. A 720p layer goes out as well while someone
+needs it (a slow line, a phone, a small window); which layer a viewer gets follows the real pixels
+of the stream on their screen, so a Retina display gets the full picture. The codec is H.264 where the device encodes it in
+hardware, otherwise VP8. Tab or system audio comes along in stereo where the browser offers it
+(Chrome and Edge). The label above your own stream is what is being sent, read from the sender,
+not what is captured.
+
+On a real call, `teamspoken.screenStats()` in the console of a dev build prints how the share is
+going out: the codec, whether the encoder is hardware, each layer's size, rate and bitrate, and
+what limits it (`cpu`, `bandwidth` or `none`).
 
 ## Scripts
 
@@ -43,6 +66,7 @@ It exists only in `vite --mode demo`. A normal build drops the branch and the fi
 | `pnpm dev:demo`             | the same, with the demo call in place of a media server        |
 | `pnpm build`                | type check (`tsc --noEmit`, TypeScript 7) and production build |
 | `pnpm typecheck`            | type check only                                                |
+| `pnpm test`                 | unit tests (`node --test`, the screen share arithmetic)        |
 | `pnpm lint` / `pnpm format` | Biome check / fix and format                                   |
 | `pnpm preview`              | serve the build                                                |
 | `pnpm audit:layout`         | layout audit of every screen and state (see below)             |
@@ -55,7 +79,8 @@ from what ships: the demo call plays the call), starts a throwaway API from `../
 through the API (people in calls via signed LiveKit webhooks), and opens every screen and state
 at 1440×900, 1280×720, 1920×1080 and 390×844: invites, rooms, long names and history, locked
 chat, menus, dialogs, toasts, voice unavailable, in a call, a live screen, alone in a call, the
-call controls after each has been pressed, no rooms, no channel, the phone sheet. It fails on any
+call controls after each has been pressed, sharing your own screen in each mode and its mode
+menu, no rooms, no channel, the phone sheet. It fails on any
 of these:
 
 - **inset**: text closer than 8 px to the edge of the box that paints around it (a highlighted
@@ -74,7 +99,7 @@ of these:
 - **focus**: a focus ring cut by a scrolling or clipping ancestor (every control is focused from
   the keyboard).
 
-`--shots <dir>` also writes the app screenshots (`01`–`15`, @2x), `--gallery <dir>` every screen
+`--shots <dir>` also writes the app screenshots (`01`–`17`, @2x), `--gallery <dir>` every screen
 for review, `--only <name>` and `--viewport 1440x900,390x844` narrow the run. Playwright is
 resolved from this project, `NODE_PATH` or `/opt/node-tools/node_modules`.
 

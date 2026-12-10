@@ -1,0 +1,140 @@
+/**
+ * How a shared screen is sent. Two modes, the sharer's choice, switchable while sharing:
+ *
+ * - Smooth: games and video. Motion first: up to 1080p at 60 frames a second, and when the line
+ *   or the machine cannot keep up the picture gets smaller, never choppy.
+ * - Crisp: text and code. Detail first: up to 1440p at 15 frames a second, and when the line
+ *   cannot keep up frames are dropped, the picture never gets soft.
+ *
+ * This file is plain data and arithmetic with no imports, so it runs in a test as it is.
+ * session.ts turns it into LiveKit options and sender parameters.
+ */
+export type ScreenMode = 'smooth' | 'crisp'
+
+export const SCREEN_MODES: readonly ScreenMode[] = ['smooth', 'crisp']
+
+export function isScreenMode(value: unknown): value is ScreenMode {
+  return value === 'smooth' || value === 'crisp'
+}
+
+/** One encoded version of the screen. `lines` is its height limit: the shorter side, as in 1080p. */
+export type ScreenLayer = { lines: number; maxBitrate: number; maxFramerate: number }
+
+export type ScreenProfile = {
+  /** What the browser's encoder is told the picture is (MediaStreamTrack.contentHint). */
+  hint: 'motion' | 'detail'
+  /** What gives way first when the line or the machine cannot keep up. */
+  degradation: 'maintain-framerate' | 'maintain-resolution'
+  /** What people watch. */
+  top: ScreenLayer
+  /** The fallback for a slow line, a phone or a small window. Sent only while someone needs it. */
+  low: ScreenLayer
+}
+
+export const SCREEN_PROFILES: Record<ScreenMode, ScreenProfile> = {
+  smooth: {
+    hint: 'motion',
+    degradation: 'maintain-framerate',
+    top: { lines: 1080, maxBitrate: 8_000_000, maxFramerate: 60 },
+    low: { lines: 720, maxBitrate: 1_500_000, maxFramerate: 30 },
+  },
+  crisp: {
+    hint: 'detail',
+    degradation: 'maintain-resolution',
+    top: { lines: 1440, maxBitrate: 4_000_000, maxFramerate: 15 },
+    low: { lines: 720, maxBitrate: 800_000, maxFramerate: 15 },
+  },
+}
+
+/**
+ * What the browser is asked to capture, the same in both modes: the larger size and the higher
+ * rate, so changing mode never means picking the screen again. Each mode then encodes what it
+ * needs of it. A screen smaller than this is captured as it is.
+ */
+export const SCREEN_CAPTURE = { width: 2560, height: 1440, frameRate: 60 } as const
+
+/** The low layer's nominal frame: what LiveKit is told it is, before the real source is known. */
+export const LOW_LAYER_FRAME = { width: 1280, height: 720 } as const
+
+/** Shared tab or system audio is music and film, not speech: stereo, at a music bitrate. */
+export const SCREEN_AUDIO_BITRATE = 128_000
+
+export type SenderEncoding = { scaleResolutionDownBy: number; maxBitrate: number; maxFramerate: number }
+
+/**
+ * The parameters of each of a sender's encodings in a mode, for a source `sourceLines` tall (its
+ * shorter side; 0 when unknown, which leaves the size alone). Encodings are ordered from the
+ * smallest up, as LiveKit publishes them: the last is what people watch, any before it are the
+ * fallback. A layer is never scaled up.
+ */
+export function senderEncodings(mode: ScreenMode, sourceLines: number, count: number): SenderEncoding[] {
+  const profile = SCREEN_PROFILES[mode]
+  return Array.from({ length: Math.max(0, count) }, (_, index) => {
+    const layer = index === count - 1 ? profile.top : profile.low
+    return {
+      scaleResolutionDownBy: Math.max(1, sourceLines / layer.lines),
+      maxBitrate: layer.maxBitrate,
+      maxFramerate: layer.maxFramerate,
+    }
+  })
+}
+
+export type ScreenCodec = 'h264' | 'vp8'
+
+/** What `navigator.mediaCapabilities.encodingInfo` says about a codec; null when it cannot say. */
+export type EncoderAnswer = { supported: boolean; powerEfficient: boolean } | null
+
+/**
+ * The codec of a share. H.264 when this device encodes it in hardware: 1080p60 then costs little
+ * CPU, which matters most while a game is running. Otherwise VP8, which every browser encodes in
+ * software and every browser plays. (VP9 and AV1 are left out on purpose: for a shared screen
+ * LiveKit pins them to one mode of the encoder, so Crisp could not be told apart from Smooth.)
+ */
+export function chooseCodec(h264: EncoderAnswer): ScreenCodec {
+  return h264?.supported && h264.powerEfficient ? 'h264' : 'vp8'
+}
+
+/** The question for `encodingInfo`: the heaviest thing a share asks of the encoder. */
+export const H264_QUESTION = {
+  type: 'webrtc',
+  video: {
+    contentType: 'video/H264',
+    width: 1920,
+    height: 1080,
+    bitrate: SCREEN_PROFILES.smooth.top.maxBitrate,
+    framerate: SCREEN_PROFILES.smooth.top.maxFramerate,
+  },
+} as const
+
+/** What is leaving this device for the people watching, as measured. */
+export type SentScreen = { width: number; height: number; fps: number | null }
+
+/** One `outbound-rtp` report of the screen's sender, reduced to what is read here. */
+export type OutboundVideo = {
+  frameWidth?: number
+  frameHeight?: number
+  framesPerSecond?: number
+  active?: boolean
+}
+
+/**
+ * The largest picture being sent right now, or null when nothing is (no one is watching, so
+ * every layer is paused, or the first frames are not out yet).
+ */
+export function sentScreen(reports: OutboundVideo[]): SentScreen | null {
+  let best: SentScreen | null = null
+  for (const report of reports) {
+    const { frameWidth: width = 0, frameHeight: height = 0, framesPerSecond: fps = 0 } = report
+    if (report.active === false || width <= 0 || height <= 0 || fps <= 0) continue
+    if (!best || width * height > best.width * best.height) best = { width, height, fps }
+  }
+  return best
+}
+
+const COMMON_FPS = [5, 10, 15, 24, 25, 30, 48, 50, 60, 90, 120, 144]
+
+/** A measured frame rate, snapped to the common rate it is within 10% of (59.6 → 60). */
+export function snapFps(fps: number) {
+  const near = COMMON_FPS.find((common) => Math.abs(fps - common) <= common * 0.1)
+  return near ?? Math.round(fps)
+}

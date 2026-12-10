@@ -395,7 +395,8 @@ export function measurePage(options) {
   //    other. Side by side they are at least 4 px apart. Kit buttons are checked too: what is
   //    inside them is ours.
   if (rules.has('touching')) {
-    const controls = 'button, a[href], [role=menuitem], [role=tab], [role=switch], [role=option]'
+    const controls =
+      'button, a[href], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=tab], [role=switch], [role=option]'
     for (const control of root.querySelectorAll(controls)) {
       if (!visible(control) || !seen(control)) continue
       const pieces = new Map()

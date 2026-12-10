@@ -58,7 +58,8 @@ export function useStage(channel: MyChannel, room: Room) {
     colorOf: (userId: string) => members.get(userId)?.color,
     choose: setChosen,
     setQuality,
-    label: hero ? qualityLabel(quality) : null,
+    // Over my own screen the <video> plays what is captured: the label says what is sent instead.
+    label: hero ? qualityLabel(hero.isLocal ? voice.sent : quality) : null,
     aspect,
     reconnecting: here && voice.status === 'reconnecting',
     audioBlocked: here && voice.audioBlocked,
