@@ -286,6 +286,16 @@ async function main() {
         shot: phone ? undefined : '01-invite.png',
       })
       await screen('invite (signed in)', viewport, { who: alex, path: `/invite/${data.weekendCode}` })
+      // No session: what an invite-only app says, and the way back in for someone who had one.
+      await screen('not signed in', viewport, { path: '/' })
+      await screen('sign-in link', viewport, { path: '/sign-in/a-one-time-token' })
+      await screen('sign-in link (used)', viewport, {
+        path: '/sign-in/a-one-time-token',
+        setup: async (page) => {
+          await page.getByRole('button', { name: 'Sign in' }).click()
+          await page.getByText('This link doesn’t work').waitFor({ timeout: 5000 })
+        },
+      })
     }
     await alex.post(`/invites/${data.weekendCode}/accept`)
 

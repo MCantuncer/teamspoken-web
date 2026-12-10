@@ -21,6 +21,10 @@ Open the owner invite link the API prints on its first start. Routes: `/invite/:
 `/c/:channelId/r/:roomId` (`/` and `/c/:channelId` redirect to the last room you had open). Set `TEAMSPOKEN_API`
 to proxy to another API origin.
 
+Accounts have no password. If your session is gone (cleared cookies, a new device, a press of
+Sign out), run `pnpm sign-in-link <nickname>` in teamspoken-api and open the link it prints:
+`/sign-in/:token` signs that account back in, once.
+
 ## Demo call
 
 `pnpm dev:demo` runs the app with a stand-in for the media server (`src/dev/demoCall.ts`), so the
@@ -83,7 +87,8 @@ what limits it (`cpu`, `bandwidth` or `none`).
 from what ships: the demo call plays the call), starts a throwaway API from `../teamspoken-api`
 (or `TEAMSPOKEN_API_DIR`) on a fresh SQLite file, seeds the brief's scenario plus edge cases
 through the API (people in calls via signed LiveKit webhooks), and opens every screen and state
-at 1440×900, 1280×720, 1920×1080 and 390×844: invites, rooms, long names and history, locked
+at 1440×900, 1280×720, 1920×1080 and 390×844: invites, signed out, the sign-in link, rooms, long
+names and history, locked
 chat, menus, dialogs, toasts, voice unavailable, in a call, a live screen, alone in a call, the
 call controls after each has been pressed and while left pressed (muted, deafened), sharing your
 own screen in each mode and its mode menu, a stream's volume and full screen, no rooms, no channel,
