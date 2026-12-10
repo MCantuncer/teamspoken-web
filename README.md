@@ -48,7 +48,8 @@ sharing (`src/features/voice/screenShare.ts` has the numbers, `session.ts` appli
 
 Both capture the same thing (up to 1440p at 60 frames a second), so changing mode needs no new
 pick of the screen and nobody watching sees a break. A 720p layer goes out as well while someone
-needs it (a slow line, a phone, a small window). The codec is H.264 where the device encodes it in
+needs it (a slow line, a phone, a small window); which layer a viewer gets follows the real pixels
+of the stream on their screen, so a Retina display gets the full picture. The codec is H.264 where the device encodes it in
 hardware, otherwise VP8. Tab or system audio comes along in stereo where the browser offers it
 (Chrome and Edge). The label above your own stream is what is being sent, read from the sender,
 not what is captured.

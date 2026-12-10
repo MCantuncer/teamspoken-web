@@ -219,7 +219,9 @@ class VoiceSession {
     const lk = await loadLiveKit()
     this.lk = lk
     const room = new lk.Room({
-      adaptiveStream: true,
+      // Each viewer gets the layer their own screen can show: its real pixels, not CSS pixels, so
+      // a Retina display is sent the full picture rather than the 720p layer scaled up.
+      adaptiveStream: { pixelDensity: 'screen' },
       dynacast: true,
       audioCaptureDefaults: {
         deviceId: settings.inputDeviceId,
