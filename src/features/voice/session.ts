@@ -39,10 +39,15 @@ export type VoiceSnapshot = {
 
 type LiveKit = typeof import('livekit-client')
 
-/** livekit-client is loaded on the first join, so the app starts without it. */
+/**
+ * livekit-client is loaded on the first join, so the app starts without it. In the demo call
+ * (`pnpm dev:demo`) a stand-in takes its place; a normal build drops that branch and its file.
+ */
 let livekit: Promise<LiveKit> | null = null
 const loadLiveKit = () => {
-  livekit ??= import('livekit-client')
+  livekit ??= __DEMO_CALL__
+    ? (import('@/dev/demoCall') as unknown as Promise<LiveKit>)
+    : import('livekit-client')
   return livekit
 }
 

@@ -5,8 +5,10 @@ import { defineConfig } from 'vite'
 
 const api = process.env.TEAMSPOKEN_API ?? 'http://localhost:3000'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
+  // `--mode demo` (pnpm dev:demo): the call is played by src/dev/demoCall.ts, no media server.
+  define: { __DEMO_CALL__: mode === 'demo' },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
@@ -30,4 +32,4 @@ export default defineConfig({
       '/api': { target: api, changeOrigin: true, ws: true },
     },
   },
-})
+}))
