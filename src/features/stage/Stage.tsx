@@ -52,7 +52,7 @@ export function Stage({ channel, room }: { channel: MyChannel; room: Room }) {
         </div>
       )}
       <StageNotices stage={stage} />
-      <div className="flex h-10 shrink-0 items-center justify-center">
+      <div data-stage-controls className="flex h-10 shrink-0 items-center justify-center">
         {stage.here && stage.mode !== 'connecting' ? (
           <CallControls />
         ) : (
@@ -67,7 +67,7 @@ function StreamHeader({ stage }: { stage: StageModel }) {
   const hero = stage.hero
   if (!hero) return null
   return (
-    <header className="flex h-10 items-center justify-between gap-3">
+    <header data-stage-header className="flex h-10 items-center justify-between gap-3">
       <h2 className="flex min-w-0 items-center gap-3 text-[15px] font-medium">
         <Face userId={hero.identity} color={stage.colorOf(hero.identity)} size={24} />
         <span className="truncate">{stage.heroName}</span>

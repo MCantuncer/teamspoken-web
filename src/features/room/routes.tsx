@@ -1,10 +1,12 @@
-import { PlusSignIcon } from '@hugeicons/core-free-icons'
+import { Menu01Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { type ReactNode, useEffect } from 'react'
 import { Navigate, Outlet, useParams } from 'react-router'
 import { canManage, useChannel, useChannels, useRooms } from '@/api/queries'
+import type { MyChannel } from '@/api/types'
 import { Icon } from '@/components/Icon'
 import { Panel } from '@/components/Panel'
 import { RoomSidebar } from '@/features/channel/RoomSidebar'
+import { ChannelMark, markClass, markFocus } from '@/features/dock/ChannelMark'
 import { useShell } from '@/features/shell/shellContext'
 import { useIsPhone } from '@/lib/media'
 import { setActiveRoom } from '@/realtime/unread'
@@ -45,6 +47,7 @@ export function ChannelIndex() {
   if (!rooms?.length)
     return (
       <EmptyCenter
+        channel={channel}
         title={`${channel?.name ?? 'This channel'} has no rooms yet`}
         body={canManage(channel?.role) ? 'Add one from the rooms list.' : 'An admin can add one.'}
       />
@@ -98,22 +101,55 @@ function EmptyCenter({
   title,
   body,
   children,
+  channel,
   from = 3,
 }: {
   title: string
   body: string
   children?: ReactNode
+  channel?: MyChannel
   from?: 2 | 3
 }) {
+  const isPhone = useIsPhone()
   return (
-    <main
-      className={`grid min-h-0 flex-1 place-items-center p-4 ${from === 2 ? 'col-[2/-1]' : 'col-[3/-1]'}`}
-    >
-      <Panel className="w-full max-w-[420px] items-center text-center">
-        <p className="text-[15px] font-medium">{title}</p>
-        <p className="mt-1 text-[13px] leading-5 text-(--ts-text-2)">{body}</p>
-        {children}
-      </Panel>
-    </main>
+    <>
+      {isPhone && <PhoneBar channel={channel} />}
+      <main
+        className={`grid min-h-0 flex-1 place-items-center p-4 ${from === 2 ? 'col-[2/-1]' : 'col-[3/-1]'}`}
+      >
+        <Panel className="w-full max-w-[420px] items-center text-center">
+          <p className="text-[15px] font-medium">{title}</p>
+          <p className="mt-1 text-[13px] leading-5 text-(--ts-text-2)">{body}</p>
+          {children}
+        </Panel>
+      </main>
+    </>
+  )
+}
+
+/**
+ * Phone, with no room open: the same top bar as a room's, so the channels, Add a channel and the
+ * profile (all in the navigation sheet) stay one tap away.
+ */
+function PhoneBar({ channel }: { channel?: MyChannel }) {
+  const shell = useShell()
+  return (
+    <header className="flex h-14 shrink-0 items-center gap-3 px-4">
+      {channel ? (
+        <>
+          <ChannelMark channel={channel} current label="Channels and rooms" onClick={shell.openNavigation} />
+          <h1 className="truncate text-[15px] font-medium">{channel.name}</h1>
+        </>
+      ) : (
+        <button
+          type="button"
+          aria-label="Channels and settings"
+          onClick={shell.openNavigation}
+          className={`${markClass(false)} ${markFocus}`}
+        >
+          <Icon icon={Menu01Icon} />
+        </button>
+      )}
+    </header>
   )
 }

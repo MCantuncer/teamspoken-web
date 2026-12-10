@@ -130,7 +130,7 @@ function Group({
           {group.messages.map((message) => (
             <p
               key={message.id}
-              className={`mt-0.5 text-[15px] leading-[22px] break-words whitespace-pre-wrap text-(--ts-text-2) ${
+              className={`mt-1 text-[15px] leading-[22px] break-words whitespace-pre-wrap text-(--ts-text-2) ${
                 message.id !== first.id && arrivals.has(message.id) ? 'ts-arrive' : ''
               }`}
             >

@@ -69,11 +69,12 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
       {stage.people.length > 0 && <PeopleStrip people={stage.people} adjustable={stage.here} compact />}
       <section
         aria-label={`Chat in ${room.name}`}
-        className="ts-panel mx-2 flex min-h-0 flex-1 flex-col rounded-[14px] px-3 pt-3 pb-3"
+        data-panel="chat"
+        className="ts-panel mx-4 flex min-h-0 flex-1 flex-col rounded-[14px] p-4"
       >
         <ChatBody channel={channel} room={room} />
       </section>
-      <div className="flex min-h-[72px] shrink-0 flex-col items-center justify-center px-3 pt-2">
+      <div className="flex min-h-[72px] shrink-0 flex-col items-center justify-center px-4 pt-2">
         <StageNotices stage={stage} />
         {stage.here && stage.mode !== 'connecting' ? (
           <CallControls compact />

@@ -8,7 +8,7 @@ import { RoomMenu } from './RoomMenu'
 /** The right column: the room's name, its history and the composer. Always open. */
 export function ChatPanel({ channel, room }: { channel: MyChannel; room: Room }) {
   return (
-    <Panel label={`Chat in ${room.name}`}>
+    <Panel label={`Chat in ${room.name}`} name="chat">
       <header className="flex h-10 shrink-0 items-center justify-between gap-2">
         <h2 className="truncate text-[15px] font-medium">{room.name}</h2>
         <RoomMenu channel={channel} room={room} />

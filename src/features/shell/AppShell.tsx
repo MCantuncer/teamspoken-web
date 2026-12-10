@@ -97,15 +97,21 @@ function NavigationSheet({ channelId, onClose }: { channelId: string | undefined
   }, [onClose])
   return (
     <div className="fixed inset-0 z-40 flex" role="dialog" aria-modal="true" aria-label="Channels and rooms">
-      <button type="button" aria-label="Close" className="absolute inset-0 bg-black/50" onClick={onClose} />
+      <button
+        type="button"
+        aria-label="Close"
+        className="absolute inset-0 bg-black/50 outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent) focus-visible:ring-inset"
+        onClick={onClose}
+      />
       <div
-        className="ts-sheet relative flex h-full w-[min(320px,86vw)] gap-1 bg-(--ts-bg) py-3 pr-3 shadow-[0_0_60px_rgb(0_0_0/0.6)]"
+        className="ts-sheet relative flex h-full w-[min(320px,86vw)] gap-3 bg-(--ts-bg) py-3 pr-3 shadow-[0_0_60px_rgb(0_0_0/0.6)]"
         onClickCapture={(event) => {
           // Choosing a channel or room closes the sheet.
           if ((event.target as HTMLElement).closest('a')) onClose()
         }}
       >
-        <ChannelDock currentId={channelId} top={4} bottom={8} />
+        {/* The desktop dock's own insets, so its first mark lines up with the rooms title. */}
+        <ChannelDock currentId={channelId} />
         {channelId && (
           <div className="flex min-w-0 flex-1">
             <RoomSidebar channelId={channelId} />

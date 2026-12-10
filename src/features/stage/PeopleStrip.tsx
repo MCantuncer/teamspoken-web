@@ -59,7 +59,7 @@ function Chip({ row }: { row: VoiceRow }) {
 /** Phone: a face over a name, with the state as a small badge on the face. */
 function PhoneChip({ row }: { row: VoiceRow }) {
   return (
-    <span className="flex w-16 flex-col items-center gap-1.5">
+    <span className="flex w-16 flex-col items-center gap-2">
       <span className="relative">
         <Face userId={row.userId} color={row.color} size={32} speaking={row.speaking} />
         {row.live ? (

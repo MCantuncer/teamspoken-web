@@ -57,7 +57,10 @@ export function Composer({
   }
 
   const tooLong = body.length > MAX
-  const placeholder = adminOnly ? `Message ${roomName} (admins only)` : `Message ${roomName}`
+  const suffix = adminOnly ? ' (admins only)' : ''
+  // A placeholder cannot end in an ellipsis in a textarea: a long room name gives a shorter line.
+  const placeholder =
+    `Message ${roomName}${suffix}`.length <= 32 ? `Message ${roomName}${suffix}` : `Message the room${suffix}`
 
   return (
     <form className="mt-2 shrink-0" onSubmit={submit}>
@@ -88,7 +91,10 @@ export function Composer({
 /** Where the composer would be: one calm line, the same height, so nothing jumps. */
 export function LockedNotice() {
   return (
-    <p className="mt-2 flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-(--ts-line) text-[13px] text-(--ts-text-3)">
+    <p
+      data-locked
+      className="mt-2 flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-(--ts-line) text-[13px] text-(--ts-text-3)"
+    >
       <Icon icon={SquareLock01Icon} size={14} />
       Only admins can write in this room
     </p>

@@ -20,15 +20,7 @@ function move(ids: string[], id: string, to: number) {
  * bare canvas. It is not a panel and carries no glass. Drag a mark (or Alt + Arrow keys) to
  * reorder; the order is saved to my account.
  */
-export function ChannelDock({
-  currentId,
-  top = 16,
-  bottom = 20,
-}: {
-  currentId?: string
-  top?: number
-  bottom?: number
-}) {
+export function ChannelDock({ currentId }: { currentId?: string }) {
   const { data: channels = [] } = useChannels()
   const me = useMe().data
   const voice = useVoice()
@@ -62,8 +54,9 @@ export function ChannelDock({
   return (
     <nav
       aria-label="Channels"
-      className="flex h-full w-16 shrink-0 flex-col items-center"
-      style={{ paddingTop: top, paddingBottom: bottom }}
+      // 16 px in from the canvas edge; 17 at the bottom (16 and the panels' 1 px border) so the
+      // profile button centres on the composer beside it, as the first mark does on the titles.
+      className="flex h-full w-16 shrink-0 flex-col items-center pt-4 pb-[17px]"
     >
       <ul
         className="flex w-full flex-col items-center gap-3"
@@ -138,7 +131,7 @@ export function ChannelDock({
           aria-label={`${me.nickname}, profile and settings`}
           title="Profile and settings"
           onClick={shell.openSettings}
-          className={`mt-auto rounded-full ${markFocus}`}
+          className={`mt-auto grid size-10 place-items-center rounded-full ${markFocus}`}
         >
           <Face userId={me.id} color={me.color} size={32} />
         </button>
