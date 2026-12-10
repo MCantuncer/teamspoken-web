@@ -1,61 +1,117 @@
-import { useMemo, useState } from 'react'
-import { Outlet, useLocation } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import { type CSSProperties, useCallback, useEffect, useMemo, useState } from 'react'
+import { Outlet, useMatch, useNavigate } from 'react-router'
+import { keys, useMe } from '@/api/queries'
+import type { MyChannel } from '@/api/types'
 import { createDialogController } from '@/components/liquid-glass/glass-dialog'
+import { toast } from '@/components/liquid-glass/glass-toast'
+import { RoomSidebar } from '@/features/channel/RoomSidebar'
+import { AddChannelDialog } from '@/features/dock/AddChannelDialog'
+import { ChannelDock } from '@/features/dock/ChannelDock'
 import { SettingsDialog } from '@/features/settings/SettingsDialog'
+import { voice } from '@/features/voice/session'
 import { usePushToTalk } from '@/features/voice/usePushToTalk'
+import { useIsPhone } from '@/lib/media'
+import { useWash } from '@/lib/wash'
 import { useRealtime } from '@/realtime/useRealtime'
-import { Sidebar } from './Sidebar'
-import { ShellContext } from './shellContext'
+import { type Shell, ShellContext } from './shellContext'
 
+/**
+ * The signed-in app. Desktop: the channel dock (64), then the open channel's rooms (240), the
+ * room's stage and its chat (320), on a canvas that takes the light of a live stream. Phone: one
+ * column; the dock and rooms fold into a sheet behind the channel's mark.
+ */
 export function AppShell() {
-  const status = useRealtime(true)
-  usePushToTalk()
+  const isPhone = useIsPhone()
+  const me = useMe().data
+  const client = useQueryClient()
+  const navigate = useNavigate()
+  const channelId = useMatch('/c/:channelId/*')?.params.channelId
+  const wash = useWash()
   const [settings] = useState(() => createDialogController())
+  const [addChannel] = useState(() => createDialogController())
   const [navOpen, setNavOpen] = useState(false)
-  const location = useLocation()
-  const [lastPath, setLastPath] = useState(location.pathname)
-  // Picking a room on a phone closes the sidebar.
-  if (lastPath !== location.pathname) {
-    setLastPath(location.pathname)
-    setNavOpen(false)
-  }
 
-  const shell = useMemo(
-    () => ({ openSettings: () => void settings.open(), navOpen, setNavOpen }),
-    [settings, navOpen],
+  usePushToTalk()
+
+  const onChannelGone = useCallback(
+    (goneId: string, reason: 'kicked' | 'left' | 'deleted') => {
+      const name = client.getQueryData<MyChannel[]>(keys.channels)?.find((c) => c.id === goneId)?.name
+      if (voice.getSnapshot().channelId === goneId) void voice.leave()
+      if (reason === 'kicked') toast.info(`You were removed from ${name ?? 'a channel'}`, { duration: 8000 })
+      if (reason === 'deleted' && name) toast.info(`${name} was deleted`)
+      if (goneId === channelId) navigate('/', { replace: true })
+    },
+    [client, channelId, navigate],
   )
+  useRealtime(!!me, { onChannelGone })
+
+  const shell = useMemo<Shell>(
+    () => ({
+      openSettings: () => void settings.open(),
+      openAddChannel: () => void addChannel.open(),
+      openNavigation: () => setNavOpen(true),
+    }),
+    [settings, addChannel],
+  )
+
+  const style = { '--ts-wash-l': wash.left, '--ts-wash-r': wash.right } as CSSProperties
 
   return (
     <ShellContext.Provider value={shell}>
-      <div className="grid h-dvh grid-cols-1 gap-3 p-3 md:grid-cols-[17rem_minmax(0,1fr)]">
+      {isPhone ? (
         <div
-          className={`fixed inset-y-3 left-3 z-30 w-[min(17rem,calc(100%-1.5rem))] md:static md:inset-auto md:z-auto md:block md:w-auto md:min-h-0 ${
-            navOpen ? 'block' : 'hidden'
-          }`}
+          className="ts flex flex-col"
+          style={
+            {
+              ...style,
+              '--ts-wash-lx': '20%',
+              '--ts-wash-rx': '80%',
+              '--ts-wash-y': '22%',
+              '--ts-wash-size': '80% 40%',
+              paddingBottom: 'env(safe-area-inset-bottom)',
+            } as CSSProperties
+          }
         >
-          <Sidebar />
-        </div>
-        {navOpen && (
-          <button
-            type="button"
-            aria-label="Close sidebar"
-            className="fixed inset-0 z-20 bg-black/50 md:hidden"
-            onClick={() => setNavOpen(false)}
-          />
-        )}
-        <main className="min-h-0 min-w-0">
           <Outlet />
-        </main>
-      </div>
-      {status === 'closed' && (
-        <div
-          role="status"
-          className="fixed top-3 left-1/2 z-40 -translate-x-1/2 rounded-full border border-amber-300/20 bg-amber-950/80 px-4 py-1.5 text-xs font-medium text-amber-100 backdrop-blur"
-        >
-          Reconnecting…
+          {navOpen && <NavigationSheet channelId={channelId} onClose={() => setNavOpen(false)} />}
+        </div>
+      ) : (
+        <div className="ts grid grid-cols-[64px_240px_minmax(0,1fr)_320px] gap-3 py-3 pr-3" style={style}>
+          <ChannelDock currentId={channelId} />
+          <Outlet />
         </div>
       )}
       <SettingsDialog controller={settings} />
+      <AddChannelDialog controller={addChannel} />
     </ShellContext.Provider>
+  )
+}
+
+/** Phone: the dock and the channel's rooms, in one sheet from the left. Escape or a tap outside closes it. */
+function NavigationSheet({ channelId, onClose }: { channelId: string | undefined; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return (
+    <div className="fixed inset-0 z-40 flex" role="dialog" aria-modal="true" aria-label="Channels and rooms">
+      <button type="button" aria-label="Close" className="absolute inset-0 bg-black/50" onClick={onClose} />
+      <div
+        className="ts-sheet relative flex h-full w-[min(320px,86vw)] gap-1 bg-(--ts-bg) py-3 pr-3 shadow-[0_0_60px_rgb(0_0_0/0.6)]"
+        onClickCapture={(event) => {
+          // Choosing a channel or room closes the sheet.
+          if ((event.target as HTMLElement).closest('a')) onClose()
+        }}
+      >
+        <ChannelDock currentId={channelId} top={4} bottom={8} />
+        {channelId && (
+          <div className="flex min-w-0 flex-1">
+            <RoomSidebar channelId={channelId} />
+          </div>
+        )}
+      </div>
+    </div>
   )
 }
