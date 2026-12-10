@@ -1,4 +1,10 @@
-import { HeadphonesIcon, Mic01Icon, MicOff01Icon, VoiceIdIcon } from '@hugeicons/core-free-icons'
+import {
+  HeadphoneMuteIcon,
+  HeadphonesIcon,
+  Mic01Icon,
+  MicOff01Icon,
+  VoiceIdIcon,
+} from '@hugeicons/core-free-icons'
 import { HangUpIcon, Icon, NudgeArrow } from '@/components/Icon'
 import {
   GlassActionButton,
@@ -52,11 +58,17 @@ const cancelled = (error: unknown) =>
 /**
  * In the call: mic, deafen and noise suppression in one group, then Share screen (the action
  * button), then Leave. `compact` is the phone's row: icons only, noise suppression as a filled well.
+ *
+ * Off is a crossed icon in the warning red, the way every call app says it: muted crosses the mic,
+ * deafened crosses the headphones and the mic with them, since deafen closes the mic too. Pressing
+ * the crossed mic opens it again, and ends deafen if that is what closed it.
  */
 export function CallControls({ compact = false }: { compact?: boolean }) {
   const { muted, deafened, noiseSuppression, screen } = useVoice()
   // Icon-only items are 40 px squares: one touch target, and the phone row fits 358 px.
   const square = 'w-10 !px-0'
+  const micOff = muted || deafened
+  const off = '!text-(--ts-danger)'
 
   return (
     <div className={`flex items-center ${compact ? 'gap-2' : 'gap-3'}`}>
@@ -67,20 +79,20 @@ export function CallControls({ compact = false }: { compact?: boolean }) {
         className="!font-medium !text-(--ts-text) [--glass-tint:#ffffff]"
       >
         <GlassButtonGroupItem
-          aria-label={muted ? 'Unmute' : 'Mute'}
-          aria-pressed={muted}
-          onClick={() => voice.setMuted(!muted)}
-          className={square}
+          aria-label={micOff ? 'Unmute' : 'Mute'}
+          aria-pressed={micOff}
+          onClick={() => voice.setMuted(!micOff)}
+          className={`${square} ${micOff ? off : ''}`}
         >
-          <Icon icon={muted ? MicOff01Icon : Mic01Icon} />
+          <Icon icon={micOff ? MicOff01Icon : Mic01Icon} />
         </GlassButtonGroupItem>
         <GlassButtonGroupItem
           aria-label={deafened ? 'Undeafen' : 'Deafen'}
           aria-pressed={deafened}
           onClick={() => voice.setDeafened(!deafened)}
-          className={`${square} ${deafened ? '!text-(--ts-text-3)' : ''}`}
+          className={`${square} ${deafened ? off : ''}`}
         >
-          <Icon icon={HeadphonesIcon} />
+          <Icon icon={deafened ? HeadphoneMuteIcon : HeadphonesIcon} />
         </GlassButtonGroupItem>
         {!compact && <GlassButtonGroupSeparator />}
         {/* The icon, the words and the value are the item's own children, never one wrapped

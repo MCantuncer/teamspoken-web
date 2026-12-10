@@ -581,6 +581,34 @@ async function main() {
           await settle(page, 600)
         },
       })
+      // And left pressed, the states a first press leaves behind: muted with noise suppression
+      // off, then deafened (which crosses the mic as well, and my own portrait's badge).
+      await screen('call controls pressed once', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { headers },
+        setup: async (page) => {
+          await joinCall(page)
+          await page.getByRole('button', { name: 'Mute', exact: true }).click()
+          await settle(page, 400)
+          await page.getByRole('button', { name: 'Noise suppression', exact: true }).click()
+          await rest(page)
+          await settle(page, 800)
+        },
+      })
+      await screen('deafened in a call', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { headers },
+        setup: async (page) => {
+          await joinCall(page)
+          await page.getByRole('button', { name: 'Deafen', exact: true }).click()
+          await page.getByRole('button', { name: 'Unmute', exact: true }).waitFor({ timeout: 5000 })
+          await page.getByRole('img', { name: 'Deafened' }).first().waitFor({ timeout: 5000 })
+          await rest(page)
+          await settle(page, 800)
+        },
+      })
       if (!phone) {
         // My own screen (a phone has nothing to share): the header carries the mode, and the
         // label says what is sent, not what is captured.

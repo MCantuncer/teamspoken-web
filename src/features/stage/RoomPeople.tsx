@@ -1,8 +1,8 @@
-import { MicOff01Icon } from '@hugeicons/core-free-icons'
 import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
 import { LiveDot } from '@/components/Panel'
 import type { VoiceRow } from '@/features/channel/useRoomVoice'
+import { silence } from '@/features/channel/VoiceMemberState'
 import { useArrivals } from '@/lib/useArrivals'
 import { VolumePopover } from './VolumePopover'
 
@@ -29,7 +29,7 @@ const portraitSize = (count: number) =>
 
 /**
  * The room itself, when no screen is live: the people in its call as large portraits. The accent
- * ring breathes around whoever speaks; a small badge says muted or live. Someone joining slides in.
+ * ring breathes around whoever speaks; a small badge says muted, deafened or live. Someone joining slides in.
  */
 export function RoomPeople({ people, adjustable, connecting = false, compact = false }: Props) {
   const arrivals = useArrivals(people.map((row) => row.userId))
@@ -83,23 +83,24 @@ function Tile({ row, size, compact, dim }: { row: VoiceRow; size: string; compac
   )
 }
 
-/** Live or muted, on the portrait's lower right. Speaking is the ring itself. */
+/** Live, muted or deafened, on the portrait's lower right. Speaking is the ring itself. */
 function Badge({ row }: { row: VoiceRow }) {
   const place = 'absolute -right-0.5 -bottom-0.5 grid size-6 place-items-center rounded-full'
+  const silent = silence(row)
   if (row.live)
     return (
       <span role="img" aria-label="Live" className={`${place} bg-(--ts-bg)`}>
         <LiveDot />
       </span>
     )
-  if (row.muted)
+  if (silent)
     return (
       <span
         role="img"
-        aria-label="Muted"
+        aria-label={silent.label}
         className={`${place} bg-(--ts-raised) text-(--ts-text-2) ring-2 ring-(--ts-bg)`}
       >
-        <Icon icon={MicOff01Icon} size={12} />
+        <Icon icon={silent.icon} size={12} />
       </span>
     )
   return null

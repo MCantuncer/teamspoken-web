@@ -11,6 +11,8 @@ export type VoiceRow = {
   /** Known only for the call I am in. */
   speaking: boolean
   muted: boolean
+  /** Hears nothing, and so is muted too. Known only for me: a call does not tell it of others. */
+  deafened: boolean
   live: boolean
 }
 
@@ -40,6 +42,7 @@ export function useRoomVoice(room: Room | undefined, members: Map<string, Member
         you,
         speaking: voice.speaking.has(userId),
         muted: person ? person.muted : you && mine ? voice.muted || voice.deafened : false,
+        deafened: you && mine && voice.deafened,
         live: person?.sharing ?? false,
       }
     })

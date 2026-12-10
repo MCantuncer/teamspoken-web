@@ -1,9 +1,8 @@
-import { MicOff01Icon } from '@hugeicons/core-free-icons'
 import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
 import { LiveDot } from '@/components/Panel'
 import type { VoiceRow } from '@/features/channel/useRoomVoice'
-import { VoiceMemberState } from '@/features/channel/VoiceMemberState'
+import { silence, VoiceMemberState } from '@/features/channel/VoiceMemberState'
 import { useArrivals } from '@/lib/useArrivals'
 import { VolumePopover } from './VolumePopover'
 
@@ -58,6 +57,7 @@ function Chip({ row }: { row: VoiceRow }) {
 
 /** Phone: a face over a name, with the state as a small badge on the face. */
 function PhoneChip({ row }: { row: VoiceRow }) {
+  const silent = silence(row)
   return (
     <span className="flex w-16 flex-col items-center gap-2">
       <span className="relative">
@@ -70,13 +70,13 @@ function PhoneChip({ row }: { row: VoiceRow }) {
           >
             <LiveDot />
           </span>
-        ) : row.muted ? (
+        ) : silent ? (
           <span
             role="img"
-            aria-label="Muted"
+            aria-label={silent.label}
             className="absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full bg-(--ts-raised) text-(--ts-text-2) ring-2 ring-(--ts-bg)"
           >
-            <Icon icon={MicOff01Icon} size={10} />
+            <Icon icon={silent.icon} size={10} />
           </span>
         ) : null}
       </span>
