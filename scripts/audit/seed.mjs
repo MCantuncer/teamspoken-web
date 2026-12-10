@@ -1,0 +1,196 @@
+// Seeds the brief's scenario through the public API: Friday crew with Lounge, Game night, Study and
+// Movies; the people in each call (signed LiveKit webhooks); the brief's chat verbatim; and a
+// second channel with the edge cases (a long room name, a long nickname, a long history, a message
+// with no spaces, a multi-line message).
+import { createHash, createHmac } from 'node:crypto'
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+export class Client {
+  constructor(api, cookie = '') {
+    this.api = api
+    this.cookie = cookie
+  }
+
+  async request(method, path, body) {
+    for (let attempt = 0; ; attempt++) {
+      const response = await fetch(`${this.api}${path}`, {
+        method,
+        headers: {
+          ...(method !== 'GET' ? { 'content-type': 'application/json' } : {}),
+          ...(this.cookie ? { cookie: this.cookie } : {}),
+        },
+        body: method !== 'GET' ? JSON.stringify(body ?? {}) : undefined,
+      })
+      if (response.status === 429 && attempt < 6) {
+        await sleep(Number(response.headers.get('retry-after') ?? 5) * 1000 + 250)
+        continue
+      }
+      const setCookie = response.headers.get('set-cookie')
+      if (setCookie) this.cookie = setCookie.split(';')[0]
+      const text = await response.text()
+      const data = text ? JSON.parse(text) : {}
+      if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${text}`)
+      return data
+    }
+  }
+
+  get = (path) => this.request('GET', path)
+  post = (path, body = {}) => this.request('POST', path, body)
+  patch = (path, body) => this.request('PATCH', path, body)
+  del = (path) => this.request('DELETE', path)
+
+  /** The session cookie, for a Playwright context. */
+  cookieFor(url) {
+    const [name, value] = this.cookie.split('=')
+    return { name, value, url }
+  }
+}
+
+async function join(api, code, nickname) {
+  const client = new Client(api)
+  const { user, channel } = await client.post('/auth/join', { code, nickname })
+  client.user = user
+  client.channel = channel
+  return client
+}
+
+async function invite(owner, channelId, maxUses = 10) {
+  const { code } = await owner.post(`/channels/${channelId}/invites`, { maxUses })
+  return code
+}
+
+const b64url = (value) => Buffer.from(value).toString('base64url')
+
+/** A LiveKit webhook signed like LiveKit signs them (HS256, sha256 of the body). */
+export async function voiceEvent(api, { key, secret }, event, roomId, userId) {
+  const body = JSON.stringify({
+    event,
+    room: { name: `room_${roomId}` },
+    participant: { identity: userId, sid: `PA_${userId}` },
+    createdAt: Math.floor(Date.now() / 1000),
+  })
+  const now = Math.floor(Date.now() / 1000)
+  const header = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))
+  const claims = b64url(
+    JSON.stringify({
+      iss: key,
+      nbf: now - 10,
+      exp: now + 600,
+      sha256: createHash('sha256').update(body).digest('base64'),
+    }),
+  )
+  const signature = createHmac('sha256', secret).update(`${header}.${claims}`).digest('base64url')
+  const response = await fetch(`${api}/livekit/webhook`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/webhook+json',
+      authorization: `${header}.${claims}.${signature}`,
+    },
+    body,
+  })
+  if (!response.ok) throw new Error(`webhook ${event}: ${response.status} ${await response.text()}`)
+}
+
+export async function seed({ api, ownerInviteCode, webhook }) {
+  // Alex is "you" and owns Friday crew.
+  const alex = await join(api, ownerInviteCode, 'Alex')
+  const friday = alex.channel.id
+  await alex.patch(`/channels/${friday}`, { name: 'Friday crew' })
+  const { rooms: initial } = await alex.get(`/channels/${friday}/rooms`)
+  const lounge = initial[0]
+  const gameNight = (await alex.post(`/channels/${friday}/rooms`, { name: 'Game night' })).room
+  const study = (await alex.post(`/channels/${friday}/rooms`, { name: 'Study' })).room
+  const movies = (await alex.post(`/channels/${friday}/rooms`, { name: 'Movies' })).room
+
+  const fridayCode = await invite(alex, friday, 20)
+  const maya = await join(api, fridayCode, 'Maya')
+  const leo = await join(api, fridayCode, 'Leo')
+  const sam = await join(api, fridayCode, 'Sam')
+  const priya = await join(api, fridayCode, 'Priya')
+  const jon = await join(api, fridayCode, 'Jon')
+  const noor = await join(api, fridayCode, 'Noor')
+  await alex.patch(`/channels/${friday}/members/${maya.user.id}`, { role: 'admin' })
+
+  // The brief's chat, verbatim.
+  const chat = [
+    [sam, 'anyone up for one more round?'],
+    [maya, 'yes, after this map'],
+    [leo, 'sharing now, tell me if it lags'],
+    [alex, 'looks crisp here'],
+    [maya, 'Leo, left side 👀'],
+    [leo, 'got it'],
+  ]
+  for (const [who, body] of chat) await who.post(`/rooms/${gameNight.id}/messages`, { body })
+  await maya.post(`/rooms/${lounge.id}/messages`, { body: 'who is around tonight?' })
+  await alex.patch(`/rooms/${movies.id}`, { chatEnabled: false })
+
+  // Who is in each call (the brief: Game night 3 before you join, Lounge 2, Study 1, Movies empty).
+  for (const [room, people] of [
+    [gameNight, [maya, leo, sam]],
+    [lounge, [priya, jon]],
+    [study, [noor]],
+  ]) {
+    for (const person of people) await voiceEvent(api, webhook, 'participant_joined', room.id, person.user.id)
+  }
+
+  // Weekend crew: Maya's channel, for the dock, the signed-in invite and the edge cases.
+  const weekendChannel = (await maya.post('/channels', { name: 'Weekend crew' })).channel
+  const weekend = weekendChannel.id
+  const { rooms: weekendRooms } = await maya.get(`/channels/${weekend}/rooms`)
+  const history = weekendRooms[0]
+  const longRoom = (
+    await maya.post(`/channels/${weekend}/rooms`, { name: 'Saturday tournament planning and strategy talk' })
+  ).room
+  const weekendCode = await invite(maya, weekend, 20)
+  const bart = await join(api, weekendCode, 'Bartholomew Featherstonehaugh')
+  await leo.post(`/invites/${weekendCode}/accept`)
+
+  const longBodies = [
+    'https://example.com/a/very/long/link/without/any/spaces/at/all/that/keeps/going/and/going/0123456789abcdef0123456789abcdef',
+    'Plan for Saturday:\n1. Warm-up at 7\n2. Bracket at 8\n3. Finals around 10\n\nBring snacks.',
+    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    'This is a longer message that wraps across several lines so the reading measure and the line height of the chat column can be checked properly, at every width.',
+  ]
+  await bart.post(`/rooms/${longRoom.id}/messages`, { body: longBodies[0] })
+  await maya.post(`/rooms/${longRoom.id}/messages`, { body: longBodies[1] })
+  await bart.post(`/rooms/${longRoom.id}/messages`, { body: longBodies[2] })
+  await leo.post(`/rooms/${longRoom.id}/messages`, { body: longBodies[3] })
+  await voiceEvent(api, webhook, 'participant_joined', longRoom.id, bart.user.id)
+  await voiceEvent(api, webhook, 'participant_joined', longRoom.id, maya.user.id)
+
+  // A long history (more than one page of 50) in Weekend crew's Lounge.
+  const writers = [maya, leo, bart]
+  for (let index = 1; index <= 64; index++) {
+    const who = writers[index % writers.length]
+    await who.post(`/rooms/${history.id}/messages`, {
+      body:
+        index % 5 === 0
+          ? `Message ${index}: a slightly longer line about the plan for the evening.`
+          : `Message ${index}`,
+    })
+  }
+
+  // Book club: Leo's channel with no rooms left (the "no rooms yet" state).
+  const bookClub = (await leo.post('/channels', { name: 'Book club' })).channel.id
+  const { rooms: bookRooms } = await leo.get(`/channels/${bookClub}/rooms`)
+  for (const room of bookRooms) await leo.del(`/rooms/${room.id}`)
+
+  // Jo is only in Friday crew, to be removed from it (the "kicked" state).
+  const jo = await join(api, fridayCode, 'Jo')
+
+  return {
+    alex,
+    maya,
+    leo,
+    sam,
+    jo,
+    bart,
+    friday,
+    fridayCode,
+    weekend,
+    weekendCode,
+    bookClub,
+    rooms: { lounge, gameNight, study, movies, history, longRoom },
+  }
+}

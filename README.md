@@ -27,6 +27,35 @@ to proxy to another API origin.
 | `pnpm typecheck`            | type check only                                                |
 | `pnpm lint` / `pnpm format` | Biome check / fix and format                                   |
 | `pnpm preview`              | serve the build                                                |
+| `pnpm audit:layout`         | layout audit of every screen and state (see below)             |
+
+## Layout audit
+
+`pnpm audit:layout` (`scripts/layout-audit.mjs`) builds the app, starts a throwaway API from
+`../teamspoken-api` (or `TEAMSPOKEN_API_DIR`) on a fresh SQLite file, seeds the brief's scenario
+plus edge cases through the API (people in calls via signed LiveKit webhooks), and opens every
+screen and state at 1440×900, 1280×720, 1920×1080 and 390×844: invites, rooms, long names and
+history, locked chat, menus, dialogs, toasts, voice unavailable, no rooms, no channel, the phone
+sheet. It fails on any of these:
+
+- **inset**: text closer than 8 px to the edge of the box that paints around it (a highlighted
+  row, a field, a button), at rest and while hovered; a placeholder wider than its field.
+- **gaps**: siblings in a flow (flex, grid or block) whose distance is off the spacing scale
+  (0, 4, 8, 12, 16, 24, 32, 48).
+- **overflow**: a page that scrolls sideways, an element past the viewport, content cut without
+  an ellipsis, a scroller that scrolls sideways.
+- **targets**: a control under 32 × 32 px (its label counts when it wraps it).
+- **icons**: an icon whose centre is more than 1 px off the centre of the text beside it.
+- **rows**: a `data-row` that is not 40 px tall, or whose highlight is cut by its scroller or not
+  symmetric in its panel or menu.
+- **align**: the rooms and chat titles and the first channel mark off one line; the composer, the
+  call controls and the profile button off one line; panel tops and bottoms uneven.
+- **focus**: a focus ring cut by a scrolling or clipping ancestor (every control is focused from
+  the keyboard).
+
+`--shots <dir>` also writes the app screenshots (`01`–`11`, @2x), `--gallery <dir>` every screen
+for review, `--only <name>` and `--viewport 1440x900,390x844` narrow the run. Playwright is
+resolved from this project, `NODE_PATH` or `/opt/node-tools/node_modules`.
 
 ## Stack and layout
 
