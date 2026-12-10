@@ -54,7 +54,7 @@ export function VolumePopover({
           value={volume}
           onChange={change}
           min={0}
-          max={200}
+          max={100}
           color="#4FE3C1"
           theme="dark"
           size="sm"

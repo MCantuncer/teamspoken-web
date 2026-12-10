@@ -526,6 +526,20 @@ async function main() {
         shot: phone ? '14-phone-call.png' : '12-call.png',
         setup: joinCall,
       })
+      // One person's volume, for me alone: their portrait (on a phone, their chip) opens it.
+      await screen('person volume', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        setup: async (page) => {
+          await joinCall(page)
+          await page
+            .getByRole('button', { name: /^Volume for / })
+            .first()
+            .click()
+          await settle(page, 500)
+          return '[role=dialog]'
+        },
+      })
       await screen('live screen in a call', viewport, {
         who: alex,
         path: roomPath(friday, rooms.gameNight),
