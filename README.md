@@ -59,6 +59,15 @@ plain panels; one control height per row (40 or 48 px); 8 px or more between gla
 icons with `aria-label`s; panels fill the viewport and scroll inside. Respect
 `prefers-reduced-motion`.
 
+Spacing is on the scale 4, 8, 12, 16, 24, 32, 48. Panels have 16 px of padding. A highlighted
+row (a room, Add room, a menu item) is 40 px with 12 px of padding inside its highlight; in a
+panel its scroller reaches 12 px into the gutter (`rowList` / `rowClass` in
+`src/components/Panel.tsx`), so the text stays on the panel's content line and the highlight
+sits 4 px inside the panel, as items sit 4 px inside a menu. Focus rings on rows are drawn
+inside, so no scroller cuts them. Dialogs keep their content 24 px in and their answers 16 px
+from the edge. The `--ts-*` tokens live on `:root`, because dialogs, menus and toasts render
+outside the app's root.
+
 `src/components/liquid-glass/` is installed with
 `npx shadcn@4.24.1 add https://liquidglass.onemorethink.dev/r/liquid-glass.json` and kept
 verbatim (MIT, see its `LICENSE`). Customise it only through documented props and classes;
