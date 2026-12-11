@@ -4,6 +4,7 @@ import type { Member, Role } from '@/api/types'
 import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
 import { Panel } from '@/components/Panel'
+import { HideChat } from '@/features/shell/ChatToggle'
 import { useMembersOpen } from './membersOpen'
 
 const roleRank: Record<Role, number> = { owner: 0, admin: 1, member: 2 }
@@ -48,7 +49,12 @@ export function MembersPanel({
     <Panel label="Members" name="members" className={className}>
       <header className="flex h-10 shrink-0 items-center justify-between gap-2">
         <h2 className="truncate text-[15px] font-medium">Members</h2>
-        {closable && <MembersToggle className="-mr-3" />}
+        {closable && (
+          <span className="-mr-3 flex shrink-0 items-center">
+            <MembersToggle />
+            <HideChat />
+          </span>
+        )}
       </header>
       <MemberList channelId={channelId} />
     </Panel>

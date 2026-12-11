@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect } from 'react'
 import { hasVoice } from '@/api/queries'
 import type { MyChannel, Room } from '@/api/types'
 import { ChatBody, ChatPanel, RoomHash } from '@/features/chat/ChatPanel'
@@ -7,6 +7,8 @@ import { ChannelMark } from '@/features/dock/ChannelMark'
 import { useUnreadChannels } from '@/features/dock/useChannelStatus'
 import { MemberList, MembersPanel, MembersToggle } from '@/features/members/MemberList'
 import { useMembersOpen } from '@/features/members/membersOpen'
+import { ChatResizer } from '@/features/shell/ChatResizer'
+import { useChatColumn } from '@/features/shell/chatColumn'
 import { useShell } from '@/features/shell/shellContext'
 import { CallControls, JoinVoice } from '@/features/stage/CallControls'
 import { PeopleStrip } from '@/features/stage/PeopleStrip'
@@ -17,6 +19,7 @@ import { useFullscreen, useStreamBar } from '@/features/stage/useFullscreen'
 import { useStage } from '@/features/stage/useStage'
 import { useTurn } from '@/features/stage/useTurn'
 import { useIsPhone } from '@/lib/media'
+import { setChatVisible } from '@/realtime/unread'
 
 /**
  * An open room: its stage and its chat (desktop), or the phone's single column. A chat-only room
@@ -38,17 +41,45 @@ export function RoomScreen({ channel, room }: { channel: MyChannel; room: Room }
     )
   }
   if (isPhone) return <PhoneRoom channel={channel} room={room} />
+  return <VoiceRoom channel={channel} room={room} />
+}
+
+/**
+ * Desktop, a room with a call: the stage, and beside it the chat (or the member list in its
+ * place) in a column that can be resized from its left edge or hidden.
+ */
+function VoiceRoom({ channel, room }: { channel: MyChannel; room: Room }) {
+  const [membersOpen] = useMembersOpen()
+  const { hidden } = useChatColumn()
+  useChatInSight(!hidden && !membersOpen)
+  if (hidden) return <Stage channel={channel} room={room} wide />
   return (
     <>
       <Stage channel={channel} room={room} />
-      {membersOpen ? <MembersPanel channelId={channel.id} /> : <ChatPanel channel={channel} room={room} />}
+      <div className="relative flex min-h-0 flex-col">
+        <ChatResizer />
+        {membersOpen ? (
+          <MembersPanel channelId={channel.id} className="flex-1" />
+        ) : (
+          <ChatPanel channel={channel} room={room} className="flex-1" />
+        )}
+      </div>
     </>
   )
+}
+
+/** Messages that arrive while the chat is out of sight leave the room unread. */
+function useChatInSight(visible: boolean) {
+  useEffect(() => {
+    setChatVisible(visible)
+    return () => setChatVisible(true)
+  }, [visible])
 }
 
 /** The phone's panel under the room: its chat, or the member list while that is shown. */
 function PhoneChat({ channel, room, className }: { channel: MyChannel; room: Room; className: string }) {
   const [membersOpen] = useMembersOpen()
+  useChatInSight(!membersOpen)
   return (
     <section
       aria-label={membersOpen ? 'Members' : `Chat in ${room.name}`}
