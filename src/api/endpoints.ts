@@ -1,8 +1,10 @@
 import { request } from './client'
 import type {
+  Account,
   CreatedInvite,
   Invite,
   InviteCheck,
+  Me,
   Member,
   Message,
   MessagePage,
@@ -19,8 +21,15 @@ const code = (value: string) => encodeURIComponent(value)
 export const api = {
   // Auth and invites
   checkInvite: (invite: string) => request<InviteCheck>('GET', `/invites/${code(invite)}`),
-  join: (invite: string, nickname: string) =>
-    request<{ user: User; channel: MyChannel }>('POST', '/auth/join', { code: invite, nickname }),
+  join: (invite: string, body: { nickname: string; email: string; password: string }) =>
+    request<{ user: User; channel: MyChannel }>('POST', '/auth/join', { code: invite, ...body }),
+  login: async (email: string, password: string) =>
+    (await request<{ user: User }>('POST', '/auth/login', { email, password })).user,
+  /** Mails a reset link if the email has an account; answers the same either way. */
+  forgotPassword: (email: string) => request<{ ok: true }>('POST', '/auth/forgot-password', { email }),
+  resetPassword: async (token: string, password: string) =>
+    (await request<{ user: User }>('POST', '/auth/reset-password', { token, password })).user,
+  verifyEmail: (token: string) => request<{ ok: true }>('POST', '/auth/verify-email', { token }),
   acceptInvite: async (invite: string) =>
     (await request<{ channel: MyChannel }>('POST', `/invites/${code(invite)}/accept`)).channel,
   /** Spends a one-time sign-in link (teamspoken-api's `pnpm sign-in-link`). */
@@ -28,7 +37,18 @@ export const api = {
   logout: () => request<{ ok: true }>('POST', '/auth/logout'),
 
   // Me
-  me: async () => (await request<{ user: User }>('GET', '/me')).user,
+  me: async (): Promise<Me> => {
+    const { user, account } = await request<{ user: User; account: Account }>('GET', '/me')
+    return { ...user, account }
+  },
+  /** Adds or changes my email (`currentPassword` once I have a password) and mails a confirmation. */
+  setEmail: async (body: { email: string; currentPassword?: string }) =>
+    (await request<{ account: Account }>('PUT', '/me/email', body)).account,
+  /** Mails the confirmation link again; `sent: false` when one went out under a minute ago. */
+  resendVerification: () => request<{ sent: boolean }>('POST', '/me/email/verify'),
+  /** Sets the first password, or changes it (then `currentPassword` is needed). Signs out other devices. */
+  setPassword: (body: { currentPassword?: string; newPassword: string }) =>
+    request<{ ok: true }>('PUT', '/me/password', body),
   updateMe: async (patch: { nickname?: string; color?: string }) =>
     (await request<{ user: User }>('PATCH', '/me', patch)).user,
   reorderChannels: async (channelIds: string[]) =>

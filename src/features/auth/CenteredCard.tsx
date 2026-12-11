@@ -32,3 +32,23 @@ export function CenteredCard({ title, description, lead, color, children }: Prop
 
 /** The app's one tinted button outside a call: accent, for the screen's single task. */
 export const primaryButton = 'w-full bg-[#4FE3C1] !text-[13px] !font-medium text-[#0B0B0C]'
+
+/** A link inside a sentence on these cards: quiet until hovered, underlined so it reads as one. */
+export const inlineLink =
+  'rounded-sm text-(--ts-text-2) underline decoration-(--ts-line) underline-offset-4 outline-none hover:text-(--ts-text) focus-visible:ring-2 focus-visible:ring-(--ts-accent)'
+
+/**
+ * A link or button that stands alone as quiet text (Forgot password?, Back to log in): a full
+ * 32 px target whose padding the negative margin hides, so its words still line up with the card.
+ */
+export const textAction =
+  '-mx-2 inline-flex h-8 items-center self-start rounded-full px-2 text-[13px] text-(--ts-text-2) outline-none transition-[background-color,color,scale] duration-150 hover:bg-white/8 hover:text-(--ts-text) focus-visible:ring-2 focus-visible:ring-(--ts-accent) active:scale-[0.97] disabled:opacity-40 motion-reduce:active:scale-100'
+
+/** The one line under a form that says what is wrong. */
+export function FormProblem({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <p id={id} role="alert" className="text-[13px] leading-5 text-(--ts-text-2)">
+      {children}
+    </p>
+  )
+}

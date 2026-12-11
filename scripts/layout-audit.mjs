@@ -286,8 +286,54 @@ async function main() {
         shot: phone ? undefined : '01-invite.png',
       })
       await screen('invite (signed in)', viewport, { who: alex, path: `/invite/${data.weekendCode}` })
-      // No session: what an invite-only app says, and the way back in for someone who had one.
-      await screen('not signed in', viewport, { path: '/' })
+      await screen('invite (new user, problem)', viewport, {
+        path: `/invite/${data.weekendCode}`,
+        setup: async (page) => {
+          await page.getByPlaceholder('Your nickname').fill('Robin')
+          await page.getByPlaceholder('Email').fill('not an email')
+          await page.getByRole('button', { name: 'Show password' }).click()
+          await page.getByRole('button', { name: 'Join', exact: true }).click()
+          await page.getByText('Enter a valid email.').waitFor({ timeout: 5000 })
+        },
+      })
+      // No session: the login page, its errors, and the ways back in.
+      await screen('login', viewport, { path: '/' })
+      await screen('login (wrong password)', viewport, {
+        path: '/login',
+        setup: async (page) => {
+          await page.getByPlaceholder('Email').fill('alex@example.com')
+          await page.getByPlaceholder('Password').fill('not the password')
+          await page.getByRole('button', { name: 'Show password' }).click()
+          await page.getByRole('button', { name: 'Log in' }).click()
+          await page.getByText('Wrong email or password.').waitFor({ timeout: 5000 })
+          // Off the button: the glass swells under the pointer, which is not the layout.
+          await page.mouse.move(0, 0)
+          await settle(page, 900)
+        },
+      })
+      await screen('forgot password', viewport, { path: '/forgot-password?email=alex%40example.com' })
+      await screen('forgot password (sent)', viewport, {
+        path: '/forgot-password?email=nobody%40example.com',
+        setup: async (page) => {
+          await page.getByRole('button', { name: 'Send link' }).click()
+          await page.getByText('Check your email').waitFor({ timeout: 5000 })
+        },
+      })
+      await screen('reset password', viewport, { path: '/reset-password/a-one-time-token' })
+      await screen('reset password (used)', viewport, {
+        path: '/reset-password/a-one-time-token',
+        setup: async (page) => {
+          await page.getByPlaceholder(/New password/).fill('a new password')
+          await page.getByRole('button', { name: 'Save password' }).click()
+          await page.getByText('This link doesn’t work').waitFor({ timeout: 5000 })
+        },
+      })
+      await screen('verify email (used)', viewport, {
+        path: '/verify-email/a-one-time-token',
+        setup: async (page) => {
+          await page.getByText('This link doesn’t work').waitFor({ timeout: 5000 })
+        },
+      })
       await screen('sign-in link', viewport, { path: '/sign-in/a-one-time-token' })
       await screen('sign-in link (used)', viewport, {
         path: '/sign-in/a-one-time-token',
@@ -540,6 +586,24 @@ async function main() {
             .getByRole('switch', { name: 'Push to talk' })
             .click()
             .catch(() => {})
+          await settle(page, 300)
+          return '[role=dialog]:not([aria-label="Channels and rooms"])'
+        },
+      })
+      await screen('settings (changing email)', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        setup: async (page) => {
+          if (phone) {
+            await page.getByRole('button', { name: /Channels and rooms/ }).click()
+            await settle(page, 400)
+          }
+          await page.getByRole('button', { name: /profile and settings/ }).click()
+          await settle(page)
+          await page.getByRole('textbox', { name: 'Email' }).fill('alex@new.example')
+          await page.getByPlaceholder('Current password').first().waitFor({ timeout: 5000 })
+          await page.getByPlaceholder('Current password').first().fill('a strong password')
+          await page.getByRole('button', { name: 'Show password' }).first().click()
           await settle(page, 300)
           return '[role=dialog]:not([aria-label="Channels and rooms"])'
         },
