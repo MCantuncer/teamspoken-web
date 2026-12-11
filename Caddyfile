@@ -35,14 +35,13 @@
 	handle /assets/* {
 		@built file
 		header @built Cache-Control "public, max-age=31536000, immutable"
-		# The noise filter's WebAssembly is 14.6 MB as built and under 4 MB compressed. Older
-		# Caddy releases leave that type out of what they compress, so it is asked for here.
-		encode zstd gzip {
-			match {
-				header Content-Type application/wasm*
-			}
+		# The build writes .br, .zst and .gz copies of everything that compresses
+		# (scripts/precompress.mjs). The browser gets Brotli (smallest for code), zstd
+		# or gzip, with no work per request. The noise engine: 14.6 MB built, 2.8 MB
+		# as Brotli.
+		file_server {
+			precompressed br zstd gzip
 		}
-		file_server
 	}
 
 	# Everything else is the app shell, whatever the route. Always revalidate it,
