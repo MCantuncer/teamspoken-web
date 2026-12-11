@@ -40,6 +40,7 @@ import {
   type WatchQuality,
   watchRequest,
 } from './screenShare'
+import type { Stat } from './streamNumbers'
 
 export type VoiceStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting'
 
@@ -141,6 +142,15 @@ const LEVEL_SMOOTHING_MS = 80
 const SCREEN_TICK_MS = 1000
 /** Larger than any screen: as a requested size it limits nothing (see `applyWatchQuality`). */
 const NO_CEILING = { width: 7680, height: 4320 }
+/** How far apart a stream's counters are read for the console's numbers (see streamNumbers.ts). */
+const STATS_GAP_MS = 1000
+
+async function readTwice(read: () => Promise<RTCStatsReport | undefined>): Promise<[Stat[], Stat[]]> {
+  const before = await read()
+  await new Promise((resolve) => setTimeout(resolve, STATS_GAP_MS))
+  const after = await read()
+  return [[...(before?.values() ?? [])], [...(after?.values() ?? [])]]
+}
 /**
  * How long a call that has just connected keeps the noise filter's model waiting. Joining turns
  * the page (the ring from Join voice), and the model's start is heavy: its files are read and
@@ -884,36 +894,66 @@ class VoiceSession {
 
   /**
    * For checking a share on a real call (`teamspoken.screenStats()` in the browser console):
-   * what was asked for, and one row per layer as the browser reports it. `hardware` and
-   * `limitedBy` say whether the encoder keeps up, which no test without a real encoder can.
+   * what was asked for, one row per layer as it left over the last second, and a sentence saying
+   * what holds it back, if anything does. Whether the capture, the encoder and the upload keep up
+   * is something no test without a real screen and a real encoder can say.
    */
   async screenStats() {
     const track = this.screenTrack()
     if (!track) return null
-    const stats = await track.sender?.getStats()
-    const layers: Record<string, unknown>[] = []
-    stats?.forEach((report) => {
-      if (report.type !== 'outbound-rtp') return
-      layers.push({
-        layer: report.rid ?? 'only',
-        active: report.active,
-        codec: stats.get(report.codecId)?.mimeType,
-        encoder: report.encoderImplementation,
-        hardware: report.powerEfficientEncoder,
-        size: `${report.frameWidth ?? 0}x${report.frameHeight ?? 0}`,
-        fps: report.framesPerSecond,
-        targetKbps: Math.round((report.targetBitrate ?? 0) / 1000),
-        limitedBy: report.qualityLimitationReason,
-      })
-    })
+    const [{ readShare, shareNumbers }, reads] = await Promise.all([
+      import('./streamNumbers'),
+      readTwice(async () => track.sender?.getStats()),
+    ])
+    const { layers, ...share } = shareNumbers(...reads)
     const { width, height, frameRate } = track.mediaStreamTrack.getSettings()
+    const mode = this.snapshot.screenMode
     return {
-      mode: this.snapshot.screenMode,
+      mode,
       codecAskedFor: this.screenCodec,
       hint: track.mediaStreamTrack.contentHint,
-      captured: `${width ?? 0}x${height ?? 0} at ${Math.round(frameRate ?? 0)} fps`,
+      capture: `${width ?? 0}x${height ?? 0}, up to ${Math.round(frameRate ?? 0)} fps`,
+      ...share,
+      reading: readShare({ layers, ...share }, SCREEN_PROFILES[mode].top.maxFramerate),
       layers,
     }
+  }
+
+  /**
+   * The same for the screens I watch (`teamspoken.watchStats()`): one row per stream as it
+   * arrived over the last second. Between this and the sharer's numbers, a choppy stream shows
+   * where its frames go missing.
+   */
+  async watchStats() {
+    const room = this.room
+    const lk = this.lk
+    if (!room || !lk) return null
+    const { readWatch, watchNumbers } = await import('./streamNumbers')
+    const streams = [...room.remoteParticipants.values()].map(async (participant) => {
+      const share = participant.getTrackPublication(lk.Track.Source.ScreenShare)
+      const track = share?.videoTrack
+      if (!share || !track) return null
+      const receiver = 'receiver' in track ? track.receiver : undefined
+      const numbers = watchNumbers(...(await readTwice(async () => receiver?.getStats())))
+      if (!numbers) return null
+      const top = Math.max(
+        0,
+        ...(share.trackInfo?.layers ?? []).map((layer) => Math.min(layer.width, layer.height)),
+      )
+      const picture = track.attachedElements[0]?.getBoundingClientRect()
+      const dense = window.devicePixelRatio
+      return {
+        from: participant.name || participant.identity,
+        taking: this.snapshot.watchQuality,
+        // The stream's size on this screen in real pixels: what LiveKit is told a picture needs.
+        picture: picture
+          ? `${Math.round(picture.width * dense)}x${Math.round(picture.height * dense)}`
+          : 'none',
+        ...numbers,
+        reading: readWatch(numbers, top || undefined),
+      }
+    })
+    return (await Promise.all(streams)).filter((stream) => stream !== null)
   }
 
   /**
