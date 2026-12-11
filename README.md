@@ -65,7 +65,7 @@ remembered on the device; it shows only when the stream has sound. Full screen s
 alone on black: the button or a double-click goes in, Escape or a double-click comes out. It is
 left out where the browser has no element full screen (an iPhone).
 
-On a real call, `teamspoken.screenStats()` in the console of a dev build prints how the share is
+On a real call, `teamspoken.screenStats()` in the browser console prints how the share is
 going out: the codec, whether the encoder is hardware, each layer's size, rate and bitrate, and
 what limits it (`cpu`, `bandwidth` or `none`).
 
@@ -89,9 +89,23 @@ the desk, a fan, a street.
 - **Serving it.** The page's Content-Security-Policy needs `'wasm-unsafe-eval'` in `script-src`
   to compile the engine; the `Caddyfile` has it, and compresses the engine.
 
-On a real call, `teamspoken.noiseStats()` in the console of a dev build prints what is cleaning
+On a real call, `teamspoken.noiseStats()` in the browser console prints what is cleaning
 your mic (`model`, `browser` or `off`), the delay it adds, and what the model costs on your
 device as a share of real time.
+
+## Which way a call travels
+
+Browsers reach the voice server, best first: straight over UDP, over TCP 7881, then through the
+server's TURN relay on port 443 (over UDP, then over TLS). They choose on their own. Two console
+helpers check it on a real call:
+
+- `teamspoken.connection()` says which path this call uses (`direct, UDP`, `relay, TLS on 443`
+  and so on) and the round trip to the server.
+- `teamspoken.relayOnly(true)` makes every join from this browser use the relay alone, to prove
+  it works from a network that would never need it. Leave and join voice again for it to apply;
+  `teamspoken.relayOnly(false)` turns it off.
+
+These console helpers work in production builds too: they only read this tab's own call.
 
 ## Scripts
 

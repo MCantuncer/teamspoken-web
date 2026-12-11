@@ -13,6 +13,7 @@ import type {
 import { api } from '@/api/endpoints'
 import { levelVar } from '@/components/Face'
 import { getSettings, updateSettings } from '@/features/settings/settingsStore'
+import { type ConnectionPath, describePath, relayOnly } from './connectionPath'
 import {
   NOISE_FILTER_DELAY_MS,
   NOISE_FILTER_NAME,
@@ -310,7 +311,8 @@ class VoiceSession {
     try {
       const { token, url } = await api.voiceToken(roomId)
       if (superseded()) throw new Error('Voice join was cancelled')
-      await room.connect(url, token)
+      // Relay only is a test switch (see connectionPath.ts): the TURN servers still come from LiveKit.
+      await room.connect(url, token, relayOnly() ? { rtcConfig: { iceTransportPolicy: 'relay' } } : undefined)
       if (superseded()) throw new Error('Voice join was cancelled')
       // Joining is a click, so playback is allowed now.
       await room.startAudio()
@@ -741,8 +743,8 @@ class VoiceSession {
   }
 
   /**
-   * For checking a share on a real call (`teamspoken.screenStats()` in the console of a dev
-   * build): what was asked for, and one row per layer as the browser reports it. `hardware` and
+   * For checking a share on a real call (`teamspoken.screenStats()` in the browser console):
+   * what was asked for, and one row per layer as the browser reports it. `hardware` and
    * `limitedBy` say whether the encoder keeps up, which no test without a real encoder can.
    */
   async screenStats() {
@@ -772,6 +774,15 @@ class VoiceSession {
       captured: `${width ?? 0}x${height ?? 0} at ${Math.round(frameRate ?? 0)} fps`,
       layers,
     }
+  }
+
+  /**
+   * Which way this call's media travels (`teamspoken.connection()` in the console): direct or
+   * through the relay, over which protocol, and the round trip. Read from the microphone's sender.
+   */
+  async connectionPath(): Promise<ConnectionPath | null> {
+    const stats = await this.micTrack()?.sender?.getStats()
+    return stats ? describePath(stats) : null
   }
 
   async startAudio() {
