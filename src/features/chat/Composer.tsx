@@ -230,8 +230,11 @@ export function Composer({
   const tooLong = body.length > MAX
   const suffix = adminOnly ? ' (admins only)' : ''
   // A placeholder cannot end in an ellipsis in a textarea: a long room name gives a shorter line.
+  // The image and mic buttons take 56 px of the field, about six characters.
+  const fits = filesOn ? 26 : 32
   const placeholder =
-    `Message ${roomName}${suffix}`.length <= 32 ? `Message ${roomName}${suffix}` : `Message the room${suffix}`
+    [`Message ${roomName}${suffix}`, `Message the room${suffix}`].find((line) => line.length <= fits) ??
+    `Message${suffix}`
 
   return (
     <form className="relative mt-2 shrink-0" onSubmit={submit}>
