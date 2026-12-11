@@ -5,6 +5,8 @@ import { ChatBody, ChatPanel, RoomHash } from '@/features/chat/ChatPanel'
 import { RoomMenu } from '@/features/chat/RoomMenu'
 import { ChannelMark } from '@/features/dock/ChannelMark'
 import { useUnreadChannels } from '@/features/dock/useChannelStatus'
+import { MemberList, MembersPanel, MembersToggle } from '@/features/members/MemberList'
+import { useMembersOpen } from '@/features/members/membersOpen'
 import { useShell } from '@/features/shell/shellContext'
 import { CallControls, JoinVoice } from '@/features/stage/CallControls'
 import { PeopleStrip } from '@/features/stage/PeopleStrip'
@@ -18,20 +20,43 @@ import { useIsPhone } from '@/lib/media'
 
 /**
  * An open room: its stage and its chat (desktop), or the phone's single column. A chat-only room
- * has no stage: its chat takes the stage's place as well as its own.
+ * has no stage: its chat takes the stage's place as well as its own. The member list, when it is
+ * shown, takes the chat's column beside a stage, and has a column of its own beside a chat-only
+ * room's wide chat.
  */
 export function RoomScreen({ channel, room }: { channel: MyChannel; room: Room }) {
   const isPhone = useIsPhone()
+  const [membersOpen] = useMembersOpen()
   if (!hasVoice(room)) {
     if (isPhone) return <PhoneChatRoom channel={channel} room={room} />
-    return <ChatPanel channel={channel} room={room} className="col-span-2" />
+    if (!membersOpen) return <ChatPanel channel={channel} room={room} className="col-span-2" />
+    return (
+      <div className="col-span-2 grid min-h-0 grid-cols-[minmax(0,1fr)_240px] gap-3">
+        <ChatPanel channel={channel} room={room} />
+        <MembersPanel channelId={channel.id} closable={false} />
+      </div>
+    )
   }
   if (isPhone) return <PhoneRoom channel={channel} room={room} />
   return (
     <>
       <Stage channel={channel} room={room} />
-      <ChatPanel channel={channel} room={room} />
+      {membersOpen ? <MembersPanel channelId={channel.id} /> : <ChatPanel channel={channel} room={room} />}
     </>
+  )
+}
+
+/** The phone's panel under the room: its chat, or the member list while that is shown. */
+function PhoneChat({ channel, room, className }: { channel: MyChannel; room: Room; className: string }) {
+  const [membersOpen] = useMembersOpen()
+  return (
+    <section
+      aria-label={membersOpen ? 'Members' : `Chat in ${room.name}`}
+      data-panel={membersOpen ? 'members' : 'chat'}
+      className={`ts-panel mx-4 flex min-h-0 flex-1 flex-col rounded-[14px] p-4 ${className}`}
+    >
+      {membersOpen ? <MemberList channelId={channel.id} /> : <ChatBody channel={channel} room={room} />}
+    </section>
   )
 }
 
@@ -66,15 +91,10 @@ function PhoneChatRoom({ channel, room }: { channel: MyChannel; room: Room }) {
   return (
     <>
       <PhoneHeader channel={channel} room={room}>
+        <MembersToggle />
         <RoomMenu channel={channel} room={room} />
       </PhoneHeader>
-      <section
-        aria-label={`Chat in ${room.name}`}
-        data-panel="chat"
-        className="ts-panel mx-4 mb-4 flex min-h-0 flex-1 flex-col rounded-[14px] p-4"
-      >
-        <ChatBody channel={channel} room={room} />
-      </section>
+      <PhoneChat channel={channel} room={room} className="mb-4" />
     </>
   )
 }
@@ -103,6 +123,7 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
             onFullscreen={fullscreen.supported ? fullscreen.toggle : undefined}
           />
         )}
+        <MembersToggle />
         <RoomMenu channel={channel} room={room} />
       </PhoneHeader>
       {live && stage.hero ? (
@@ -128,13 +149,7 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
           <RoomStage stage={stage} compact />
         </div>
       )}
-      <section
-        aria-label={`Chat in ${room.name}`}
-        data-panel="chat"
-        className="ts-panel mx-4 flex min-h-0 flex-1 flex-col rounded-[14px] p-4"
-      >
-        <ChatBody channel={channel} room={room} />
-      </section>
+      <PhoneChat channel={channel} room={room} className="" />
       <div className="flex min-h-[72px] shrink-0 flex-col items-center justify-center px-4 pt-2">
         <StageNotices stage={stage} />
         {stage.here && stage.mode !== 'connecting' && !turn.turning ? (

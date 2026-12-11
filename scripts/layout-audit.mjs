@@ -331,6 +331,20 @@ async function main() {
         path: roomPath(friday, rooms.news),
         check: { headers, hover: phone ? [] : [sidebarRows] },
       })
+      for (const [label, room] of [
+        ['member list', rooms.gameNight],
+        ['member list (chat-only room)', rooms.news],
+      ])
+        await screen(label, viewport, {
+          who: alex,
+          path: roomPath(friday, room),
+          check: { headers, hover: ['[aria-label="Hide members"]'] },
+          setup: async (page) => {
+            await page.getByRole('button', { name: 'Show members' }).first().click()
+            await page.getByRole('heading', { name: /Online/ }).waitFor({ timeout: 5000 })
+            await settle(page, 300)
+          },
+        })
       await screen('locked room (member)', viewport, {
         who: sam,
         path: roomPath(friday, rooms.movies),
