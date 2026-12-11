@@ -9,8 +9,19 @@ import {
 } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { isUnauthorized } from './client'
-import { api } from './endpoints'
-import type { Channel, Member, Message, MessagePage, MyChannel, Role, Room, User } from './types'
+import { api, type TimeOutMinutes } from './endpoints'
+import type {
+  AdminUser,
+  Channel,
+  Me,
+  Member,
+  Message,
+  MessagePage,
+  MyChannel,
+  Role,
+  Room,
+  User,
+} from './types'
 
 export const PAGE_SIZE = 50
 
@@ -21,6 +32,7 @@ export const keys = {
   members: (channelId: string) => ['members', channelId] as const,
   messages: (roomId: string) => ['messages', roomId] as const,
   features: ['features'] as const,
+  adminUsers: ['admin', 'users'] as const,
 }
 
 export type MessagePages = InfiniteData<MessagePage, string | undefined>
@@ -297,7 +309,68 @@ export function useMemberMutations(channelId: string) {
     mutationFn: (userId: string) => api.removeMember(channelId, userId),
     onSuccess: (_, userId) => dropMember(client, channelId, userId),
   })
-  return { setRole, kick }
+  const mute = useMutation({
+    mutationFn: ({ userId, muted }: { userId: string; muted: boolean }) =>
+      api.muteMember(channelId, userId, muted),
+    onSuccess: (member) => upsertMember(client, channelId, member),
+  })
+  const timeOut = useMutation({
+    mutationFn: ({ userId, minutes }: { userId: string; minutes: TimeOutMinutes | null }) =>
+      api.timeOutMember(channelId, userId, minutes),
+    onSuccess: (member) => upsertMember(client, channelId, member),
+  })
+  const stopShare = useMutation({ mutationFn: (userId: string) => api.stopShare(channelId, userId) })
+  const move = useMutation({
+    mutationFn: ({ userId, roomId }: { userId: string; roomId: string }) =>
+      api.moveMember(channelId, userId, roomId),
+  })
+  return { setRole, kick, mute, timeOut, stopShare, move }
+}
+
+export function useDeleteMessage(roomId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: api.deleteMessage,
+    onSuccess: (_, id) => patchMessage(client, roomId, id, null),
+  })
+}
+
+/** Every account, for the Admin page (site admins only). */
+export function useAdminUsers() {
+  return useQuery({ queryKey: keys.adminUsers, queryFn: api.adminUsers })
+}
+
+export function useAdminMutations() {
+  const client = useQueryClient()
+  const put = (user: AdminUser) =>
+    client.setQueryData<AdminUser[]>(keys.adminUsers, (users) =>
+      users?.map((each) => (each.id === user.id ? user : each)),
+    )
+  const setSiteAdmin = useMutation({
+    mutationFn: ({ userId, siteAdmin }: { userId: string; siteAdmin: boolean }) =>
+      api.setSiteAdmin(userId, siteAdmin),
+    onSuccess: (user) => {
+      put(user)
+      // Stepping down myself: the Admin page is no longer mine.
+      if (client.getQueryData<Me | null>(keys.me)?.id === user.id) setMySiteAdmin(client, user.siteAdmin)
+    },
+  })
+  const signInLink = useMutation({ mutationFn: api.signInLink })
+  const remove = useMutation({
+    mutationFn: api.removeAccount,
+    onSuccess: (_, userId) =>
+      client.setQueryData<AdminUser[]>(keys.adminUsers, (users) =>
+        users?.filter((each) => each.id !== userId),
+      ),
+  })
+  return { setSiteAdmin, signInLink, remove }
+}
+
+/** A site admin made me one, or took it away. */
+export function setMySiteAdmin(client: QueryClient, siteAdmin: boolean) {
+  client.setQueryData<Me | null>(keys.me, (me) =>
+    me?.account ? { ...me, account: { ...me.account, siteAdmin } } : me,
+  )
 }
 
 export function useRoomMutations(channelId: string) {

@@ -1,5 +1,6 @@
 import {
   Cancel01Icon,
+  HourglassIcon,
   ImageAdd01Icon,
   Mic01Icon,
   SentIcon,
@@ -15,10 +16,12 @@ import {
   useRef,
   useState,
 } from 'react'
+import { errorCode } from '@/api/client'
 import { api } from '@/api/endpoints'
 import { useFeatures, useSendMessage } from '@/api/queries'
 import { Icon } from '@/components/Icon'
 import { toast } from '@/components/liquid-glass/glass-toast'
+import { formatTime } from '@/lib/format'
 import { resetTyping, sendTyping } from '@/realtime/typing'
 import { EmojiSuggestions, optionId } from './emoji/EmojiSuggestions'
 import { exactEmoji, findQuery, type Match, searchEmoji } from './emoji/search'
@@ -34,12 +37,17 @@ export const firstImage = (files: FileList | null | undefined) =>
 const MAX = 4000
 const MAX_HEIGHT = 160
 
+/** The window an element is in: the app's, or the chat's own (see chatWindow.ts). */
+function viewOf(element: Element | null): Window {
+  return element?.ownerDocument.defaultView ?? window
+}
+
 /**
  * As many whole suggestion rows (40 px, under a 36 px heading) as fit in 40% of what is visible,
  * 3 to 8: a short screen, or a phone with its keyboard up, never shows a row cut in half.
  */
-function suggestionRows() {
-  const height = window.visualViewport?.height ?? window.innerHeight
+function suggestionRows(view: Window) {
+  const height = view.visualViewport?.height ?? view.innerHeight
   return Math.max(3, Math.min(8, Math.floor((height * 0.4 - 36) / 40)))
 }
 
@@ -77,12 +85,14 @@ export function Composer({
       toast.error('Voice message not sent', { description: uploadError(error) })
     } finally {
       setSendingVoice(false)
-      requestAnimationFrame(() => field.current?.focus())
+      viewOf(field.current).requestAnimationFrame(() => field.current?.focus())
     }
   }
   const recorder = useRecorder((recording) => void sendVoice(recording))
   const recording = recorder.phase !== 'idle' || sendingVoice
   const field = useRef<HTMLTextAreaElement>(null)
+  /** Why the last message was not sent, in the chat's own window (the app's toasts do not reach it). */
+  const [failed, setFailed] = useState<string | null>(null)
   const send = useSendMessage(roomId)
   const [caret, setCaret] = useState(0)
   const [focused, setFocused] = useState(false)
@@ -95,7 +105,7 @@ export function Composer({
   const query = focused ? findQuery(body, caret) : null
   const text = query?.text
   const matches = useMemo(
-    () => (emoji && text ? searchEmoji(emoji, text, suggestionRows()) : []),
+    () => (emoji && text ? searchEmoji(emoji, text, suggestionRows(viewOf(field.current))) : []),
     [emoji, text],
   )
   const open = query !== null && matches.length > 0 && dismissed !== query.start
@@ -138,6 +148,7 @@ export function Composer({
     // Writing (not emptying the field) tells the others, a beat every few seconds.
     if (value.trim() && value !== body) sendTyping(roomId)
     setDismissed((start) => (start !== null && findQuery(value, at)?.start === start ? start : null))
+    setFailed(null)
     // A closing colon on a known code turns it into its emoji, as Discord does.
     if (typed === ':' && emoji && value[at - 1] === ':') {
       const code = findQuery(value, at - 1)
@@ -163,7 +174,8 @@ export function Composer({
     if (file && send.isPending) return
     resetTyping()
     setBody('')
-    requestAnimationFrame(fit)
+    setFailed(null)
+    viewOf(field.current).requestAnimationFrame(fit)
     send.mutate(
       { body: text, fileId: file?.id },
       {
@@ -173,10 +185,15 @@ export function Composer({
         onError: (error) => {
           // Give the words back so nothing is lost.
           setBody((current) => current || text)
-          requestAnimationFrame(fit)
-          toast.error('Message not sent', {
-            description: uploadError(error),
-          })
+          viewOf(field.current).requestAnimationFrame(fit)
+          const reason =
+            errorCode(error) === 'chat_disabled'
+              ? 'Chat is off in this room.'
+              : errorCode(error) === 'timed_out'
+                ? 'You’re timed out for now.'
+                : uploadError(error)
+          if (viewOf(field.current) === window) toast.error('Message not sent', { description: reason })
+          else setFailed(reason)
         },
       },
     )
@@ -228,7 +245,7 @@ export function Composer({
   }
 
   const tooLong = body.length > MAX
-  const suffix = adminOnly ? ' (admins only)' : ''
+  const suffix = adminOnly ? ' (chat off)' : ''
   // A placeholder cannot end in an ellipsis in a textarea: a long room name gives a shorter line.
   // The image and mic buttons take 56 px of the field, about six characters.
   const fits = filesOn ? 26 : 32
@@ -246,7 +263,7 @@ export function Composer({
           elapsed={recorder.elapsed}
           onCancel={() => {
             recorder.cancel()
-            requestAnimationFrame(() => field.current?.focus())
+            viewOf(field.current).requestAnimationFrame(() => field.current?.focus())
           }}
           onSend={() => void recorder.finish().then(sendVoice)}
         />
@@ -330,19 +347,27 @@ export function Composer({
           Messages can be up to {MAX} characters.
         </p>
       )}
+      {failed && !tooLong && (
+        <p role="alert" className="mt-1 text-[13px] leading-5 text-(--ts-text-2)">
+          Message not sent. {failed}
+        </p>
+      )}
     </form>
   )
 }
 
-/** Where the composer would be: one calm line, the same height, so nothing jumps. */
-export function LockedNotice() {
+/**
+ * Where the composer would be: one calm line, the same height, so nothing jumps. A room whose chat
+ * is off by default; `until` while I am timed out.
+ */
+export function LockedNotice({ until }: { until?: string | null }) {
   return (
     <p
       data-locked
       className="mt-2 flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-(--ts-line) text-[13px] text-(--ts-text-3)"
     >
-      <Icon icon={SquareLock01Icon} size={14} />
-      Only admins can write in this room
+      <Icon icon={until ? HourglassIcon : SquareLock01Icon} size={14} />
+      {until ? `You’re timed out until ${formatTime(until)}` : 'Only admins and managers can write here'}
     </p>
   )
 }

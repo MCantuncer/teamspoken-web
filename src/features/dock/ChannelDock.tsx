@@ -1,12 +1,12 @@
 import { PlusSignIcon, Search01Icon } from '@hugeicons/core-free-icons'
 import { type DragEvent, type KeyboardEvent, useState } from 'react'
 import { useChannelMutations, useChannels, useMe } from '@/api/queries'
-import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
 import { useShell } from '@/features/shell/shellContext'
 import { isMac } from '@/features/switcher/useNavigationKeys'
 import { useVoice } from '@/features/voice/useVoice'
 import { ChannelMark, markFocus } from './ChannelMark'
+import { ProfileButton } from './ProfileButton'
 import { useUnreadChannels } from './useChannelStatus'
 
 /** Moves `id` to `to`'s place in `ids`. */
@@ -138,17 +138,7 @@ export function ChannelDock({ currentId }: { currentId?: string }) {
           <Icon icon={Search01Icon} />
         </button>
       )}
-      {me && (
-        <button
-          type="button"
-          aria-label={`${me.nickname}, profile and settings`}
-          title="Profile and settings"
-          onClick={shell.openSettings}
-          className={`mt-auto grid size-10 place-items-center rounded-full ${markFocus}`}
-        >
-          <Face userId={me.id} color={me.color} size={32} />
-        </button>
-      )}
+      {me && <ProfileButton me={me} />}
     </nav>
   )
 }

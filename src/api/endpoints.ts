@@ -1,6 +1,7 @@
 import { request, upload } from './client'
 import type {
   Account,
+  AdminUser,
   CreatedInvite,
   Features,
   FileInfo,
@@ -19,12 +20,17 @@ import type {
 
 const code = (value: string) => encodeURIComponent(value)
 
+export type TimeOutMinutes = 10 | 60 | 1440
+
 /** Every route of the API v1 the app uses, typed. */
 export const api = {
   // Auth and invites
   checkInvite: (invite: string) => request<InviteCheck>('GET', `/invites/${code(invite)}`),
   join: (invite: string, body: { nickname: string; email: string; password: string }) =>
     request<{ user: User; channel: MyChannel }>('POST', '/auth/join', { code: invite, ...body }),
+  /** An account with no invite: it starts in no channel. */
+  signUp: async (body: { nickname: string; email: string; password: string }) =>
+    (await request<{ user: User }>('POST', '/auth/sign-up', body)).user,
   login: async (email: string, password: string) =>
     (await request<{ user: User }>('POST', '/auth/login', { email, password })).user,
   /** Mails a reset link if the email has an account; answers the same either way. */
@@ -73,6 +79,22 @@ export const api = {
   removeMember: (channelId: string, userId: string) =>
     request<{ ok: true }>('DELETE', `/channels/${channelId}/members/${userId}`),
 
+  // Moderation (managers and up, on people ranked below them)
+  muteMember: async (channelId: string, userId: string, muted: boolean) =>
+    (await request<{ member: Member }>('POST', `/channels/${channelId}/members/${userId}/mute`, { muted }))
+      .member,
+  /** 10, 60 or 1440 minutes; null ends a time-out early. */
+  timeOutMember: async (channelId: string, userId: string, minutes: TimeOutMinutes | null) =>
+    (
+      await request<{ member: Member }>('POST', `/channels/${channelId}/members/${userId}/time-out`, {
+        minutes,
+      })
+    ).member,
+  stopShare: (channelId: string, userId: string) =>
+    request<{ ok: true }>('POST', `/channels/${channelId}/members/${userId}/stop-share`),
+  moveMember: (channelId: string, userId: string, roomId: string) =>
+    request<{ ok: true }>('POST', `/channels/${channelId}/members/${userId}/move`, { roomId }),
+
   // Invites
   createInvite: (channelId: string, options: { maxUses?: number; expiresInHours?: number } = {}) =>
     request<CreatedInvite>('POST', `/channels/${channelId}/invites`, options),
@@ -116,6 +138,16 @@ export const api = {
   },
   /** "Is typing" for the others in the channel. */
   typing: (roomId: string) => request<null>('POST', `/rooms/${roomId}/typing`),
+
+  deleteMessage: (id: string) => request<{ ok: true }>('DELETE', `/messages/${id}`),
+
+  // Site admin
+  adminUsers: async () => (await request<{ users: AdminUser[] }>('GET', '/admin/users')).users,
+  setSiteAdmin: async (userId: string, siteAdmin: boolean) =>
+    (await request<{ user: AdminUser }>('PATCH', `/admin/users/${userId}`, { siteAdmin })).user,
+  signInLink: (userId: string) =>
+    request<{ url: string; expiresAt: string }>('POST', `/admin/users/${userId}/sign-in-link`),
+  removeAccount: (userId: string) => request<{ ok: true }>('DELETE', `/admin/users/${userId}`),
 
   // Voice
   voiceToken: (roomId: string) => request<VoiceToken>('POST', `/rooms/${roomId}/voice-token`),

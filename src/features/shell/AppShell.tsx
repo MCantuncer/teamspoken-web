@@ -6,8 +6,10 @@ import type { Account, MyChannel } from '@/api/types'
 import { createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { RoomSidebar } from '@/features/channel/RoomSidebar'
+import { ChatWindowHost } from '@/features/chat/ChatWindowHost'
 import { AddChannelDialog } from '@/features/dock/AddChannelDialog'
 import { ChannelDock } from '@/features/dock/ChannelDock'
+import { useModeration } from '@/features/members/useModeration'
 import { SettingsDialog } from '@/features/settings/SettingsDialog'
 import { QuickSwitcher } from '@/features/switcher/QuickSwitcher'
 import { useNavigationKeys } from '@/features/switcher/useNavigationKeys'
@@ -50,7 +52,8 @@ export function AppShell() {
     },
     [client, channelId, navigate],
   )
-  useRealtime(!!me, { onChannelGone })
+  const moderation = useModeration()
+  useRealtime(!!me, { onChannelGone, ...moderation })
 
   const shell = useMemo<Shell>(
     () => ({
@@ -111,6 +114,7 @@ export function AppShell() {
       <SettingsDialog controller={settings} />
       <QuickSwitcher controller={switcher} />
       <AddChannelDialog controller={addChannel} />
+      <ChatWindowHost />
     </ShellContext.Provider>
   )
 }

@@ -1,6 +1,6 @@
 # Speik web
 
-The browser app for Speik (this repository keeps its first name, `teamspoken-web`): a private, invite-only place for small groups of friends.
+The browser app for Speik (this repository keeps its first name, `teamspoken-web`): a place for small groups of friends.
 You join channels (one per group, listed in the dock on the left); a channel holds rooms, and
 every room is always on, with its own chat history and its own voice call (LiveKit).
 API contract: `teamspoken-api/docs/ARCHITECTURE.md`.
@@ -35,9 +35,11 @@ is asked for: your own share is the same scene behind a pretend sender, so Smoot
 switched and read off the label.
 
 In the browser console, `demoCall.share('Leo')`, `demoCall.stopShare()`, `demoCall.speak('Maya')`
-and `demoCall.speak(null)` drive it by hand, and `demoCall.slowDevice()` plays a device too slow
-for the noise filter. `localStorage['teamspoken.demo']` changes the script: `'talk'` (no one
-shares on their own) or `'down'` (the voice server cannot be reached).
+and `demoCall.speak(null)` drive it by hand, `demoCall.draw('Maya', 'ring', [0.8, 0.4])` has
+someone draw on the live screen (a ring, an underline or a tick at a point of the picture), and
+`demoCall.slowDevice()` plays a device too slow for the noise filter.
+`localStorage['teamspoken.demo']` changes the script: `'talk'` (no one shares on their own) or
+`'down'` (the voice server cannot be reached).
 
 It exists only in `vite --mode demo`. A normal build drops the branch and the file.
 
@@ -71,6 +73,19 @@ on black: the button or a double-click goes in, Escape or a double-click comes o
 title and tools are a bar over the picture there (`StreamBar`), up while the pointer moves and
 gone after 2.5 s of stillness, so the sound can be turned down and the stream changed without
 leaving. Full screen is left out where the browser has no element full screen (an iPhone).
+
+The pen beside the tools draws on the screen for everyone in the call (`InkLayer.tsx`, and
+`src/features/voice/ink.ts` for how a line travels): press it and the pointer over the picture is
+your pen, a dot of your own colour; press it again, or Escape, to put it down. Each person draws
+in their colour, with their name by the end of their line while they draw. A press without a move
+is a dot with a ring opening from it. Nothing is kept: what someone draws stays whole while they
+draw (an arrow, a word) and fades a few seconds after their pen last lifted, so there is nothing
+to clear. Lines live in the picture's own space, so they sit on the same things for everyone, at
+any size and in full screen. They travel as LiveKit data packets, unchecked while the pen moves
+(each repeats the points before it, so a lost one leaves no gap) and reliably at the end. A phone
+shows the lines and has no pen. "Drawings on shared screens" in Settings turns the lines and the
+pen off for that device. The person sharing sees the lines in Speik, on their own stream; a web
+page cannot draw over the window or game they share.
 
 On a real call, `teamspoken.screenStats()` in the browser console prints how the share is
 going out: the codec, whether the encoder is hardware, each layer's size, rate and bitrate, and
@@ -138,10 +153,12 @@ from what ships: the demo call plays the call), starts a throwaway API from `../
 through the API (people in calls via signed LiveKit webhooks), and opens every screen and state
 at 1440×900, 1280×720, 1920×1080 and 390×844: invites, signed out, the sign-in link, rooms, long
 names and history, locked
-chat, menus, dialogs, toasts, voice unavailable, in a call, a live screen, alone in a call, the
+chat, the chat moved to its own window and that window, menus, dialogs, toasts, voice
+unavailable, in a call, a live screen, alone in a call, the
 call controls after each has been pressed and while left pressed (muted, deafened), the noise
-filter giving way, sharing your own screen in each mode and its mode menu, a stream's volume,
-its quality menu, watching it in Light and in full screen, no rooms, no channel, the phone sheet.
+filter giving way, drawing on a live screen, sharing your own screen in each mode and its mode
+menu, a stream's volume, its quality menu, watching it in Light and in full screen, no rooms, no
+channel, the phone sheet, the microphone and speaker pickers with a system's long device names.
 It fails on any of these:
 
 - **inset**: text closer than 8 px to the edge of the box that paints around it (a highlighted
@@ -155,12 +172,14 @@ It fails on any of these:
 - **rows**: a `data-row` that is not 40 px tall, or whose highlight is cut by its scroller or not
   symmetric in its panel or menu.
 - **touching**: two pieces of a control's label (an icon, a word, a value) less than 4 px apart.
+- **wrap**: a label that wraps onto a second line inside a one-line control (a button, a picker,
+  an option, a menu item). A long name ends in an ellipsis instead.
 - **align**: the rooms and chat titles and the first channel mark off one line; the composer, the
   call controls and the profile button off one line; panel tops and bottoms uneven.
 - **focus**: a focus ring cut by a scrolling or clipping ancestor (every control is focused from
   the keyboard).
 
-`--shots <dir>` also writes the app screenshots (`01`–`18`, @2x), `--gallery <dir>` every screen
+`--shots <dir>` also writes the app screenshots (`01`–`22`, @2x), `--gallery <dir>` every screen
 for review, `--only <name>` and `--viewport 1440x900,390x844` narrow the run. Playwright is
 resolved from this project, `NODE_PATH` or `/opt/node-tools/node_modules`.
 
@@ -193,9 +212,9 @@ src/realtime/         the one WebSocket (backoff + reconnect) feeding the cache;
 src/features/dock/    channel dock: order (drag or Alt+Arrow), unread, in-call badge, add channel
 src/features/channel/ rooms sidebar, people in voice, channel menu, members and roles, invites
 src/features/room/    routes and redirects, the room screen (desktop and phone)
-src/features/stage/   the room's people, live screen share and its tools, volume, call controls
-src/features/chat/    history with paging, composer, chat lock, room menu
-src/features/voice/   the LiveKit session, push-to-talk, the noise filter
+src/features/stage/   the room's people, live screen share, its tools and pen, volume, call controls
+src/features/chat/    history with paging, composer, chat lock, room menu, the chat's own window
+src/features/voice/   the LiveKit session, push-to-talk, the noise filter, lines drawn on a screen
 src/components/       Face (portraits), dialogs, menu, icons; liquid-glass/ (vendored)
 src/lib/              portraits (DiceBear Lorelei, CC0), the canvas's light, formatting
 src/dev/              the demo call (only in `--mode demo`)
@@ -211,6 +230,16 @@ lights from the hues of the first two people (12%, kept to the tones that stay c
 canvas: emerald through blue and violet to rose), and an empty room is dark. A live stream takes
 the stage and lights the canvas instead (two colours sampled from the video once a second, 18% at
 most), with the people in a strip under it. All motion stops under `prefers-reduced-motion`.
+
+A room's chat can move into a window of its own (the control beside the members, in the chat's
+header), for whoever is sharing a screen or working in another app. With Document
+Picture-in-Picture (Chrome, Edge, Opera, Firefox) the window stays above every other window;
+elsewhere (Safari) it is a plain small window; a phone has no such control. The window is an empty
+page that the app draws into (`src/features/chat/chatWindow.ts`, `ChatWindowHost.tsx`), so it has
+no session or connection of its own: it shares the app's, keeps its room while the app moves to
+another, counts that room as read, and closes with the app. The app shows one line in the chat's
+place until the window is closed. Code that runs in the window takes its `window` from the element
+it works on (`ownerDocument.defaultView`), not from the global one.
 
 ## Design rules
 

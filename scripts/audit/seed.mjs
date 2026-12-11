@@ -60,6 +60,9 @@ export class Client {
   }
 }
 
+/** Set by seed(): confirms a new account's email with the link the API logged. */
+let confirm = async () => {}
+
 async function join(api, code, nickname) {
   const client = new Client(api)
   const email = `${nickname.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@example.com`
@@ -71,6 +74,7 @@ async function join(api, code, nickname) {
   })
   client.user = user
   client.channel = channel
+  await confirm(client, email)
   return client
 }
 
@@ -111,7 +115,10 @@ export async function voiceEvent(api, { key, secret }, event, roomId, userId) {
   if (!response.ok) throw new Error(`webhook ${event}: ${response.status} ${await response.text()}`)
 }
 
-export async function seed({ api, ownerInviteCode, webhook }) {
+export async function seed({ api, ownerInviteCode, webhook, emailToken }) {
+  confirm = async (client, email) => {
+    await client.post('/auth/verify-email', { token: await emailToken(email) })
+  }
   // Alex is "you" and owns Friday crew.
   const alex = await join(api, ownerInviteCode, 'Alex')
   const friday = alex.channel.id
@@ -132,6 +139,7 @@ export async function seed({ api, ownerInviteCode, webhook }) {
   const jon = await join(api, fridayCode, 'Jon')
   const noor = await join(api, fridayCode, 'Noor')
   await alex.patch(`/channels/${friday}/members/${maya.user.id}`, { role: 'admin' })
+  await alex.patch(`/channels/${friday}/members/${sam.user.id}`, { role: 'manager' })
 
   // The brief's chat, verbatim.
   const chat = [
@@ -163,6 +171,10 @@ export async function seed({ api, ownerInviteCode, webhook }) {
   ]) {
     for (const person of people) await voiceEvent(api, webhook, 'participant_joined', room.id, person.user.id)
   }
+
+  // Moderation: Priya is muted in Friday crew's calls, Jon is timed out (after their messages).
+  await sam.post(`/channels/${friday}/members/${priya.user.id}/mute`, { muted: true })
+  await sam.post(`/channels/${friday}/members/${jon.user.id}/time-out`, { minutes: 60 })
 
   // Weekend crew: Maya's channel, for the dock, the signed-in invite and the edge cases.
   const weekendChannel = (await maya.post('/channels', { name: 'Weekend crew' })).channel
@@ -212,12 +224,25 @@ export async function seed({ api, ownerInviteCode, webhook }) {
   // Jo is only in Friday crew, to be removed from it (the "kicked" state).
   const jo = await join(api, fridayCode, 'Jo')
 
+  // Robin signed up without an invite and has not confirmed the email: no channel, none to create.
+  const robin = new Client(api)
+  robin.user = (
+    await robin.post('/auth/sign-up', {
+      nickname: 'Robin',
+      email: 'robin@example.com',
+      password: 'a strong password',
+    })
+  ).user
+
   return {
     alex,
     maya,
     leo,
     sam,
     jo,
+    robin,
+    jon,
+    priya,
     bart,
     friday,
     fridayCode,

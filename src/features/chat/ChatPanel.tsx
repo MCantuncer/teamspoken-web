@@ -1,11 +1,13 @@
 import { HashtagIcon } from '@hugeicons/core-free-icons'
 import { type DragEvent, useState } from 'react'
-import { canManage, hasVoice, useFeatures, useMemberMap } from '@/api/queries'
+import { hasVoice, useFeatures, useMe, useMemberMap } from '@/api/queries'
 import type { MyChannel, Room } from '@/api/types'
 import { Icon } from '@/components/Icon'
 import { Panel } from '@/components/Panel'
 import { MembersToggle } from '@/features/members/MemberList'
+import { canModerate } from '@/features/members/roles'
 import { HideChat } from '@/features/shell/ChatToggle'
+import { ChatAway, ChatWindowToggle, useChatAway } from './ChatWindowToggle'
 import { Composer, firstImage, LockedNotice } from './Composer'
 import { attachImage } from './files/pending'
 import { MessageList } from './MessageList'
@@ -43,6 +45,7 @@ export function ChatPanel({
         </h2>
         <span className="-mr-3 flex shrink-0 items-center">
           <MembersToggle />
+          <ChatWindowToggle channelId={channel.id} roomId={room.id} />
           {hasVoice(room) && <HideChat />}
           <RoomMenu channel={channel} room={room} className="" />
         </span>
@@ -52,11 +55,20 @@ export function ChatPanel({
   )
 }
 
-/** History and composer, shared with the phone layout. */
+/**
+ * History and composer, shared with the phone layout. While the room's chat is in its own
+ * window, a line that says so takes their place.
+ */
 export function ChatBody({ channel, room }: { channel: MyChannel; room: Room }) {
+  return useChatAway(room.id) ? <ChatAway /> : <ChatContents channel={channel} room={room} />
+}
+
+/** The chat itself: here, or in its own window. */
+export function ChatContents({ channel, room }: { channel: MyChannel; room: Room }) {
   const members = useMemberMap(channel.id)
-  const admin = canManage(channel.role)
-  const canWrite = room.chatEnabled || admin
+  const meId = useMe().data?.id
+  const timedOutUntil = (meId && members.get(meId)?.timedOutUntil) || null
+  const canWrite = !timedOutUntil && (room.chatEnabled || canModerate(channel.role))
   const features = useFeatures().data
   const [dropping, setDropping] = useState(false)
   /** Files dragged anywhere over the chat can be dropped into it, when images are on. */
@@ -83,9 +95,11 @@ export function ChatBody({ channel, room }: { channel: MyChannel; room: Room }) 
         if (image) void attachImage(room.id, image, features.maxBytes.image)
       }}
     >
-      <MessageList room={room} members={members} />
+      <MessageList room={room} members={members} myRole={channel.role} meId={meId} />
       <TypingLine roomId={room.id} members={members} />
-      {canWrite ? (
+      {timedOutUntil ? (
+        <LockedNotice until={timedOutUntil} />
+      ) : canWrite ? (
         <Composer roomId={room.id} roomName={room.name} adminOnly={!room.chatEnabled} dropping={dropping} />
       ) : (
         <LockedNotice />
