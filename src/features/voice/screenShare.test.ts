@@ -3,12 +3,14 @@ import { test } from 'node:test'
 import {
   chooseCodec,
   isScreenMode,
+  isWatchQuality,
   SCREEN_CAPTURE,
   SCREEN_MODES,
   SCREEN_PROFILES,
   senderEncodings,
   sentScreen,
   snapFps,
+  WATCH_QUALITIES,
 } from './screenShare.ts'
 
 test('every mode fits inside what is captured, and its fallback is the lighter layer', () => {
@@ -109,4 +111,19 @@ test('only the two modes are modes', () => {
   assert.ok(isScreenMode('crisp'))
   assert.ok(!isScreenMode('sharp'))
   assert.ok(!isScreenMode(undefined))
+})
+
+test('a viewer takes a stream in Full or in Light, and nothing else is a choice', () => {
+  assert.deepEqual([...WATCH_QUALITIES], ['full', 'light'])
+  for (const quality of WATCH_QUALITIES) assert.ok(isWatchQuality(quality))
+  assert.ok(!isWatchQuality('low'))
+  assert.ok(!isWatchQuality(undefined))
+})
+
+test('Light is far lighter than Full: the fallback layer is a fifth of the bitrate or less', () => {
+  for (const mode of SCREEN_MODES) {
+    const { top, low } = SCREEN_PROFILES[mode]
+    assert.ok(low.maxBitrate * 5 <= top.maxBitrate, `${mode}: the fallback is not light enough`)
+    assert.ok(low.lines <= 720, `${mode}: the fallback is taller than 720p`)
+  }
 })

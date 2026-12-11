@@ -738,6 +738,42 @@ async function main() {
         },
       })
       if (!phone) {
+        // Someone else's screen: the header carries how much of it I take (the phone's has no
+        // room for the word), and the label says what arrives.
+        const watchLeo = async (page) => {
+          await joinCall(page)
+          await page.evaluate(() => window.demoCall.share('Leo'))
+          await page.locator('video').waitFor({ timeout: 10000 })
+          await page.getByRole('button', { name: 'Stream quality: Full' }).waitFor({ timeout: 10000 })
+          await settle(page, 3000)
+        }
+        await screen('stream quality menu', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          check: { hover: ['[role=menuitemradio]'] },
+          shot: '19-stream-quality.png',
+          setup: async (page) => {
+            await watchLeo(page)
+            await page.getByRole('button', { name: 'Stream quality: Full' }).click()
+            await settle(page, 400)
+            return '[role=menu]'
+          },
+        })
+        // The lighter picture, chosen while watching: the trigger and the label follow.
+        await screen('watching a stream in Light', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          check: { headers },
+          setup: async (page) => {
+            await watchLeo(page)
+            await page.getByRole('button', { name: 'Stream quality: Full' }).click()
+            await page.getByRole('menuitemradio', { name: /Light/ }).click()
+            await page.getByRole('button', { name: 'Stream quality: Light' }).waitFor({ timeout: 10000 })
+            await page.getByText(/^720p\d*$/).waitFor({ timeout: 10000 })
+            await rest(page)
+            await settle(page, 600)
+          },
+        })
         // My own screen (a phone has nothing to share): the header carries the mode, and the
         // label says what is sent, not what is captured.
         const shareMine = async (page) => {
