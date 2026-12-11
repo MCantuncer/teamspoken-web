@@ -23,6 +23,8 @@ export const api = {
     request<{ user: User; channel: MyChannel }>('POST', '/auth/join', { code: invite, nickname }),
   acceptInvite: async (invite: string) =>
     (await request<{ channel: MyChannel }>('POST', `/invites/${code(invite)}/accept`)).channel,
+  /** Spends a one-time sign-in link (teamspoken-api's `pnpm sign-in-link`). */
+  signIn: async (token: string) => (await request<{ user: User }>('POST', '/auth/sign-in', { token })).user,
   logout: () => request<{ ok: true }>('POST', '/auth/logout'),
 
   // Me

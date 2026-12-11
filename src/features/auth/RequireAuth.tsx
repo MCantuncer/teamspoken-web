@@ -28,7 +28,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     return (
       <CenteredCard
         title="You’re not signed in"
-        description="TeamSpoken is invite-only. Open the invite link a friend sent you to join."
+        description="TeamSpoken is invite-only: open the invite link a friend sent you to join. Already have an account here? Ask whoever runs this TeamSpoken for a sign-in link."
       />
     )
   }
