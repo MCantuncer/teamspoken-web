@@ -17,7 +17,11 @@ export function isScreenMode(value: unknown): value is ScreenMode {
   return value === 'smooth' || value === 'crisp'
 }
 
-/** One encoded version of the screen. `lines` is its height limit: the shorter side, as in 1080p. */
+/**
+ * One encoded version of the screen. `lines` is its size limit, as in 1080p: the shorter side is
+ * no longer than that, and the picture has no more pixels than that many lines have at 16:9 (see
+ * `senderEncodings`).
+ */
 export type ScreenLayer = { lines: number; maxBitrate: number; maxFramerate: number }
 
 export type ScreenProfile = {
@@ -93,18 +97,38 @@ export const SCREEN_AUDIO_BITRATE = 128_000
 
 export type SenderEncoding = { scaleResolutionDownBy: number; maxBitrate: number; maxFramerate: number }
 
+/** The pixels of a layer `lines` tall at 16:9: 1080 lines are 1920x1080. */
+export const pixelBudget = (lines: number) => Math.round((lines * lines * 16) / 9)
+
 /**
- * The parameters of each of a sender's encodings in a mode, for a source `sourceLines` tall (its
- * shorter side; 0 when unknown, which leaves the size alone). Encodings are ordered from the
- * smallest up, as LiveKit publishes them: the last is what people watch, any before it are the
- * fallback. A layer is never scaled up.
+ * How much a source is scaled down to fit a layer `lines` tall: until its shorter side fits, and
+ * until it has no more pixels than the layer has at 16:9. The second rule is for a wide screen.
+ * A 21:9 window is 2560x1072: 1080p by its lines, with a third more pixels than 1920x1080. The
+ * bitrate and the encoder's time are set for 1080p's pixels, so the extra ones came out of the
+ * frame rate. It is sent as 2225x932 instead. Never scaled up; 1 when the size is unknown.
  */
-export function senderEncodings(mode: ScreenMode, sourceLines: number, count: number): SenderEncoding[] {
+export function layerScale(source: { width: number; height: number }, lines: number) {
+  const byLines = Math.min(source.width, source.height) / lines
+  const byPixels = Math.sqrt((source.width * source.height) / pixelBudget(lines))
+  // At 16:9 the two are one number: the plain division is kept, not a square root's rounding.
+  return Math.max(1, byPixels > byLines * 1.000001 ? byPixels : byLines)
+}
+
+/**
+ * The parameters of each of a sender's encodings in a mode, for a source of this size (0 when
+ * unknown, which leaves the size alone). Encodings are ordered from the smallest up, as LiveKit
+ * publishes them: the last is what people watch, any before it are the fallback.
+ */
+export function senderEncodings(
+  mode: ScreenMode,
+  source: { width: number; height: number },
+  count: number,
+): SenderEncoding[] {
   const profile = SCREEN_PROFILES[mode]
   return Array.from({ length: Math.max(0, count) }, (_, index) => {
     const layer = index === count - 1 ? profile.top : profile.low
     return {
-      scaleResolutionDownBy: Math.max(1, sourceLines / layer.lines),
+      scaleResolutionDownBy: layerScale(source, layer.lines),
       maxBitrate: layer.maxBitrate,
       maxFramerate: layer.maxFramerate,
     }

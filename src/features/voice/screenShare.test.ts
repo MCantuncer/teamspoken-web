@@ -8,6 +8,8 @@ import {
   hardwareAnswer,
   isScreenMode,
   isWatchQuality,
+  layerScale,
+  pixelBudget,
   SCREEN_CAPTURE,
   SCREEN_MODES,
   SCREEN_PROFILES,
@@ -38,21 +40,28 @@ test('Smooth gives up size before frames, Crisp gives up frames before size', ()
   assert.ok(SCREEN_PROFILES.crisp.top.lines > SCREEN_PROFILES.smooth.top.lines)
 })
 
+const FHD = { width: 1920, height: 1080 }
+const QHD = { width: 2560, height: 1440 }
+
+/** A layer's size as the browser would send it. */
+const sent = (source: { width: number; height: number }, scale: number) =>
+  `${Math.round(source.width / scale)}x${Math.round(source.height / scale)}`
+
 test('Smooth sends a 1440p screen as 1080p60 with a 720p30 fallback', () => {
-  const [low, top] = senderEncodings('smooth', 1440, 2)
+  const [low, top] = senderEncodings('smooth', QHD, 2)
   assert.deepEqual(top, { scaleResolutionDownBy: 1440 / 1080, maxBitrate: 8_000_000, maxFramerate: 60 })
   assert.deepEqual(low, { scaleResolutionDownBy: 2, maxBitrate: 1_500_000, maxFramerate: 30 })
 })
 
 test('Crisp sends a 1440p screen at full size, 15 frames a second', () => {
-  const [low, top] = senderEncodings('crisp', 1440, 2)
+  const [low, top] = senderEncodings('crisp', QHD, 2)
   assert.deepEqual(top, { scaleResolutionDownBy: 1, maxBitrate: 4_000_000, maxFramerate: 15 })
   assert.deepEqual(low, { scaleResolutionDownBy: 2, maxBitrate: 800_000, maxFramerate: 15 })
 })
 
 test('a 1080p screen is sent at full size in both modes', () => {
   for (const mode of SCREEN_MODES) {
-    const [low, top] = senderEncodings(mode, 1080, 2)
+    const [low, top] = senderEncodings(mode, FHD, 2)
     assert.equal(top?.scaleResolutionDownBy, 1)
     assert.equal(low?.scaleResolutionDownBy, 1.5)
   }
@@ -60,20 +69,50 @@ test('a 1080p screen is sent at full size in both modes', () => {
 
 test('a layer is never scaled up, and an unknown size is left alone', () => {
   assert.deepEqual(
-    senderEncodings('smooth', 600, 2).map((encoding) => encoding.scaleResolutionDownBy),
+    senderEncodings('smooth', { width: 800, height: 600 }, 2).map(
+      (encoding) => encoding.scaleResolutionDownBy,
+    ),
     [1, 1],
   )
   assert.deepEqual(
-    senderEncodings('crisp', 0, 2).map((encoding) => encoding.scaleResolutionDownBy),
+    senderEncodings('crisp', { width: 0, height: 0 }, 2).map((encoding) => encoding.scaleResolutionDownBy),
     [1, 1],
   )
 })
 
+test('a wide screen is sent with the pixels of its layer, not its lines alone', () => {
+  // A window on a 21:9 monitor, as measured on a real call: 1080p by its lines, a third more pixels.
+  const wide = { width: 2560, height: 1072 }
+  const [low, top] = senderEncodings('smooth', wide, 2)
+  assert.ok(low && top)
+  assert.equal(sent(wide, top.scaleResolutionDownBy), '2225x932')
+  assert.equal(sent(wide, low.scaleResolutionDownBy), '1484x621')
+  for (const [scale, lines] of [
+    [top.scaleResolutionDownBy, 1080],
+    [low.scaleResolutionDownBy, 720],
+  ] as const) {
+    const pixels = (wide.width / scale) * (wide.height / scale)
+    assert.ok(Math.abs(pixels - pixelBudget(lines)) < 1, `${lines}: ${pixels} pixels`)
+  }
+  // Crisp's top layer has room for all of it.
+  assert.equal(senderEncodings('crisp', wide, 2)[1]?.scaleResolutionDownBy, 1)
+})
+
+test('a screen at 16:9 or narrower is scaled by its lines, as before', () => {
+  assert.equal(pixelBudget(1080), 1920 * 1080)
+  assert.equal(layerScale(QHD, 1080), 1440 / 1080)
+  assert.equal(layerScale(FHD, 1080), 1)
+  // 4:3, and a monitor turned upright: fewer pixels than the layer allows, so the lines decide.
+  assert.equal(layerScale({ width: 1600, height: 1200 }, 1080), 1200 / 1080)
+  assert.equal(layerScale({ width: 1440, height: 2560 }, 1080), 1440 / 1080)
+  assert.equal(layerScale({ width: 0, height: 0 }, 1080), 1)
+})
+
 test('a lone encoding is what people watch, and no encodings is no parameters', () => {
-  assert.deepEqual(senderEncodings('smooth', 1080, 1), [
+  assert.deepEqual(senderEncodings('smooth', FHD, 1), [
     { scaleResolutionDownBy: 1, maxBitrate: 8_000_000, maxFramerate: 60 },
   ])
-  assert.deepEqual(senderEncodings('smooth', 1080, 0), [])
+  assert.deepEqual(senderEncodings('smooth', FHD, 0), [])
 })
 
 test('H.264 only when this device encodes it in hardware', () => {

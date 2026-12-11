@@ -273,17 +273,22 @@ export function watchNumbers(before: Stat[], after: Stat[]): WatchNumbers | null
 }
 
 /**
- * What a watched stream's numbers point at. `topLines` is the shorter side of the largest layer
- * its sharer publishes, when known.
+ * What a watched stream's numbers point at. `sharer` is the size of the picture its sharer has
+ * (in pixels) and the most the fallback layer may have, when known. The arriving picture is not
+ * compared with the sharer's own size: the top layer is often sent smaller than that on purpose
+ * (a 1440p screen goes out as 1080p in Smooth), and that is not a fault.
  */
-export function readWatch(numbers: WatchNumbers, topLines?: number): string {
+export function readWatch(
+  numbers: WatchNumbers,
+  sharer?: { pixels: number; fallbackPixels: number },
+): string {
   if (numbers.fps <= 0)
     return 'No picture is arriving right now: it is out of sight, or the stream is paused.'
   const notes: string[] = []
   const [width = 0, height = 0] = numbers.size.split('x').map(Number)
-  if (topLines && Math.min(width, height) < topLines * 0.9)
+  if (sharer && width * height <= sharer.fallbackPixels * 1.05 && sharer.pixels > sharer.fallbackPixels * 1.1)
     notes.push(
-      `The ${numbers.size} picture arrives, not the sharer's top layer (${topLines}p): Light is chosen, the picture is small on this screen, this line cannot carry more, or the sharer's device is sending it smaller (their teamspoken.screenStats() says which).`,
+      `The ${numbers.size} picture arrives, which is the fallback layer's size and not the top one's: Light is chosen, the picture is small on this screen, this line cannot carry more, or the sharer's device is sending it smaller (their teamspoken.screenStats() says which).`,
     )
   if (numbers.lostPct >= 2) notes.push(`${numbers.lostPct}% of the packets are lost on the way here.`)
   if (numbers.droppedFps >= Math.max(1, numbers.fps * 0.1))

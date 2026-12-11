@@ -53,6 +53,10 @@ sharing (`src/features/voice/screenShare.ts` has the numbers, `session.ts` appli
 | Smooth | games and video | up to 1080p60, 8 Mbit/s | the picture gets smaller, never choppy      |
 | Crisp  | text and code   | up to 1440p15, 4 Mbit/s | frames are dropped, never sharpness         |
 
+A size such as 1080p limits the lines and the pixels: a wide screen (21:9, a 2560x1072 window)
+is sent with as many pixels as 1920x1080 has, which is 2225x932, since the bitrate and the
+encoder's time are set for that many.
+
 Both capture the same thing (up to 1440p at 60 frames a second), so changing mode needs no new
 pick of the screen and nobody watching sees a break. A 720p layer goes out as well while someone
 needs it (a phone, a viewer on Light). A computer on Full is sent the top layer whatever size its

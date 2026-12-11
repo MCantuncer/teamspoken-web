@@ -94,7 +94,7 @@ type DemoTrack = {
  * the size and rate its parameters allow.
  */
 function pretendSender(frame: { width: number; height: number }): DemoTrack['sender'] {
-  let encodings: Encoding[] = senderEncodings('smooth', Math.min(frame.width, frame.height), 2)
+  let encodings: Encoding[] = senderEncodings('smooth', frame, 2)
   return {
     getParameters: () => ({ encodings: encodings.map((encoding) => ({ ...encoding })) }),
     setParameters: async (parameters) => {
