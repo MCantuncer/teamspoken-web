@@ -352,7 +352,7 @@ async function main() {
       await screen('long names and messages', viewport, {
         who: alex,
         path: roomPath(weekend, rooms.longRoom),
-        check: { headers, hover: phone ? [] : [sidebarRows] },
+        check: { headers, hover: phone ? [] : [sidebarRows, '[role=log] a[href]'] },
       })
       await screen('channel with no rooms', viewport, {
         who: data.leo,

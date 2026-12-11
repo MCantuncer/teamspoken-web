@@ -5,6 +5,7 @@ import { Face } from '@/components/Face'
 import { formatDay, formatFull, formatTime } from '@/lib/format'
 import { useArrivals } from '@/lib/useArrivals'
 import { groupMessages, type MessageGroup } from './groupMessages'
+import { linkify } from './linkify'
 
 /**
  * A room's history, oldest at the top. The scroller is `flex-col-reverse`, so it opens at the
@@ -135,11 +136,36 @@ function Group({
                 message.id !== first.id && arrivals.has(message.id) ? 'ts-arrive' : ''
               }`}
             >
-              {message.body}
+              <MessageBody body={message.body} />
             </p>
           ))}
         </div>
       </li>
     </>
+  )
+}
+
+/**
+ * A message's text with its web addresses as links. They open in a new tab, with no opener and no
+ * referrer, so the page cannot reach back into the app or learn which room it came from.
+ */
+function MessageBody({ body }: { body: string }) {
+  const parts = useMemo(() => linkify(body), [body])
+  return parts.map((part, index) =>
+    part.href ? (
+      <a
+        // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one message never move.
+        key={index}
+        href={part.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-inline-link
+        className="rounded-sm text-(--ts-accent) underline decoration-(--ts-accent)/40 underline-offset-2 [overflow-wrap:anywhere] outline-none hover:decoration-(--ts-accent) focus-visible:bg-(--ts-accent)/10 focus-visible:shadow-[inset_0_0_0_1px_var(--ts-accent)] focus-visible:[box-decoration-break:clone]"
+      >
+        {part.text}
+      </a>
+    ) : (
+      part.text
+    ),
   )
 }
