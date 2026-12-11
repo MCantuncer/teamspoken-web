@@ -794,6 +794,21 @@ async function main() {
           },
         })
       }
+      await screen('quick switcher', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { hover: ['[role=dialog] [role=option]'] },
+        setup: async (page) => {
+          await page.keyboard.press('Control+k')
+          const field = page.getByRole('combobox', { name: 'Room or channel name' })
+          await field.waitFor({ timeout: 5000 })
+          await settle(page)
+          await field.pressSequentially('o')
+          await field.press('ArrowDown')
+          await settle(page, 300)
+          return '[role=dialog]'
+        },
+      })
       await screen('rename room dialog', viewport, {
         who: alex,
         path: roomPath(friday, rooms.gameNight),
