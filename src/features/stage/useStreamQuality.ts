@@ -1,13 +1,19 @@
 import { useEffect, useState } from 'react'
-import { snapFps } from '@/features/voice/screenShare'
+import { snapFps, standardLines } from '@/features/voice/screenShare'
 
 export type StreamQuality = { width: number; height: number; fps: number | null }
 
-/** `1080p60`: the plain label of a stream's real size and rate. */
+/** `1080p60`: the standard size a stream's real picture is nearest to, and its real rate. */
 export function qualityLabel(quality: StreamQuality | null) {
-  if (!quality || quality.height === 0) return null
-  const lines = Math.min(quality.width, quality.height)
-  return `${lines}p${quality.fps ? quality.fps : ''}`
+  if (!quality || quality.width === 0 || quality.height === 0) return null
+  return `${standardLines(quality.width, quality.height)}p${quality.fps ? quality.fps : ''}`
+}
+
+/** `1669 × 699, 30 frames a second`: the same stream exactly, for whoever wants it. */
+export function qualityDetail(quality: StreamQuality | null) {
+  if (!quality || quality.width === 0 || quality.height === 0) return null
+  const rate = quality.fps ? `, ${quality.fps} frames a second` : ''
+  return `${quality.width} × ${quality.height}${rate}`
 }
 
 type FrameVideo = HTMLVideoElement & {
