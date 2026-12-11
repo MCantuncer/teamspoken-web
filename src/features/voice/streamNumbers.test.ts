@@ -204,22 +204,48 @@ test('a watched stream is measured over the second between two reads', () => {
   assert.equal(watchNumbers([], []), null)
 })
 
-test('a stream that arrives whole says so, and points back at the sharer', () => {
-  const numbers = watchNumbers(...reads(ARRIVING))
-  assert.ok(numbers)
-  assert.match(readWatch(numbers, 1080), /Nothing is lost on this side: 60 frames a second.*screenStats/)
-})
+/** A sharer with a 1440p screen, whose fallback layer has 720p's pixels at most. */
+const SHARER = { pixels: 2560 * 1440, fallbackPixels: 1280 * 720 }
 
-test('the fallback arriving where a larger layer exists is named', () => {
+const arriving = (width: number, height: number) => {
   const numbers = watchNumbers(
     ...reads(
-      ARRIVING.map((entry) => (entry.id === 'in' ? { ...entry, frameWidth: 1280, frameHeight: 720 } : entry)),
+      ARRIVING.map((entry) =>
+        entry.id === 'in' ? { ...entry, frameWidth: width, frameHeight: height } : entry,
+      ),
     ),
   )
   assert.ok(numbers)
-  assert.match(readWatch(numbers, 1080), /The 1280x720 picture arrives, not the sharer's top layer \(1080p\)/)
-  // Without knowing the sharer's layers there is nothing to compare with.
-  assert.doesNotMatch(readWatch(numbers), /top layer/)
+  return numbers
+}
+
+test('a stream that arrives whole says so, and points back at the sharer', () => {
+  assert.match(
+    readWatch(arriving(1920, 1080), SHARER),
+    /Nothing is lost on this side: 60 frames a second.*screenStats/,
+  )
+})
+
+test('the fallback arriving where the sharer has a larger picture is named', () => {
+  assert.match(
+    readWatch(arriving(1280, 720), SHARER),
+    /The 1280x720 picture arrives, which is the fallback layer's size/,
+  )
+  // A wide screen's fallback has 720p's pixels in another shape.
+  assert.match(
+    readWatch(arriving(1484, 621), SHARER),
+    /The 1484x621 picture arrives, which is the fallback layer's size/,
+  )
+  // Without knowing the sharer's picture there is nothing to compare with.
+  assert.doesNotMatch(readWatch(arriving(1280, 720)), /fallback/)
+})
+
+test("a top layer sent smaller than the sharer's screen is not a fault", () => {
+  // Smooth sends a 1440p screen as 1080p, and a 21:9 one with 1080p's pixels.
+  assert.doesNotMatch(readWatch(arriving(1920, 1080), SHARER), /fallback/)
+  assert.doesNotMatch(readWatch(arriving(2225, 932), { ...SHARER, pixels: 2560 * 1072 }), /fallback/)
+  // A window no larger than the fallback is the same size in both layers: nothing to tell apart.
+  assert.doesNotMatch(readWatch(arriving(1000, 700), { ...SHARER, pixels: 1000 * 700 }), /fallback/)
 })
 
 test('loss on the way and frames thrown away on this device are told apart', () => {
@@ -236,8 +262,8 @@ test('loss on the way and frames thrown away on this device are told apart', () 
   const lossy = grown({ packetsReceived: 950, packetsLost: 50 })
   const slow = grown({ framesDropped: 20 })
   assert.ok(lossy && slow)
-  assert.match(readWatch(lossy, 1080), /5% of the packets are lost on the way here/)
-  assert.match(readWatch(slow, 1080), /throws away 20 frames a second .*D3D11VideoDecoder, hardware/)
+  assert.match(readWatch(lossy, SHARER), /5% of the packets are lost on the way here/)
+  assert.match(readWatch(slow, SHARER), /throws away 20 frames a second .*D3D11VideoDecoder, hardware/)
 })
 
 test('a stream out of sight has no picture to judge', () => {
@@ -247,5 +273,5 @@ test('a stream out of sight has no picture to judge', () => {
     ),
   )
   assert.ok(numbers)
-  assert.match(readWatch(numbers, 1080), /No picture is arriving/)
+  assert.match(readWatch(numbers, SHARER), /No picture is arriving/)
 })

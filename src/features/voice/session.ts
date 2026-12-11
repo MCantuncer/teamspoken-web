@@ -28,6 +28,7 @@ import {
   H264_QUESTION,
   LOW_LAYER_FRAME,
   type OutboundVideo,
+  pixelBudget,
   SCREEN_AUDIO_BITRATE,
   SCREEN_CAPTURE,
   SCREEN_PROFILES,
@@ -256,7 +257,7 @@ class VoiceSession {
   private screenCodec: ScreenCodec = 'vp8'
   private screenTimer: ReturnType<typeof setInterval> | undefined
   /** The mode and source height the sender's parameters were last set for. */
-  private screenApplied: { mode: ScreenMode; lines: number } | null = null
+  private screenApplied: { mode: ScreenMode; width: number; height: number } | null = null
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
@@ -834,19 +835,18 @@ class VoiceSession {
     const profile = SCREEN_PROFILES[mode]
     const media = track.mediaStreamTrack
     const { width = 0, height = 0 } = media.getSettings()
-    const lines = Math.min(width, height)
     try {
       if ('contentHint' in media) media.contentHint = profile.hint
       await track.setDegradationPreference(profile.degradation)
       const sender = track.sender
       if (!sender) return
       const parameters = sender.getParameters()
-      const next = senderEncodings(mode, lines, parameters.encodings.length)
+      const next = senderEncodings(mode, { width, height }, parameters.encodings.length)
       parameters.encodings.forEach((encoding, index) => {
         Object.assign(encoding, next[index])
       })
       await sender.setParameters(parameters)
-      this.screenApplied = { mode, lines }
+      this.screenApplied = { mode, width, height }
     } catch {
       // The sender was busy with a change of LiveKit's own: the next tick tries again.
     }
@@ -873,7 +873,7 @@ class VoiceSession {
     if (!track) return
     const { width = 0, height = 0 } = track.mediaStreamTrack.getSettings()
     const applied = this.screenApplied
-    if (applied?.mode !== this.snapshot.screenMode || applied.lines !== Math.min(width, height))
+    if (applied?.mode !== this.snapshot.screenMode || applied.width !== width || applied.height !== height)
       await this.applyScreenMode()
     const reports: OutboundVideo[] = []
     try {
@@ -936,9 +936,10 @@ class VoiceSession {
       const receiver = 'receiver' in track ? track.receiver : undefined
       const numbers = watchNumbers(...(await readTwice(async () => receiver?.getStats())))
       if (!numbers) return null
-      const top = Math.max(
+      // The sharer's picture as LiveKit was told it: the largest layer in the track's description.
+      const pixels = Math.max(
         0,
-        ...(share.trackInfo?.layers ?? []).map((layer) => Math.min(layer.width, layer.height)),
+        ...(share.trackInfo?.layers ?? []).map((layer) => layer.width * layer.height),
       )
       const picture = track.attachedElements[0]?.getBoundingClientRect()
       const dense = window.devicePixelRatio
@@ -950,7 +951,10 @@ class VoiceSession {
           ? `${Math.round(picture.width * dense)}x${Math.round(picture.height * dense)}`
           : 'none',
         ...numbers,
-        reading: readWatch(numbers, top || undefined),
+        reading: readWatch(
+          numbers,
+          pixels ? { pixels, fallbackPixels: pixelBudget(SCREEN_PROFILES.smooth.low.lines) } : undefined,
+        ),
       }
     })
     return (await Promise.all(streams)).filter((stream) => stream !== null)
