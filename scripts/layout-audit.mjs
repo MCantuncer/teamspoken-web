@@ -345,6 +345,17 @@ async function main() {
             await settle(page, 300)
           },
         })
+      await screen('someone typing', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { headers },
+        setup: async (page) => {
+          await maya.post(`/rooms/${rooms.gameNight.id}/typing`)
+          await sam.post(`/rooms/${rooms.gameNight.id}/typing`)
+          await page.locator('[data-typing]').waitFor({ timeout: 5000 })
+          await settle(page, 300)
+        },
+      })
       await screen('locked room (member)', viewport, {
         who: sam,
         path: roomPath(friday, rooms.movies),
