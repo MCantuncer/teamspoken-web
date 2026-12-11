@@ -4,6 +4,8 @@ import { createContext, useContext } from 'react'
 export type Shell = {
   openSettings: () => void
   openAddChannel: () => void
+  /** The quick switcher (Ctrl+K / ⌘K): go to any room by name. */
+  openSwitcher: () => void
   /** Phone: the sheet with the channels and rooms. */
   openNavigation: () => void
 }

@@ -9,6 +9,8 @@ import { RoomSidebar } from '@/features/channel/RoomSidebar'
 import { AddChannelDialog } from '@/features/dock/AddChannelDialog'
 import { ChannelDock } from '@/features/dock/ChannelDock'
 import { SettingsDialog } from '@/features/settings/SettingsDialog'
+import { QuickSwitcher } from '@/features/switcher/QuickSwitcher'
+import { useNavigationKeys } from '@/features/switcher/useNavigationKeys'
 import { voice } from '@/features/voice/session'
 import { usePushToTalk } from '@/features/voice/usePushToTalk'
 import { useVoiceNotices } from '@/features/voice/useVoiceNotices'
@@ -32,6 +34,7 @@ export function AppShell() {
   const wash = useWash()
   const [settings] = useState(() => createDialogController())
   const [addChannel] = useState(() => createDialogController())
+  const [switcher] = useState(() => createDialogController())
   const [navOpen, setNavOpen] = useState(false)
 
   usePushToTalk()
@@ -54,8 +57,12 @@ export function AppShell() {
       openSettings: () => void settings.open(),
       openAddChannel: () => void addChannel.open(),
       openNavigation: () => setNavOpen(true),
+      openSwitcher: () => {
+        setNavOpen(false)
+        void switcher.open()
+      },
     }),
-    [settings, addChannel],
+    [settings, addChannel, switcher],
   )
 
   const chat = useChatColumn()
@@ -68,6 +75,8 @@ export function AppShell() {
       ? '0px'
       : `min(${chat.width}px, max(${CHAT_WIDTH.min}px, calc(100vw - ${CHAT_RESERVE}px)))`,
   } as CSSProperties
+
+  useNavigationKeys(shell.openSwitcher)
 
   return (
     <ShellContext.Provider value={shell}>
@@ -98,6 +107,7 @@ export function AppShell() {
         </div>
       )}
       <SettingsDialog controller={settings} />
+      <QuickSwitcher controller={switcher} />
       <AddChannelDialog controller={addChannel} />
     </ShellContext.Provider>
   )
