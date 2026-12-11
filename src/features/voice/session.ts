@@ -13,6 +13,7 @@ import type {
 import { api } from '@/api/endpoints'
 import { levelVar } from '@/components/Face'
 import { getSettings, updateSettings } from '@/features/settings/settingsStore'
+import { HANDHELD } from '@/lib/media'
 import { type ConnectionPath, describePath, relayOnly } from './connectionPath'
 import {
   NOISE_FILTER_DELAY_MS,
@@ -37,6 +38,7 @@ import {
   sentScreen,
   snapFps,
   type WatchQuality,
+  watchRequest,
 } from './screenShare'
 
 export type VoiceStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting'
@@ -224,6 +226,7 @@ class VoiceSession {
   private streamVolumes = readVolumes(STREAM_VOLUMES_KEY)
   private pttHeld = false
   private audioSink: HTMLDivElement | null = null
+  private handheld: MediaQueryList | undefined
   /** Mic routing runs one change at a time: a toggle during a load waits for it. */
   private noiseWork: Promise<void> = Promise.resolve()
   /**
@@ -324,8 +327,9 @@ class VoiceSession {
     const lk = await loadLiveKit()
     this.lk = lk
     const room = new lk.Room({
-      // Each viewer gets the layer their own screen can show: its real pixels, not CSS pixels, so
-      // a Retina display is sent the full picture rather than the 720p layer scaled up.
+      // A picture that is out of sight is paused. Where the picture's size chooses the layer (a
+      // phone or tablet, see `applyWatchQuality`) it is its real pixels, not CSS pixels, so a
+      // dense display is sent the full picture rather than the 720p layer scaled up.
       adaptiveStream: { pixelDensity: 'screen' },
       dynacast: true,
       audioCaptureDefaults: {
@@ -403,10 +407,8 @@ class VoiceSession {
       .on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
         if (track.kind === Track.Kind.Audio) this.attachAudio(track)
         this.applyVolume(participant)
-        // A screen that has just arrived is received the way this device watches screens. Full is
-        // how LiveKit starts, so only Light has anything to say.
-        if (publication.source === Track.Source.ScreenShare && this.snapshot.watchQuality === 'light')
-          this.applyWatchQuality()
+        // A screen that has just arrived is received the way this device watches screens.
+        if (publication.source === Track.Source.ScreenShare) this.applyWatchQuality()
         this.sync()
       })
       .on(RoomEvent.TrackUnsubscribed, (track) => {
@@ -731,6 +733,8 @@ class VoiceSession {
     const publish: TrackPublishOptions = {
       videoCodec: this.screenCodec,
       screenShareEncoding: { maxBitrate: profile.top.maxBitrate, maxFramerate: profile.top.maxFramerate },
+      // One fallback and no more: a viewer on Full asks for the top by a name that only a share
+      // of two layers leaves free (see `applyWatchQuality`).
       screenShareSimulcastLayers: [
         new lk.VideoPreset(
           LOW_LAYER_FRAME.width,
@@ -760,23 +764,39 @@ class VoiceSession {
   }
 
   /**
-   * Tells LiveKit the most each shared screen may be for this viewer. Light: the fallback layer
-   * and nothing above it. Once nobody watches the larger layer, the sharer's browser stops
-   * encoding it (dynacast). Full: no ceiling, so adaptive stream's own request (the size of the
-   * picture on this screen) stands again. LiveKit has no call that takes a ceiling back, and
-   * asking for its highest quality by name would send the largest layer to a small picture too;
-   * a size no screen reaches does it, because the smaller of the two requests is the one sent.
+   * Tells LiveKit which layer of each shared screen this viewer takes (`watchRequest`).
+   *
+   * - The fallback, for Light: the low layer and nothing above it. Once nobody watches the larger
+   *   layer, the sharer's browser stops encoding it (dynacast).
+   * - The top, for Full on a computer: asked for as LiveKit's highest quality by name. Under
+   *   adaptive stream the client trims a named quality to the picture's size only when the share
+   *   has a layer of that name. A share of ours has two, which LiveKit names low and medium (see
+   *   `setScreen`), so "high" goes out as it is and the server answers with the largest layer
+   *   there is. Should a share ever get a third layer, this falls back to the picture's size.
+   * - What fits, for Full on a phone or tablet: no ceiling, so adaptive stream's own request (the
+   *   size of the picture on this screen) stands. LiveKit has no call that takes a ceiling back;
+   *   a size no screen reaches does it, because the smaller of the two requests is the one sent.
    */
   private applyWatchQuality() {
     const room = this.room
     const lk = this.lk
     if (!room || !lk) return
-    const light = this.snapshot.watchQuality === 'light'
+    const request = watchRequest(this.snapshot.watchQuality, this.isHandheld())
     for (const participant of room.remoteParticipants.values()) {
       const share = participant.getTrackPublication(lk.Track.Source.ScreenShare)
-      if (light) share?.setVideoQuality(lk.VideoQuality.LOW)
+      if (request === 'fallback') share?.setVideoQuality(lk.VideoQuality.LOW)
+      else if (request === 'top') share?.setVideoQuality(lk.VideoQuality.HIGH)
       else share?.setVideoDimensions(NO_CEILING)
     }
+  }
+
+  /** Read when it is needed, and followed: a tablet can gain or lose a mouse during a call. */
+  private isHandheld() {
+    if (!this.handheld) {
+      this.handheld = window.matchMedia(HANDHELD)
+      this.handheld.addEventListener('change', () => this.applyWatchQuality())
+    }
+    return this.handheld.matches
   }
 
   /** Smooth or Crisp: remembered on this device, and applied to a share that is already live. */

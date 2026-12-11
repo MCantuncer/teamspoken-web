@@ -11,6 +11,7 @@ import {
   sentScreen,
   snapFps,
   WATCH_QUALITIES,
+  watchRequest,
 } from './screenShare.ts'
 
 test('every mode fits inside what is captured, and its fallback is the lighter layer', () => {
@@ -118,6 +119,16 @@ test('a viewer takes a stream in Full or in Light, and nothing else is a choice'
   for (const quality of WATCH_QUALITIES) assert.ok(isWatchQuality(quality))
   assert.ok(!isWatchQuality('low'))
   assert.ok(!isWatchQuality(undefined))
+})
+
+test('Full on a computer is the top layer at any size; a phone or tablet takes what fits', () => {
+  assert.equal(watchRequest('full', false), 'top')
+  assert.equal(watchRequest('full', true), 'fits')
+})
+
+test('Light is the fallback layer on every device', () => {
+  assert.equal(watchRequest('light', false), 'fallback')
+  assert.equal(watchRequest('light', true), 'fallback')
 })
 
 test('Light is far lighter than Full: the fallback layer is a fifth of the bitrate or less', () => {
