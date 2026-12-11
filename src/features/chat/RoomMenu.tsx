@@ -17,7 +17,15 @@ import { MoreMenu } from '@/components/Menu'
 import { NameDialog } from '@/components/NameDialog'
 
 /** The room's "…" for owner and admins: chat off or on, voice off or on, rename, delete. Members see none. */
-export function RoomMenu({ channel, room }: { channel: MyChannel; room: Room }) {
+export function RoomMenu({
+  channel,
+  room,
+  className = '-mr-3',
+}: {
+  channel: MyChannel
+  room: Room
+  className?: string
+}) {
   const navigate = useNavigate()
   const { update, remove } = useRoomMutations(channel.id)
   const [rename] = useState(() => createDialogController())
@@ -67,7 +75,7 @@ export function RoomMenu({ channel, room }: { channel: MyChannel; room: Room }) 
     <>
       <MoreMenu
         label="Room options"
-        className="-mr-3"
+        className={className}
         actions={[
           room.chatEnabled
             ? { label: 'Turn chat off', icon: SquareLock01Icon, onSelect: toggleChat }

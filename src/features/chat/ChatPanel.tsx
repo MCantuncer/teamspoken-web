@@ -3,6 +3,7 @@ import { canManage, hasVoice, useMemberMap } from '@/api/queries'
 import type { MyChannel, Room } from '@/api/types'
 import { Icon } from '@/components/Icon'
 import { Panel } from '@/components/Panel'
+import { MembersToggle } from '@/features/members/MemberList'
 import { Composer, LockedNotice } from './Composer'
 import { MessageList } from './MessageList'
 import { RoomMenu } from './RoomMenu'
@@ -36,7 +37,10 @@ export function ChatPanel({
           {!hasVoice(room) && <RoomHash />}
           <span className="truncate">{room.name}</span>
         </h2>
-        <RoomMenu channel={channel} room={room} />
+        <span className="-mr-3 flex shrink-0 items-center">
+          <MembersToggle />
+          <RoomMenu channel={channel} room={room} className="" />
+        </span>
       </header>
       <ChatBody channel={channel} room={room} />
     </Panel>
