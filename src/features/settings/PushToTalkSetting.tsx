@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { GlassButton } from '@/components/liquid-glass'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
+import { useTheme } from '@/features/theme/useTheme'
 import { keyLabel, updateSettings, useSettings } from './settingsStore'
 
 export function PushToTalkSetting() {
+  const { accent } = useTheme()
   const { pushToTalk, pushToTalkKey } = useSettings()
   const [listening, setListening] = useState(false)
 
@@ -36,7 +38,7 @@ export function PushToTalkSetting() {
           label=""
           checked={pushToTalk}
           onChange={(checked) => updateSettings({ pushToTalk: checked })}
-          color="#4FE3C1"
+          color={accent}
           theme="dark"
         />
       </label>

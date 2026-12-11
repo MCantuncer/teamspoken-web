@@ -31,7 +31,7 @@ export function CenteredCard({ title, description, lead, color, children }: Prop
 }
 
 /** The app's one tinted button outside a call: accent, for the screen's single task. */
-export const primaryButton = 'w-full bg-[#4FE3C1] !text-[13px] !font-medium text-[#0B0B0C]'
+export const primaryButton = 'w-full bg-(--ts-accent) !text-[13px] !font-medium text-[#0B0B0C]'
 
 /** A link inside a sentence on these cards: quiet until hovered, underlined so it reads as one. */
 export const inlineLink =

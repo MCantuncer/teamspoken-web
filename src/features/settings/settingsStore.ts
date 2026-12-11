@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { isThemeId, type ThemeId } from '@/features/theme/themes'
 import {
   isScreenMode,
   isWatchQuality,
@@ -20,6 +21,14 @@ export type Settings = {
   watchQuality: WatchQuality
   /** What people draw on a shared screen: shown, with a pen of my own, or neither. */
   drawings: boolean
+  /** The theme picked in Settings. */
+  theme: ThemeId
+  /** Offer a special day's theme when the day comes. */
+  themeSuggestions: boolean
+  /** A special day's theme taken from its suggestion: it holds until the day is over (`until`, `YYYY-MM-DD`). */
+  dayTheme: { key: string; theme: ThemeId; until: string } | null
+  /** The special days already offered on this device, so each is offered once. */
+  offered: string[]
 }
 
 const KEY = 'teamspoken.settings'
@@ -32,6 +41,10 @@ const DEFAULTS: Settings = {
   screenMode: 'smooth',
   watchQuality: 'full',
   drawings: true,
+  theme: 'mint',
+  themeSuggestions: true,
+  dayTheme: null,
+  offered: [],
 }
 
 function read(): Settings {
@@ -45,6 +58,12 @@ function read(): Settings {
     if (!isScreenMode(settings.screenMode)) settings.screenMode = DEFAULTS.screenMode
     if (!isWatchQuality(settings.watchQuality)) settings.watchQuality = DEFAULTS.watchQuality
     if (typeof settings.drawings !== 'boolean') settings.drawings = DEFAULTS.drawings
+    if (!isThemeId(settings.theme)) settings.theme = DEFAULTS.theme
+    if (typeof settings.themeSuggestions !== 'boolean') settings.themeSuggestions = DEFAULTS.themeSuggestions
+    const day = settings.dayTheme
+    if (day && (typeof day.key !== 'string' || typeof day.until !== 'string' || !isThemeId(day.theme)))
+      settings.dayTheme = null
+    if (!Array.isArray(settings.offered)) settings.offered = []
     return settings
   } catch {
     return DEFAULTS
