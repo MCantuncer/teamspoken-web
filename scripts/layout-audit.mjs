@@ -1137,12 +1137,14 @@ async function main() {
           await page.locator('video').waitFor({ timeout: 10000 })
           await unswollen(page)
           await settle(page, 600)
-          await page.getByRole('button', { name: /^Volume of Leo’s screen/ }).click()
+          // Resting on the speaker opens its capsule; a click would mute.
+          await page.getByRole('button', { name: /^Volume of Leo’s screen/ }).hover()
+          await page.locator('[role=dialog]').waitFor({ timeout: 5000 })
           await settle(page, 500)
           return '[role=dialog]'
         },
       })
-      // The speaker pressed again: the stream is silent for me.
+      // The speaker clicked: the stream is silent for me at once, its capsule open around it.
       await screen('stream volume, muted', viewport, {
         who: alex,
         path: roomPath(friday, rooms.gameNight),
@@ -1154,7 +1156,6 @@ async function main() {
           await unswollen(page)
           await settle(page, 600)
           await page.getByRole('button', { name: /^Volume of Leo’s screen/ }).click()
-          await page.getByRole('button', { name: 'Mute Leo’s screen' }).click()
           await page.getByRole('button', { name: 'Unmute Leo’s screen' }).waitFor({ timeout: 5000 })
           await settle(page, 500)
           return '[role=dialog]'
@@ -1220,7 +1221,7 @@ async function main() {
           await page.getByRole('button', { name: 'Full screen' }).click()
           const full = page.locator(':fullscreen')
           await full.locator('video').waitFor({ timeout: 5000 })
-          await full.getByRole('button', { name: /^Volume of Leo’s screen/ }).click()
+          await full.getByRole('button', { name: /^Volume of Leo’s screen/ }).hover()
           await full.locator('[role=dialog]').waitFor({ timeout: 5000 })
           await settle(page, 500)
         },

@@ -1,6 +1,6 @@
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from '@ui-sdk/react/slider'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { useVolume, volumeIcon } from './volume'
 
@@ -38,9 +38,10 @@ const FACE_MIDDLE = 24
  *
  * It is one slim capsule: a speaker that mutes, a thin track with a small thumb, and the level as
  * a number. Over a person it stands above them, the speaker nearest. The stream's grows down out
- * of the speaker that opens it, whose place its own speaker takes, so pressing the speaker again
- * mutes; resting the pointer on that speaker opens it as well, so one press mutes and one drag
- * sets the level.
+ * of its speaker when the pointer rests there, and its own speaker takes that speaker's place.
+ * So with a mouse the stream's speaker is a mute button, whether the capsule has opened yet or
+ * not: a click mutes, a drag sets the level. A finger or the keyboard opens the capsule with it
+ * instead, having no other way to.
  */
 export function VolumePopover({
   userId,
@@ -67,6 +68,23 @@ export function VolumePopover({
   // keyboard or a key was pressed in it, until the pointer presses in it.
   const [keys, setKeys] = useState(false)
   const leaving = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const mute = useRef<HTMLButtonElement>(null)
+  // A click of the mouse on the stream's speaker mutes, also before its capsule has opened, and
+  // also when the capsule opens under the press, so that it began on the speaker and ends on the
+  // capsule's. The press is followed here from down to up, since such a click reaches neither.
+  const press = (down: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!stream || down.pointerType !== 'mouse' || down.button !== 0) return
+    const speaker = down.currentTarget
+    const over = new AbortController()
+    const letGo = (up: PointerEvent) => {
+      over.abort()
+      const on =
+        up.target instanceof Node && (speaker.contains(up.target) || mute.current?.contains(up.target))
+      if (up.type === 'pointerup' && on) toggle()
+    }
+    window.addEventListener('pointerup', letGo, { signal: over.signal })
+    window.addEventListener('pointercancel', letGo, { signal: over.signal })
+  }
   useEffect(() => {
     if (!open) return
     let at: { x: number; y: number } | null = null
@@ -145,6 +163,7 @@ export function VolumePopover({
       <PopoverTrigger
         aria-label={`Volume ${whose}, ${volume}%`}
         title={stream ? 'Stream volume' : undefined}
+        onPointerDown={press}
         className={`${shape} outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent) ${className}`}
       >
         {typeof children === 'function' ? children(volume) : children}
@@ -168,6 +187,7 @@ export function VolumePopover({
           className="flex flex-col items-center gap-1 p-[3px] group-data-[side=bottom]:pb-[7px] group-data-[side=top]:flex-col-reverse group-data-[side=top]:pt-[7px]"
         >
           <button
+            ref={mute}
             type="button"
             aria-pressed={muted}
             aria-label={muted ? `Unmute ${name}` : `Mute ${name}`}

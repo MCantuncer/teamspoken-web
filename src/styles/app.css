@@ -205,7 +205,7 @@
 .ts-volume .ts-volume-thumb[data-dragging] {
   box-shadow:
     0 1px 3px rgb(0 0 0 / 0.5),
-    0 0 0 5px rgb(79 227 193 / 0.24);
+    0 0 0 5px var(--ts-accent-soft);
 }
 .ts-volume[data-keys] .ts-volume-thumb:has(:focus) {
   box-shadow:

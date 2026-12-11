@@ -16,6 +16,8 @@ export function useVolume(userId: string, stream: boolean) {
     Math.round((stream ? voice.getStreamVolume(userId) : voice.getVolume(userId)) * 100),
   )
   const before = useRef(volume > 0 ? volume : 100)
+  // The level as it is now, for a `toggle` called from a handler that was made a render ago.
+  const now = useRef(volume)
   useEffect(() => {
     if (volume === 0) return
     const timer = setTimeout(() => {
@@ -25,11 +27,12 @@ export function useVolume(userId: string, stream: boolean) {
   }, [volume])
   const set = (value: number) => {
     const next = Math.min(100, Math.max(0, Math.round(value)))
+    now.current = next
     setVolume(next)
     if (stream) voice.setStreamVolume(userId, next / 100)
     else voice.setVolume(userId, next / 100)
   }
-  return { volume, set, toggle: () => set(volume === 0 ? before.current : 0) }
+  return { volume, set, toggle: () => set(now.current === 0 ? before.current : 0) }
 }
 
 /**
