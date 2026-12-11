@@ -1,9 +1,10 @@
 import { HashtagIcon } from '@hugeicons/core-free-icons'
-import { canManage, hasVoice, useMemberMap } from '@/api/queries'
+import { hasVoice, useMe, useMemberMap } from '@/api/queries'
 import type { MyChannel, Room } from '@/api/types'
 import { Icon } from '@/components/Icon'
 import { Panel } from '@/components/Panel'
 import { MembersToggle } from '@/features/members/MemberList'
+import { canModerate } from '@/features/members/roles'
 import { HideChat } from '@/features/shell/ChatToggle'
 import { Composer, LockedNotice } from './Composer'
 import { MessageList } from './MessageList'
@@ -53,12 +54,15 @@ export function ChatPanel({
 /** History and composer, shared with the phone layout. */
 export function ChatBody({ channel, room }: { channel: MyChannel; room: Room }) {
   const members = useMemberMap(channel.id)
-  const admin = canManage(channel.role)
+  const meId = useMe().data?.id
+  const timedOutUntil = (meId && members.get(meId)?.timedOutUntil) || null
   return (
     <>
-      <MessageList room={room} members={members} />
+      <MessageList room={room} members={members} myRole={channel.role} meId={meId} />
       <TypingLine roomId={room.id} members={members} />
-      {room.chatEnabled || admin ? (
+      {timedOutUntil ? (
+        <LockedNotice until={timedOutUntil} />
+      ) : room.chatEnabled || canModerate(channel.role) ? (
         <Composer roomId={room.id} roomName={room.name} adminOnly={!room.chatEnabled} />
       ) : (
         <LockedNotice />

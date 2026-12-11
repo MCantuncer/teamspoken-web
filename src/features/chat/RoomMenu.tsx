@@ -57,7 +57,7 @@ export function RoomMenu({
           toast.success(next.chatEnabled ? 'Chat is on' : 'Chat is off', {
             description: next.chatEnabled
               ? 'Everyone can write in this room.'
-              : 'Only admins can write in this room.',
+              : 'Only admins and managers can write in this room.',
           }),
         onError: (error) => toast.error('Chat not changed', { description: error.message }),
       },

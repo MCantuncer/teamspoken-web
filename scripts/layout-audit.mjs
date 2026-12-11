@@ -268,7 +268,7 @@ async function main() {
   try {
     console.log('Seeding…')
     const data = await seed(stack)
-    const { alex, sam, jo, maya, friday, weekend, rooms } = data
+    const { alex, sam, jo, jon, maya, friday, weekend, rooms } = data
     const browser = await chromium.launch()
     const url = (path) => `${stack.web}${path}`
 
@@ -610,6 +610,100 @@ async function main() {
           return '[role=menu]'
         },
       })
+      // Roles and moderation. Sam is a manager, Priya muted, Jon timed out; Alex is the site admin.
+      const openMembers = async (page) => {
+        if (phone) {
+          await page.getByRole('button', { name: /Channels and rooms/ }).click()
+          await settle(page, 400)
+        }
+        await page.getByRole('button', { name: 'Channel options' }).click()
+        await page.getByRole('menuitem', { name: 'Members' }).click()
+        await settle(page)
+      }
+      await screen('mod: member options (manager)', viewport, {
+        who: sam,
+        path: roomPath(friday, rooms.gameNight),
+        check: { hover: [menuItems] },
+        setup: async (page) => {
+          await openMembers(page)
+          await page.getByRole('button', { name: 'Options for Leo' }).click()
+          await settle(page, 400)
+          return '[role=menu]'
+        },
+      })
+      for (const [label, item] of [
+        ['mod: time out dialog', 'Time out'],
+        ['mod: move dialog', 'Move to'],
+      ]) {
+        await screen(label, viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          setup: async (page) => {
+            await openMembers(page)
+            await page.getByRole('button', { name: 'Options for Leo' }).click()
+            await settle(page, 400)
+            await page.getByRole('menuitem', { name: item }).click()
+            await settle(page)
+            return '[data-choice]'
+          },
+        })
+      }
+      await screen('mod: timed out (chat)', viewport, {
+        who: jon,
+        path: roomPath(friday, rooms.lounge),
+        check: { headers },
+      })
+      await screen('mod: member list hover', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.news),
+        check: { headers, hover: ['[aria-label="Options for Leo"]'] },
+        setup: async (page) => {
+          await page.getByRole('button', { name: 'Show members' }).first().click()
+          await page.getByRole('heading', { name: /Online/ }).waitFor({ timeout: 5000 })
+          await page.getByText('Leo', { exact: true }).last().hover()
+          await settle(page, 300)
+        },
+      })
+      await screen('mod: delete message hover', viewport, {
+        who: sam,
+        path: roomPath(friday, rooms.gameNight),
+        check: { headers },
+        setup: async (page) => {
+          if (phone) return
+          await page.getByText('got it').hover()
+          await settle(page, 300)
+        },
+      })
+      await screen('mod: profile menu', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { hover: [menuItems] },
+        setup: async (page) => {
+          if (phone) {
+            await page.getByRole('button', { name: /Channels and rooms/ }).click()
+            await settle(page, 400)
+          }
+          await page.getByRole('button', { name: /profile menu/ }).click()
+          await settle(page, 400)
+          return '[role=menu]'
+        },
+      })
+      await screen('mod: admin page', viewport, {
+        who: alex,
+        path: '/admin',
+        check: { headers },
+        shot: phone ? 'admin-phone.png' : 'admin.png',
+      })
+      await screen('mod: admin options', viewport, {
+        who: alex,
+        path: '/admin',
+        check: { hover: [menuItems] },
+        setup: async (page) => {
+          await page.getByRole('button', { name: 'Options for Maya' }).click()
+          await settle(page, 400)
+          return '[role=menu]'
+        },
+      })
       for (const [label, item, scopeName] of [
         ['rename channel dialog', 'Rename channel', 'channel'],
         ['invite toast', 'Invite people', 'toast'],
@@ -681,12 +775,16 @@ async function main() {
             await page.getByRole('button', { name: /Channels and rooms/ }).click()
             await settle(page, 400)
           }
-          await page.getByRole('button', { name: /profile and settings/ }).click()
+          // Alex is a site admin: the portrait opens a menu with Settings in it.
+          await page.getByRole('button', { name: /profile menu/ }).click()
+          await page.getByRole('menuitem', { name: 'Settings' }).click()
           await settle(page)
           await page
             .getByRole('switch', { name: 'Push to talk' })
             .click()
             .catch(() => {})
+          // The other switch, pressed too: push to talk is audited on, drawings off.
+          await page.getByRole('switch', { name: 'Drawings on shared screens' }).click()
           await settle(page, 300)
           return '[role=dialog]:not([aria-label="Channels and rooms"])'
         },
@@ -728,7 +826,9 @@ async function main() {
             await page.getByRole('button', { name: /Channels and rooms/ }).click()
             await settle(page, 400)
           }
-          await page.getByRole('button', { name: /profile and settings/ }).click()
+          // Alex is a site admin: the portrait opens a menu with Settings in it.
+          await page.getByRole('button', { name: /profile menu/ }).click()
+          await page.getByRole('menuitem', { name: 'Settings' }).click()
           await settle(page)
           await page.getByRole('textbox', { name: 'Email' }).fill('alex@new.example')
           await page.getByPlaceholder('Current password').first().waitFor({ timeout: 5000 })
@@ -811,6 +911,25 @@ async function main() {
           return '[role=dialog]'
         },
       })
+      // My pen for the screen on the stage (a phone has none): pressed, with someone else's line
+      // on the picture and their name by it.
+      if (!phone)
+        await screen('drawing on a live screen', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          check: { headers, hover: ['[aria-label="Stop drawing"]'] },
+          shot: '22-drawing.png',
+          setup: async (page) => {
+            await joinCall(page)
+            await page.evaluate(() => window.demoCall.share('Leo'))
+            await page.locator('video').waitFor({ timeout: 10000 })
+            await settle(page, 3000)
+            await page.getByRole('button', { name: 'Draw on the screen' }).click()
+            await page.getByRole('button', { name: 'Stop drawing' }).waitFor({ timeout: 5000 })
+            await page.evaluate(() => window.demoCall.draw('Maya', 'ring', [0.9, 0.39], 400))
+            await settle(page, 200)
+          },
+        })
       // Full screen is the stream's box alone, the picture on black, with the stream's bar over it
       // while the pointer moves: in by the button, out and in again by double-click, as in any player.
       await screen('stream in full screen', viewport, {

@@ -104,10 +104,11 @@ const short = (name: string, most: number) => {
  * Share screen again once their picture is there.
  */
 export function CallControls({ compact = false, arrival }: { compact?: boolean; arrival: Stage['arrival'] }) {
-  const { muted, deafened, noiseSuppression, screen } = useVoice()
+  const { muted, deafened, noiseSuppression, screen, held } = useVoice()
   // Icon-only items are 40 px squares: one touch target, and the phone row fits 358 px.
   const square = 'w-10 !px-0'
-  const micOff = muted || deafened
+  // A manager's mute or time-out closes the mic until they lift it: it shows crossed, and rests.
+  const micOff = muted || deafened || !!held
   const off = '!text-(--ts-danger)'
   // My stream counts once its turn has let it in: until then the button is still starting it.
   const sharing = screen && !arrival.mine
@@ -162,8 +163,11 @@ export function CallControls({ compact = false, arrival }: { compact?: boolean; 
         className="!font-medium !text-(--ts-text) [--glass-tint:#ffffff]"
       >
         <GlassButtonGroupItem
-          aria-label={micOff ? 'Unmute' : 'Mute'}
+          aria-label={
+            held ? (held === 'muted' ? 'Muted by a manager' : 'Timed out') : micOff ? 'Unmute' : 'Mute'
+          }
           aria-pressed={micOff}
+          disabled={!!held}
           onClick={() => voice.setMuted(!micOff)}
           className={`${square} ${micOff ? off : ''}`}
         >
@@ -223,6 +227,8 @@ export function CallControls({ compact = false, arrival }: { compact?: boolean; 
         successLabel={guest ? guestLabel : sharing ? 'Stopped' : 'Sharing'}
         icon={<NudgeArrow />}
         aria-label={guest ? `${guest} is sharing their screen` : sharing ? 'Stop sharing' : 'Share screen'}
+        // Timed out: listen only, no share (someone else's stream still comes in with its turn).
+        disabled={held === 'timed-out' && !guest}
         onAction={act}
         onActionError={(error) => {
           if (!cancelled(error))
