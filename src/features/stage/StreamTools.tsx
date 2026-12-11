@@ -9,6 +9,7 @@ import { Icon } from '@/components/Icon'
 import { ScreenModeMenu } from './ScreenModeMenu'
 import type { Stage } from './useStage'
 import { VolumePopover } from './VolumePopover'
+import { WatchQualityMenu } from './WatchQualityMenu'
 
 /** A quiet icon button, as the panels' "…" buttons are. `size-8` beside text, `size-10` on a phone. */
 const tool =
@@ -16,7 +17,8 @@ const tool =
 
 /**
  * What you can do with the stream on the stage, beside its title: over your own screen, how it
- * is sent; over someone else's, how loud its sound is for you (when it has any); and full screen.
+ * is sent; over someone else's, how much of it you take and how loud its sound is for you (when it
+ * has any); and full screen.
  * In full screen they are in the bar over the picture (`within` is that screen, for their popups).
  */
 export function StreamTools({
@@ -37,7 +39,8 @@ export function StreamTools({
   const size = compact ? 'size-10' : 'size-8'
   return (
     <>
-      {hero.isLocal && !compact && <ScreenModeMenu within={within} />}
+      {/* A phone has no room for either word; held upright it is sent the lighter picture anyway. */}
+      {!compact && (hero.isLocal ? <ScreenModeMenu within={within} /> : <WatchQualityMenu within={within} />)}
       <span className="flex items-center gap-1 empty:hidden">
         {!hero.isLocal && hero.audio && (
           <VolumePopover
