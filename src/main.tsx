@@ -11,25 +11,34 @@ import {
   GlassToaster,
   GlassToastTitle,
 } from '@/components/liquid-glass/glass-toast'
+import { relayOnly, setRelayOnly } from '@/features/voice/connectionPath'
 import { voice } from '@/features/voice/session'
 import './index.css'
 
-// Dev builds only: `teamspoken.screenStats()` in the console prints how my share is being sent,
-// `teamspoken.noiseStats()` what is cleaning my mic and what it costs.
-if (import.meta.env.DEV) {
-  Object.assign(window, {
-    teamspoken: {
-      noiseStats: () => voice.noiseStats(),
-      screenStats: async () => {
-        const stats = await voice.screenStats()
-        if (!stats) return 'Not sharing a screen.'
-        const { layers, ...share } = stats
-        console.table(layers)
-        return share
-      },
+// Checks for a real call, typed in the browser console (production too: they only read this
+// tab's own call, and the launch-day tests run on the live server):
+//   teamspoken.screenStats()     how my share is being sent
+//   teamspoken.noiseStats()      what is cleaning my mic and what it costs
+//   teamspoken.connection()      direct or through the relay, and the round trip
+//   teamspoken.relayOnly(true)   force the relay from the next join on; false turns it off
+Object.assign(window, {
+  teamspoken: {
+    noiseStats: () => voice.noiseStats(),
+    screenStats: async () => {
+      const stats = await voice.screenStats()
+      if (!stats) return 'Not sharing a screen.'
+      const { layers, ...share } = stats
+      console.table(layers)
+      return share
     },
-  })
-}
+    connection: async () => (await voice.connectionPath()) ?? 'Not in a call.',
+    relayOnly: (on?: boolean) => {
+      if (on !== undefined) setRelayOnly(on)
+      const now = relayOnly()
+      return now ? 'Relay only: on. Leave and join voice again to use it.' : 'Relay only: off.'
+    },
+  },
+})
 
 const queryClient = new QueryClient({
   defaultOptions: {
