@@ -1,6 +1,8 @@
-import { request } from './client'
+import { request, upload } from './client'
 import type {
   CreatedInvite,
+  Features,
+  FileInfo,
   Invite,
   InviteCheck,
   Member,
@@ -74,8 +76,24 @@ export const api = {
     if (before) query.set('before', before)
     return request<MessagePage>('GET', `/rooms/${roomId}/messages?${query}`)
   },
-  sendMessage: async (roomId: string, body: string) =>
-    (await request<{ message: Message }>('POST', `/rooms/${roomId}/messages`, { body })).message,
+  sendMessage: async (roomId: string, message: { body: string; fileId?: string }) =>
+    (await request<{ message: Message }>('POST', `/rooms/${roomId}/messages`, message)).message,
+
+  // Images and voice messages
+  features: () => request<Features>('GET', '/features'),
+  /** Uploads one file to a room; it shows up for the others once a message carries it. */
+  uploadFile: async (
+    roomId: string,
+    blob: Blob,
+    type: string,
+    size: { width?: number; height?: number; durationMs?: number },
+    signal?: AbortSignal,
+  ) => {
+    const query = new URLSearchParams()
+    for (const [key, value] of Object.entries(size)) if (value) query.set(key, String(Math.round(value)))
+    const suffix = query.size ? `?${query}` : ''
+    return (await upload<{ file: FileInfo }>(`/rooms/${roomId}/files${suffix}`, blob, type, signal)).file
+  },
   /** "Is typing" for the others in the channel. */
   typing: (roomId: string) => request<null>('POST', `/rooms/${roomId}/typing`),
 

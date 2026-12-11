@@ -1,11 +1,13 @@
 import { HashtagIcon } from '@hugeicons/core-free-icons'
-import { canManage, hasVoice, useMemberMap } from '@/api/queries'
+import { type DragEvent, useState } from 'react'
+import { canManage, hasVoice, useFeatures, useMemberMap } from '@/api/queries'
 import type { MyChannel, Room } from '@/api/types'
 import { Icon } from '@/components/Icon'
 import { Panel } from '@/components/Panel'
 import { MembersToggle } from '@/features/members/MemberList'
 import { HideChat } from '@/features/shell/ChatToggle'
-import { Composer, LockedNotice } from './Composer'
+import { Composer, firstImage, LockedNotice } from './Composer'
+import { attachImage } from './files/pending'
 import { MessageList } from './MessageList'
 import { RoomMenu } from './RoomMenu'
 import { TypingLine } from './TypingLine'
@@ -54,15 +56,40 @@ export function ChatPanel({
 export function ChatBody({ channel, room }: { channel: MyChannel; room: Room }) {
   const members = useMemberMap(channel.id)
   const admin = canManage(channel.role)
+  const canWrite = room.chatEnabled || admin
+  const features = useFeatures().data
+  const [dropping, setDropping] = useState(false)
+  /** Files dragged anywhere over the chat can be dropped into it, when images are on. */
+  const takesFiles = (event: DragEvent) =>
+    canWrite && features?.files === true && event.dataTransfer.types.includes('Files')
   return (
-    <>
+    // biome-ignore lint/a11y/noStaticElementInteractions: a drop target; the field's image button does the same by keyboard.
+    <div
+      className="contents"
+      onDragOver={(event) => {
+        if (!takesFiles(event)) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'copy'
+        setDropping(true)
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false)
+      }}
+      onDrop={(event) => {
+        setDropping(false)
+        if (!takesFiles(event) || !features) return
+        event.preventDefault()
+        const image = firstImage(event.dataTransfer.files)
+        if (image) void attachImage(room.id, image, features.maxBytes.image)
+      }}
+    >
       <MessageList room={room} members={members} />
       <TypingLine roomId={room.id} members={members} />
-      {room.chatEnabled || admin ? (
-        <Composer roomId={room.id} roomName={room.name} adminOnly={!room.chatEnabled} />
+      {canWrite ? (
+        <Composer roomId={room.id} roomName={room.name} adminOnly={!room.chatEnabled} dropping={dropping} />
       ) : (
         <LockedNotice />
       )}
-    </>
+    </div>
   )
 }

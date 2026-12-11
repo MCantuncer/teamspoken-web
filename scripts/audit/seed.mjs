@@ -3,6 +3,7 @@
 // second channel with the edge cases (a long room name, a long nickname, a long history, a message
 // with no spaces, a multi-line message).
 import { createHash, createHmac } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -33,6 +34,18 @@ export class Client {
       if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${text}`)
       return data
     }
+  }
+
+  /** Uploads a fixture file's bytes to a room (`POST /rooms/:id/files`), returning its id. */
+  async upload(roomId, fixture, type, query) {
+    const response = await fetch(`${this.api}/rooms/${roomId}/files?${new URLSearchParams(query)}`, {
+      method: 'POST',
+      headers: { 'content-type': type, cookie: this.cookie },
+      body: readFileSync(new URL(`./fixtures/${fixture}`, import.meta.url)),
+    })
+    const text = await response.text()
+    if (!response.ok) throw new Error(`upload ${fixture}: ${response.status} ${text}`)
+    return JSON.parse(text).file.id
   }
 
   get = (path) => this.request('GET', path)
@@ -128,6 +141,13 @@ export async function seed({ api, ownerInviteCode, webhook }) {
   await alex.patch(`/rooms/${movies.id}`, { chatEnabled: false })
   await alex.post(`/rooms/${news.id}/messages`, { body: 'Game night moves to Saturday this week.' })
   await maya.post(`/rooms/${news.id}/messages`, { body: 'Noted, I will bring the extra controller.' })
+  // An image and a voice message, when the API keeps files (the audit runs it with FILES_STORE=memory).
+  if ((await alex.get('/features')).files) {
+    const board = await alex.upload(news.id, 'board.webp', 'image/webp', { width: 960, height: 600 })
+    await alex.post(`/rooms/${news.id}/messages`, { body: 'The bracket for Saturday.', fileId: board })
+    const voice = await maya.upload(news.id, 'voice.webm', 'audio/webm', { durationMs: 4000 })
+    await maya.post(`/rooms/${news.id}/messages`, { fileId: voice })
+  }
 
   // Who is in each call (the brief: Game night 3 before you join, Lounge 2, Study 1, Movies empty).
   for (const [room, people] of [

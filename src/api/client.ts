@@ -56,6 +56,31 @@ export async function request<T>(method: Method, path: string, body?: unknown): 
   return data as T
 }
 
+/**
+ * Sends a file's bytes as the body, with its type as `Content-Type` (`POST /rooms/:id/files`).
+ * A form on another site cannot send these types without CORS, so the JSON rule is not needed.
+ */
+export async function upload<T>(path: string, blob: Blob, type: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json', 'Content-Type': type },
+    body: blob,
+    signal,
+  })
+  let data: unknown = null
+  try {
+    data = await response.json()
+  } catch {
+    // An empty or non-JSON answer (a proxy's error page): the status says enough.
+  }
+  if (!response.ok) {
+    const { message, code } = errorMessage(data, response.statusText || `HTTP ${response.status}`)
+    throw new ApiError(response.status, message, code)
+  }
+  return data as T
+}
+
 export const isUnauthorized = (error: unknown) => error instanceof ApiError && error.status === 401
 
 export const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404
