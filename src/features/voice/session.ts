@@ -24,8 +24,11 @@ import {
 } from './noiseFilter'
 import {
   chooseCodec,
+  describeEncoder,
   type EncoderAnswer,
-  H264_QUESTION,
+  h264ContentTypes,
+  h264Question,
+  hardwareAnswer,
   LOW_LAYER_FRAME,
   type OutboundVideo,
   SCREEN_AUDIO_BITRATE,
@@ -162,7 +165,11 @@ const NOISE_FILTER_HOLD_MS = 4000
 /** Does this device encode H.264 in hardware? Null when the browser cannot say. */
 async function askH264(): Promise<EncoderAnswer> {
   try {
-    return await navigator.mediaCapabilities.encodingInfo(H264_QUESTION)
+    const codecs = RTCRtpSender.getCapabilities('video')?.codecs ?? []
+    const questions = h264ContentTypes(codecs).map(h264Question)
+    return hardwareAnswer(
+      await Promise.all(questions.map((question) => navigator.mediaCapabilities.encodingInfo(question))),
+    )
   } catch {
     return null
   }
@@ -254,6 +261,8 @@ class VoiceSession {
   private lk: LiveKit | null = null
   /** Decided when the call connects, so Share screen can go straight to the browser's picker. */
   private screenCodec: ScreenCodec = 'vp8'
+  /** What the browser said about encoding H.264 on this device, kept for `screenStats()`. */
+  private h264: EncoderAnswer = null
   private screenTimer: ReturnType<typeof setInterval> | undefined
   /** The mode and source height the sender's parameters were last set for. */
   private screenApplied: { mode: ScreenMode; lines: number } | null = null
@@ -365,6 +374,7 @@ class VoiceSession {
       this.set({ status: 'connected' })
       this.modelFrom = performance.now() + NOISE_FILTER_HOLD_MS
       void askH264().then((answer) => {
+        this.h264 = answer
         this.screenCodec = chooseCodec(answer)
       })
       // Ready before the first line someone draws.
@@ -911,6 +921,7 @@ class VoiceSession {
     return {
       mode,
       codecAskedFor: this.screenCodec,
+      h264OnThisDevice: describeEncoder(this.h264),
       hint: track.mediaStreamTrack.contentHint,
       capture: `${width ?? 0}x${height ?? 0}, up to ${Math.round(frameRate ?? 0)} fps`,
       ...share,

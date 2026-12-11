@@ -157,6 +157,26 @@ test('an encoder that sends fewer frames than it is given is dropping them', () 
   )
 })
 
+test('a software encoder is named beside a fault, since it shares the processor with a game', () => {
+  const software = (frames: number) =>
+    HEALTHY.map((entry) =>
+      entry.id === 'out-h'
+        ? {
+            ...entry,
+            encoderImplementation: 'libvpx',
+            powerEfficientEncoder: false,
+            counters: { framesEncoded: frames, bytesSent: 1_000_000, totalEncodeTime: 0.9 },
+          }
+        : entry,
+    )
+  assert.match(
+    readShare(shareNumbers(...reads(software(28))), 60),
+    /sending 28 frames.*The encoder is software \(libvpx\)/,
+  )
+  // With nothing wrong, software is not worth a sentence.
+  assert.doesNotMatch(readShare(shareNumbers(...reads(software(60))), 60), /software/)
+})
+
 const ARRIVING: Entry[] = [
   H264,
   {

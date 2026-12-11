@@ -93,7 +93,8 @@ On a real call, two commands in the browser console say where a choppy stream lo
 (`src/features/voice/streamNumbers.ts`). Each reads the browser's counters twice, a second apart,
 so it takes a second and every rate is measured.
 
-- `teamspoken.screenStats()`, where the screen is shared: the frames a second the browser
+- `teamspoken.screenStats()`, where the screen is shared: whether this device offers H.264 in
+  hardware (`h264OnThisDevice`), the frames a second the browser
   captures, what the line can carry up, and a row per layer with its size, frames and kbit/s
   sent, the encoder, whether it is hardware, the milliseconds it spends on a frame, and what
   limits it (`cpu`, `bandwidth` or `none`).

@@ -126,17 +126,52 @@ export function chooseCodec(h264: EncoderAnswer): ScreenCodec {
   return h264?.supported && h264.powerEfficient ? 'h264' : 'vp8'
 }
 
+/** A codec this browser can send, as `RTCRtpSender.getCapabilities('video')` lists it. */
+export type SendCodec = { mimeType: string; sdpFmtpLine?: string }
+
+/** Constrained Baseline in single NAL unit and fragmented packets: what a call negotiates. */
+const H264_AS_SENT = 'level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f'
+
+/**
+ * The H.264 formats to ask `encodingInfo` about: the Baseline ones this browser sends, written
+ * with their parameters as a call writes them. The bare type "video/H264" must not be asked. With
+ * no parameters it means packetization mode 0, which Chromium's hardware encoders do not offer
+ * and its software encoder does, so the answer was "not power efficient" on every device and
+ * every share went out as VP8 in software, with a game running beside it.
+ */
+export function h264ContentTypes(codecs: readonly SendCodec[]): string[] {
+  const sent = codecs
+    .filter((codec) => codec.mimeType.toLowerCase() === 'video/h264')
+    .map((codec) => codec.sdpFmtpLine ?? '')
+    .filter((line) => /packetization-mode=1/.test(line) && /profile-level-id=42/i.test(line))
+  return [...new Set(sent.length > 0 ? sent : [H264_AS_SENT])].map((line) => `video/H264;${line}`)
+}
+
 /** The question for `encodingInfo`: the heaviest thing a share asks of the encoder. */
-export const H264_QUESTION = {
-  type: 'webrtc',
-  video: {
-    contentType: 'video/H264',
-    width: 1920,
-    height: 1080,
-    bitrate: SCREEN_PROFILES.smooth.top.maxBitrate,
-    framerate: SCREEN_PROFILES.smooth.top.maxFramerate,
-  },
-} as const
+export function h264Question(contentType: string) {
+  return {
+    type: 'webrtc',
+    video: {
+      contentType,
+      width: 1920,
+      height: 1080,
+      bitrate: SCREEN_PROFILES.smooth.top.maxBitrate,
+      framerate: SCREEN_PROFILES.smooth.top.maxFramerate,
+    },
+  } as const
+}
+
+/** The answer in words, for `teamspoken.screenStats()`. */
+export function describeEncoder(h264: EncoderAnswer) {
+  if (!h264) return 'the browser cannot say'
+  if (!h264.supported) return 'not offered'
+  return h264.powerEfficient ? 'hardware' : 'software only'
+}
+
+/** One answer for several formats: hardware for any of them is hardware. */
+export function hardwareAnswer(answers: readonly EncoderAnswer[]): EncoderAnswer {
+  return answers.find((answer) => answer?.supported && answer.powerEfficient) ?? answers[0] ?? null
+}
 
 /** What is leaving this device for the people watching, as measured. */
 export type SentScreen = { width: number; height: number; fps: number | null }

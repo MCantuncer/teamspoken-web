@@ -2,6 +2,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   chooseCodec,
+  describeEncoder,
+  h264ContentTypes,
+  h264Question,
+  hardwareAnswer,
   isScreenMode,
   isWatchQuality,
   SCREEN_CAPTURE,
@@ -112,6 +116,78 @@ test('only the two modes are modes', () => {
   assert.ok(isScreenMode('crisp'))
   assert.ok(!isScreenMode('sharp'))
   assert.ok(!isScreenMode(undefined))
+})
+
+/** What Chromium lists as sendable, in its order: hardware and software formats alike. */
+const CHROMIUM_SENDS = [
+  { mimeType: 'video/VP8' },
+  { mimeType: 'video/rtx' },
+  {
+    mimeType: 'video/H264',
+    sdpFmtpLine: 'level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42001f',
+  },
+  {
+    mimeType: 'video/H264',
+    sdpFmtpLine: 'level-asymmetry-allowed=1;packetization-mode=0;profile-level-id=42001f',
+  },
+  {
+    mimeType: 'video/H264',
+    sdpFmtpLine: 'level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f',
+  },
+  {
+    mimeType: 'video/H264',
+    sdpFmtpLine: 'level-asymmetry-allowed=1;packetization-mode=0;profile-level-id=42e01f',
+  },
+  {
+    mimeType: 'video/H264',
+    sdpFmtpLine: 'level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=4d001f',
+  },
+  {
+    mimeType: 'video/H264',
+    sdpFmtpLine: 'level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f',
+  },
+  { mimeType: 'video/VP9', sdpFmtpLine: 'profile-id=0' },
+]
+
+test('H.264 is asked about as the browser sends it: Baseline, packetization mode 1, each once', () => {
+  assert.deepEqual(h264ContentTypes(CHROMIUM_SENDS), [
+    'video/H264;level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42001f',
+    'video/H264;level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f',
+  ])
+})
+
+test('the bare type is never asked: it means a packet mode only the software encoder has', () => {
+  for (const codecs of [CHROMIUM_SENDS, [], [{ mimeType: 'video/H264' }], [{ mimeType: 'video/VP8' }]])
+    for (const type of h264ContentTypes(codecs)) assert.match(type, /^video\/H264;.*packetization-mode=1/)
+  // A browser that lists nothing usable is still asked the one format every call can negotiate.
+  assert.deepEqual(h264ContentTypes([]), [
+    'video/H264;level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f',
+  ])
+})
+
+test('the question is the heaviest a share asks: 1080p at 60 frames and 8 Mbit/s, in a call', () => {
+  const type = 'video/H264;packetization-mode=1;profile-level-id=42e01f'
+  assert.deepEqual(h264Question(type), {
+    type: 'webrtc',
+    video: { contentType: type, width: 1920, height: 1080, bitrate: 8_000_000, framerate: 60 },
+  })
+})
+
+test('hardware for any of the formats is hardware; with none, the first answer stands', () => {
+  const software = { supported: true, powerEfficient: false }
+  const hardware = { supported: true, powerEfficient: true }
+  assert.equal(hardwareAnswer([software, hardware]), hardware)
+  assert.equal(hardwareAnswer([software, { supported: false, powerEfficient: true }]), software)
+  assert.equal(hardwareAnswer([]), null)
+  assert.equal(chooseCodec(hardwareAnswer([software, hardware])), 'h264')
+  assert.equal(chooseCodec(hardwareAnswer([software, software])), 'vp8')
+})
+
+test('the answer is said in words for the console', () => {
+  assert.equal(describeEncoder({ supported: true, powerEfficient: true }), 'hardware')
+  assert.equal(describeEncoder({ supported: true, powerEfficient: false }), 'software only')
+  assert.equal(describeEncoder({ supported: false, powerEfficient: false }), 'not offered')
+  assert.equal(describeEncoder(null), 'the browser cannot say')
 })
 
 test('a viewer takes a stream in Full or in Light, and nothing else is a choice', () => {
