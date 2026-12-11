@@ -48,8 +48,8 @@ export function NewAccountForm({ action, pending, isPending, error, describe, on
     event.currentTarget.querySelector<HTMLInputElement>(`#${short}`)?.focus()
   }
   const code = error ? errorCode(error) : undefined
-  const failed: Field | null =
-    code === 'nickname_taken' ? 'nickname' : code === 'email_taken' ? 'email' : null
+  // Nicknames are shared freely; only an email can be taken.
+  const failed: Field | null = code === 'email_taken' ? 'email' : null
   const wrong = tooShort ?? failed
   const problem = tooShort
     ? {
@@ -58,11 +58,9 @@ export function NewAccountForm({ action, pending, isPending, error, describe, on
         password: `Use at least ${PASSWORD_MIN} characters for your password.`,
       }[tooShort]
     : error
-      ? code === 'nickname_taken'
-        ? 'That nickname is taken. Try another.'
-        : code === 'email_taken'
-          ? 'That email already has an account. Log in instead.'
-          : (describe?.(error) ?? describeAuthError(error))
+      ? code === 'email_taken'
+        ? 'That email already has an account. Log in instead.'
+        : (describe?.(error) ?? describeAuthError(error))
       : null
 
   return (
