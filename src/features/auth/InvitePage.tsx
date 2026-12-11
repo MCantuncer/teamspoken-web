@@ -1,20 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, errorCode } from '@/api/client'
 import { api } from '@/api/endpoints'
 import { keys, upsertChannel, useMe } from '@/api/queries'
-import { fieldClass } from '@/components/Dialog'
 import { GlassButton } from '@/components/liquid-glass'
 import { markClass } from '@/features/dock/ChannelMark'
-import { CenteredCard, FormProblem, inlineLink, primaryButton } from './CenteredCard'
-import { describeAuthError } from './errors'
-import { PASSWORD_MIN, PasswordInput } from './PasswordInput'
-
-const NICKNAME_MIN = 2
-const NICKNAME_MAX = 32
-
-type Field = 'nickname' | 'email' | 'password'
+import { CenteredCard, inlineLink, primaryButton } from './CenteredCard'
+import { type NewAccount, NewAccountForm } from './NewAccountForm'
 
 /**
  * `/invite/:code`: names the channel; a new user picks a nickname and a password, a signed-in
@@ -25,10 +17,6 @@ export function InvitePage() {
   const navigate = useNavigate()
   const client = useQueryClient()
   const me = useMe()
-  const [nickname, setNickname] = useState('')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [tooShort, setTooShort] = useState<Field | null>(null)
 
   const invite = useQuery({
     queryKey: ['invite', code],
@@ -37,7 +25,7 @@ export function InvitePage() {
   })
 
   const join = useMutation({
-    mutationFn: () => api.join(code, { nickname: nickname.trim(), email: email.trim(), password }),
+    mutationFn: (account: NewAccount) => api.join(code, account),
     onSuccess: ({ user, channel }) => {
       client.setQueryData(keys.me, user)
       void client.invalidateQueries({ queryKey: keys.me })
@@ -117,45 +105,6 @@ export function InvitePage() {
     )
   }
 
-  // The button stays live (a greyed-out one reads as a broken page); a short field gets a line.
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const short: Field | null =
-      [...nickname.trim()].length < NICKNAME_MIN
-        ? 'nickname'
-        : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
-          ? 'email'
-          : [...password].length < PASSWORD_MIN
-            ? 'password'
-            : null
-    setTooShort(short)
-    if (!short) return join.mutate()
-    event.currentTarget.querySelector<HTMLInputElement>(`#${short}`)?.focus()
-  }
-  const failed: Field | null = join.isError
-    ? errorCode(join.error) === 'nickname_taken'
-      ? 'nickname'
-      : errorCode(join.error) === 'email_taken'
-        ? 'email'
-        : null
-    : null
-  const wrong = tooShort ?? failed
-  const problem = tooShort
-    ? {
-        nickname: `Use at least ${NICKNAME_MIN} characters for your nickname.`,
-        email: 'Enter a valid email.',
-        password: `Use at least ${PASSWORD_MIN} characters for your password.`,
-      }[tooShort]
-    : join.isError
-      ? errorCode(join.error) === 'nickname_taken'
-        ? 'That nickname is taken. Try another.'
-        : errorCode(join.error) === 'email_taken'
-          ? 'That email already has an account. Log in instead.'
-          : errorCode(join.error) === 'invalid_invite'
-            ? 'This invite was just used up. Ask for a fresh link.'
-            : describeAuthError(join.error)
-      : null
-
   return (
     <CenteredCard
       lead={lead}
@@ -163,67 +112,16 @@ export function InvitePage() {
       title={`Join ${channel.name}`}
       description="Pick the name people will see. Your email and password are how you log in."
     >
-      <form className="flex flex-col gap-3" noValidate onSubmit={submit}>
-        <label htmlFor="nickname" className="sr-only">
-          Nickname
-        </label>
-        <input
-          id="nickname"
-          className={fieldClass}
-          required
-          // biome-ignore lint/a11y/noAutofocus: the page's one field, its one task.
-          autoFocus
-          autoComplete="nickname"
-          minLength={NICKNAME_MIN}
-          maxLength={NICKNAME_MAX}
-          placeholder="Your nickname"
-          value={nickname}
-          onChange={(event) => {
-            setNickname(event.target.value)
-            setTooShort(null)
-          }}
-          aria-invalid={wrong === 'nickname' ? true : undefined}
-          aria-describedby={problem ? 'join-error' : undefined}
-        />
-        <label htmlFor="email" className="sr-only">
-          Email
-        </label>
-        <input
-          id="email"
-          type="email"
-          className={fieldClass}
-          autoComplete="username"
-          inputMode="email"
-          maxLength={254}
-          placeholder="Email"
-          value={email}
-          onChange={(event) => {
-            setEmail(event.target.value)
-            setTooShort(null)
-          }}
-          aria-invalid={wrong === 'email' ? true : undefined}
-          aria-describedby={problem ? 'join-error' : undefined}
-        />
-        <label htmlFor="password" className="sr-only">
-          Password
-        </label>
-        <PasswordInput
-          id="password"
-          autoComplete="new-password"
-          placeholder={`Password, ${PASSWORD_MIN}+ characters`}
-          value={password}
-          onChange={(event) => {
-            setPassword(event.target.value)
-            setTooShort(null)
-          }}
-          aria-invalid={wrong === 'password' ? true : undefined}
-          aria-describedby={problem ? 'join-error' : undefined}
-        />
-        {problem && <FormProblem id="join-error">{problem}</FormProblem>}
-        <GlassButton type="submit" material="tinted" className={primaryButton} disabled={join.isPending}>
-          {join.isPending ? 'Joining…' : 'Join'}
-        </GlassButton>
-      </form>
+      <NewAccountForm
+        action="Join"
+        pending="Joining…"
+        isPending={join.isPending}
+        error={join.error}
+        describe={(error) =>
+          errorCode(error) === 'invalid_invite' ? 'This invite was just used up. Ask for a fresh link.' : null
+        }
+        onSubmit={(account) => join.mutate(account)}
+      />
       <p className="text-[13px] leading-5 text-(--ts-text-3)">
         Already have an account?{' '}
         <Link

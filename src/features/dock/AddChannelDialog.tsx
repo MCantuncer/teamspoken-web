@@ -1,6 +1,9 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { useChannelMutations } from '@/api/queries'
+import { errorCode } from '@/api/client'
+import { api } from '@/api/endpoints'
+import { keys, useChannelMutations, useMe } from '@/api/queries'
 import {
   DialogCancel,
   DialogContent,
@@ -12,6 +15,7 @@ import {
 } from '@/components/Dialog'
 import { GlassDialog } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
+import { textAction } from '@/features/auth/CenteredCard'
 import type { DialogController } from '@/lib/dialog'
 
 /** The code from a pasted invite: a whole link (`…/invite/<code>`) or the code alone. */
@@ -29,6 +33,8 @@ const secondary =
 export function AddChannelDialog({ controller }: { controller: DialogController }) {
   const { create, accept } = useChannelMutations()
   const navigate = useNavigate()
+  const client = useQueryClient()
+  const account = useMe().data?.account
   const [name, setName] = useState('')
   const [invite, setInvite] = useState('')
   const [inviteError, setInviteError] = useState<string | null>(null)
@@ -37,7 +43,18 @@ export function AddChannelDialog({ controller }: { controller: DialogController 
     setName('')
     setInvite('')
     setInviteError(null)
+    // The email may have been confirmed since, from a phone's mail app say.
+    void client.invalidateQueries({ queryKey: keys.me })
   }
+
+  const resend = useMutation({
+    mutationFn: api.resendVerification,
+    onSuccess: ({ sent }) =>
+      sent
+        ? toast.success('Link sent', { description: `Check ${account?.email}.` })
+        : toast.info('Link already sent', { description: 'Wait a minute before asking again.' }),
+    onError: (error) => toast.error('Link not sent', { description: error.message }),
+  })
 
   const createChannel = (event: FormEvent) => {
     event.preventDefault()
@@ -48,7 +65,10 @@ export function AddChannelDialog({ controller }: { controller: DialogController 
         controller.setOpen(false)
         navigate(`/c/${channel.id}`)
       },
-      onError: (error) => toast.error('Channel not created', { description: error.message }),
+      onError: (error) => {
+        if (errorCode(error) === 'email_unconfirmed') void client.invalidateQueries({ queryKey: keys.me })
+        toast.error('Channel not created', { description: error.message })
+      },
     })
   }
 
@@ -74,29 +94,51 @@ export function AddChannelDialog({ controller }: { controller: DialogController 
       <DialogContent>
         <DialogTitle>Add a channel</DialogTitle>
         <DialogDescription>Start a new one for a group, or join one you were invited to.</DialogDescription>
-        <form className="flex flex-col gap-2" onSubmit={createChannel}>
-          <label htmlFor="new-channel" className="text-[13px] text-(--ts-text-2)">
-            Create a channel
-          </label>
-          <div className="flex gap-2">
-            <input
-              id="new-channel"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Channel name"
-              maxLength={50}
-              autoComplete="off"
-              className={fieldClass}
-            />
-            <button
-              type="submit"
-              disabled={!name.trim() || create.isPending}
-              className={`${secondary} ${mainAnswer}`}
-            >
-              Create
-            </button>
+        {account && !account.emailVerified ? (
+          // Anyone can sign up, so a channel of one's own waits for a confirmed email.
+          <div className="flex flex-col gap-2">
+            <p className="text-[13px] text-(--ts-text-2)">Create a channel</p>
+            <p className="text-[13px] leading-5 text-(--ts-text-3)">
+              {account.email
+                ? `Confirm your email first. The link went to ${account.email}.`
+                : 'Add an email in Settings and confirm it first.'}
+            </p>
+            {account.email && (
+              <button
+                type="button"
+                disabled={resend.isPending}
+                onClick={() => resend.mutate()}
+                className={textAction}
+              >
+                Send link again
+              </button>
+            )}
           </div>
-        </form>
+        ) : (
+          <form className="flex flex-col gap-2" onSubmit={createChannel}>
+            <label htmlFor="new-channel" className="text-[13px] text-(--ts-text-2)">
+              Create a channel
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="new-channel"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="Channel name"
+                maxLength={50}
+                autoComplete="off"
+                className={fieldClass}
+              />
+              <button
+                type="submit"
+                disabled={!name.trim() || create.isPending}
+                className={`${secondary} ${mainAnswer}`}
+              >
+                Create
+              </button>
+            </div>
+          </form>
+        )}
         <div aria-hidden className="h-px bg-white/[0.08]" />
         <form className="flex flex-col gap-2" onSubmit={join}>
           <label htmlFor="invite-link" className="text-[13px] text-(--ts-text-2)">
