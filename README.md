@@ -87,7 +87,7 @@ the desk, a fan, a street.
   the browser's own suppression instead and a notice saying so. Too slow lasts until the page is
   loaded again; a failed load is tried again on the next call.
 - **Serving it.** The page's Content-Security-Policy needs `'wasm-unsafe-eval'` in `script-src`
-  to compile the engine; the `Caddyfile` has it, and compresses the engine.
+  to compile the engine; the `Caddyfile` has it, and serves the engine precompressed (2.8 MB).
 
 On a real call, `teamspoken.noiseStats()` in the console of a dev build prints what is cleaning
 your mic (`model`, `browser` or `off`), the delay it adds, and what the model costs on your
@@ -95,16 +95,16 @@ device as a share of real time.
 
 ## Scripts
 
-| Script                      | What it does                                                   |
-| --------------------------- | -------------------------------------------------------------- |
-| `pnpm dev`                  | Vite dev server                                                |
-| `pnpm dev:demo`             | the same, with the demo call in place of a media server        |
-| `pnpm build`                | type check (`tsc --noEmit`, TypeScript 7) and production build |
-| `pnpm typecheck`            | type check only                                                |
-| `pnpm test`                 | unit tests (`node --test`, the screen share arithmetic)        |
-| `pnpm lint` / `pnpm format` | Biome check / fix and format                                   |
-| `pnpm preview`              | serve the build                                                |
-| `pnpm audit:layout`         | layout audit of every screen and state (see below)             |
+| Script                      | What it does                                               |
+| --------------------------- | ---------------------------------------------------------- |
+| `pnpm dev`                  | Vite dev server                                            |
+| `pnpm dev:demo`             | the same, with the demo call in place of a media server    |
+| `pnpm build`                | type check, production build, precompress, first-load size |
+| `pnpm typecheck`            | type check only                                            |
+| `pnpm test`                 | unit tests (`node --test`, the screen share arithmetic)    |
+| `pnpm lint` / `pnpm format` | Biome check / fix and format                               |
+| `pnpm preview`              | serve the build                                            |
+| `pnpm audit:layout`         | layout audit of every screen and state (see below)         |
 
 ## Layout audit
 
@@ -147,6 +147,12 @@ files under `/assets/` are cached for a year, the app shell is revalidated on
 every load so a release reaches people on their next visit, every app route
 gets the shell, and the security headers (a Content-Security-Policy that only
 allows the app's own files plus the LiveKit host in `RTC_DOMAIN`) are set here.
+
+`pnpm build` ends with `scripts/precompress.mjs`: it writes Brotli, zstd and
+gzip copies of every built file that compresses, which Caddy serves as they are
+(no compression work per request, and 15 to 20 percent smaller than on the
+fly), then prints what a first visit downloads against a 360 KB budget. Over
+budget is a warning, so a release is never blocked by it.
 
 TLS and the `/api` proxy belong to the reverse proxy in front of it. The whole
 setup for one server is in `teamspoken-api`: `docs/DEPLOYMENT.md`.
