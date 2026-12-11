@@ -21,6 +21,8 @@ type Props = {
   shape?: string
   /** The trigger's own look, in place of the quiet highlight a chip gets. */
   className?: string
+  /** Where the popup is put in the page: the element in full screen, so it shows there. */
+  within?: HTMLElement | null
 }
 
 /**
@@ -35,6 +37,7 @@ export function VolumePopover({
   children,
   shape = 'rounded-full',
   className = 'hover:bg-white/[0.04]',
+  within,
 }: Props) {
   const [volume, setVolume] = useState(() =>
     Math.round((stream ? voice.getStreamVolume(userId) : voice.getVolume(userId)) * 100),
@@ -54,6 +57,7 @@ export function VolumePopover({
         {typeof children === 'function' ? children(volume) : children}
       </PopoverTrigger>
       <PopoverContent
+        container={within ?? undefined}
         side={stream ? 'bottom' : 'top'}
         align={stream ? 'end' : 'center'}
         sideOffset={8}
