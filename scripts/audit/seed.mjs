@@ -62,7 +62,13 @@ export class Client {
 
 async function join(api, code, nickname) {
   const client = new Client(api)
-  const { user, channel } = await client.post('/auth/join', { code, nickname })
+  const email = `${nickname.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@example.com`
+  const { user, channel } = await client.post('/auth/join', {
+    code,
+    nickname,
+    email,
+    password: 'a strong password',
+  })
   client.user = user
   client.channel = channel
   return client

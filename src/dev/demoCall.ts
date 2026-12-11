@@ -13,7 +13,8 @@ import { StreamScene } from './StreamScene'
  * first one shares a screen (a drawn scene, captured from a canvas at 1080p60). No microphone or
  * screen is ever asked for: your own share is the same drawn scene at the size a real capture
  * asks for, behind a pretend sender that "sends" what the mode's parameters say, so Smooth and
- * Crisp can be switched and read off the label as in a real call.
+ * Crisp can be switched and read off the label as in a real call. Someone else's screen has its
+ * fallback layer too (the same picture at 720p30), so watching in Light reads off the label.
  *
  * In the console, `demoCall.share()`, `demoCall.stopShare()`, `demoCall.speak('Maya')` and
  * `demoCall.speak(null)` (back to turns) drive it by hand, and `demoCall.slowDevice()` reports
@@ -48,6 +49,9 @@ export const Track = {
   Kind: { Audio: 'audio', Video: 'video' },
 } as const
 
+/** The most a viewer asks of a stream: LiveKit's own numbers. */
+export const VideoQuality = { LOW: 0, MEDIUM: 1, HIGH: 2 } as const
+
 /** A layer's size and limits, as session.ts hands them to LiveKit. */
 export class VideoPreset {
   constructor(
@@ -60,6 +64,8 @@ export class VideoPreset {
 
 /** Someone else's screen: a 1080p monitor. */
 const REMOTE_FRAME = { width: 1920, height: 1080 }
+/** Its fallback layer, as Smooth sends it. */
+const LIGHT_LAYER = { lines: 720, frameRate: 30 }
 const TICK_MS = 100
 const SHARE_AFTER_MS = 6000
 
@@ -110,8 +116,15 @@ function pretendSender(frame: { width: number; height: number }): DemoTrack['sen
   }
 }
 
+type Scene = {
+  track: DemoTrack
+  /** The viewer takes the fallback layer (`true`) or the full picture. */
+  setLight: (light: boolean) => void
+  stop: () => void
+}
+
 /** The drawn scene as a live 60 fps track of `frame`'s size: it drifts a little, as a game does. */
-function startScene(size: { width: number; height: number }): { track: DemoTrack; stop: () => void } {
+function startScene(size: { width: number; height: number }): Scene {
   const { width: WIDTH, height: HEIGHT } = size
   const canvas = document.createElement('canvas')
   canvas.width = WIDTH
@@ -136,13 +149,44 @@ function startScene(size: { width: number; height: number }): { track: DemoTrack
       const x = (Math.sin(now / 5200) + 1) * 0.5 * WIDTH * (zoom - 1)
       const y = (Math.cos(now / 7300) + 1) * 0.5 * HEIGHT * (zoom - 1)
       context.drawImage(picture, -x, -y)
+      light?.context?.drawImage(canvas, 0, 0, light.canvas.width, light.canvas.height)
     }
     frame = requestAnimationFrame(draw)
   }
   frame = requestAnimationFrame(draw)
-  const stream = canvas.captureStream(60)
+  const full = canvas.captureStream(60)
+  // The fallback layer exists from the first time a viewer asks for it: the same picture, smaller
+  // and at half the rate.
+  let light: {
+    canvas: HTMLCanvasElement
+    context: CanvasRenderingContext2D | null
+    stream: MediaStream
+  } | null = null
+  const lightLayer = () => {
+    if (light) return light
+    const scale = Math.min(1, LIGHT_LAYER.lines / Math.min(WIDTH, HEIGHT))
+    const small = document.createElement('canvas')
+    small.width = Math.round(WIDTH * scale)
+    small.height = Math.round(HEIGHT * scale)
+    light = {
+      canvas: small,
+      context: small.getContext('2d'),
+      stream: small.captureStream(LIGHT_LAYER.frameRate),
+    }
+    return light
+  }
+  let stream = full
   const attached = new Set<HTMLVideoElement>()
   return {
+    setLight(on) {
+      const next = on ? lightLayer().stream : full
+      if (next === stream) return
+      stream = next
+      for (const element of attached) {
+        element.srcObject = stream
+        void element.play().catch(() => {})
+      }
+    },
     track: {
       mediaStreamTrack: { contentHint: '', getSettings: () => ({ ...size }) },
       setDegradationPreference: async () => {},
@@ -165,7 +209,7 @@ function startScene(size: { width: number; height: number }): { track: DemoTrack
     stop() {
       cancelAnimationFrame(frame)
       picture?.close()
-      for (const track of stream.getTracks()) track.stop()
+      for (const track of [...full.getTracks(), ...(light?.stream.getTracks() ?? [])]) track.stop()
     },
   }
 }
@@ -191,7 +235,16 @@ class DemoParticipant {
     // Someone else's screen comes with its sound, as a shared tab does.
     if (source === Track.Source.ScreenShareAudio) return this.isLocal ? undefined : { isMuted: false }
     if (source !== Track.Source.ScreenShare) return undefined
-    return { videoTrack: this.scene.track, isMuted: false }
+    const { scene } = this
+    return {
+      source,
+      videoTrack: scene.track,
+      isMuted: false,
+      setVideoQuality: (most: number) => scene.setLight(most === VideoQuality.LOW),
+      // A size to receive: the fallback layer covers it, or it takes the full picture.
+      setVideoDimensions: (size: { width: number; height: number }) =>
+        scene.setLight(Math.min(size.width, size.height) <= LIGHT_LAYER.lines),
+    }
   }
 
   setVolume() {}
@@ -207,6 +260,10 @@ class DemoParticipant {
     if (enabled) this.scene = startScene(this.isLocal ? SCREEN_CAPTURE : REMOTE_FRAME)
     else this.stopScene()
     this.room.emit(enabled ? RoomEvent.TrackPublished : RoomEvent.TrackUnpublished)
+    // Someone else's screen is subscribed to as soon as it is published, as LiveKit does.
+    const publication = this.isLocal ? undefined : this.getTrackPublication(Track.Source.ScreenShare)
+    if (publication && 'videoTrack' in publication)
+      this.room.emit(RoomEvent.TrackSubscribed, publication.videoTrack, publication, this)
   }
 
   stopScene() {

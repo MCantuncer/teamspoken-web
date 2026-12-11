@@ -12,6 +12,7 @@ import {
 import { GlassDialog } from '@/components/liquid-glass/glass-dialog'
 import { voice } from '@/features/voice/session'
 import type { DialogController } from '@/lib/dialog'
+import { AccountSettings } from './AccountSettings'
 import { AudioDevices } from './AudioDevices'
 import { NicknameField } from './NicknameField'
 import { PushToTalkSetting } from './PushToTalkSetting'
@@ -32,14 +33,15 @@ export function SettingsDialog({ controller }: Props) {
     <GlassDialog controller={controller}>
       <DialogContent className="w-[min(30rem,calc(100%-2rem))] text-[13px]">
         <DialogTitle>Settings</DialogTitle>
-        <DialogDescription>Saved on this device, except your nickname.</DialogDescription>
+        <DialogDescription>Saved on this device, except your nickname, email and password.</DialogDescription>
         <div className="-mx-3 flex min-h-0 flex-col gap-6 overflow-x-hidden overflow-y-auto px-3 pb-1">
           <NicknameField />
+          <AccountSettings />
           <PushToTalkSetting />
           <AudioDevices />
         </div>
         <DialogFooter>
-          <DialogCancel onClick={() => void signOut()}>Sign out</DialogCancel>
+          <DialogCancel onClick={() => void signOut()}>Log out</DialogCancel>
           <DialogMain>Done</DialogMain>
         </DialogFooter>
       </DialogContent>
