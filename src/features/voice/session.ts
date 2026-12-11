@@ -119,6 +119,13 @@ const LEVEL_TICK_MS = 50
 const LEVEL_SMOOTHING_MS = 80
 /** How often my own share is measured, and its mode re-applied if the shared window changed size. */
 const SCREEN_TICK_MS = 1000
+/**
+ * How long a call that has just connected keeps the noise filter's model waiting. Joining turns
+ * the page (the ring from Join voice), and the model's start is heavy: its files are read and
+ * compiled, then the mic is reopened. The two at once made the ring stutter. The browser's own
+ * suppression covers these seconds, as it covers the model's first download.
+ */
+const NOISE_FILTER_HOLD_MS = 4000
 
 /** Does this device encode H.264 in hardware? Null when the browser cannot say. */
 async function askH264(): Promise<EncoderAnswer> {
@@ -201,6 +208,9 @@ class VoiceSession {
    * until the page is loaded again; a load that `failed` is tried again on the next call.
    */
   private modelRuledOut: 'slow' | 'failed' | null = null
+  /** When the model may start in this call (`performance.now()`), and what ends a wait for it. */
+  private modelFrom = 0
+  private endModelWait: (() => void) | null = null
   private noticeListeners = new Set<(notice: VoiceNotice) => void>()
   private noiseLoad: NoiseFilterLoad | null = null
   private levels = new Map<string, number>()
@@ -315,6 +325,7 @@ class VoiceSession {
       // Joining is a click, so playback is allowed now.
       await room.startAudio()
       this.set({ status: 'connected' })
+      this.modelFrom = performance.now() + NOISE_FILTER_HOLD_MS
       void askH264().then((answer) => {
         this.screenCodec = chooseCodec(answer)
       })
@@ -336,6 +347,7 @@ class VoiceSession {
     const room = this.room
     this.room = null
     this.pttHeld = false
+    this.endModelWait?.()
     this.stopLevels()
     this.watchScreen(false)
     if (room) await room.disconnect()
@@ -468,6 +480,9 @@ class VoiceSession {
   async setNoiseSuppression(on: boolean) {
     updateSettings({ noiseSuppression: on })
     this.set({ noiseSuppression: on })
+    // A choice made by hand applies now, also in a call's first seconds.
+    this.modelFrom = 0
+    this.endModelWait?.()
     await this.applyNoise()
   }
 
@@ -505,6 +520,9 @@ class VoiceSession {
     if (on && !this.modelRuledOut && noiseFilterSupported()) {
       if (filtered) return
       this.set({ noiseEngine: 'browser' })
+      await this.modelTime()
+      // The call ended or the choice changed during the wait: whatever asked for that is next.
+      if (this.micTrack() !== track || !this.snapshot.noiseSuppression) return
       const filter = new NoiseFilter({
         onOverload: () => this.ruleOutModel('slow'),
         onLoad: (load) => {
@@ -534,6 +552,21 @@ class VoiceSession {
       // The choice still applies from the next join.
     }
     this.set({ noiseEngine: on ? 'browser' : 'off' })
+  }
+
+  /** Resolves once the model may start: at once, except in the seconds after a call connects. */
+  private modelTime() {
+    const wait = this.modelFrom - performance.now()
+    if (wait <= 0) return Promise.resolve()
+    return new Promise<void>((resolve) => {
+      const end = () => {
+        clearTimeout(timer)
+        this.endModelWait = null
+        resolve()
+      }
+      const timer = setTimeout(end, wait)
+      this.endModelWait = end
+    })
   }
 
   /** Reopens the mic with the browser's own suppression on or off, unless it already is. */

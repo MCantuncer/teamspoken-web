@@ -80,6 +80,9 @@ the desk, a fan, a street.
 - **Route.** The mic opens on the browser's own suppression, which covers the wait for the
   model. Once the model runs, the mic is reopened without it, so one denoiser works on the voice,
   not two. Echo cancellation and gain control stay the browser's. Off means neither.
+- **Start.** The model starts four seconds after a call connects, not with it: loading it while
+  Join voice turns the page made the ring stutter. Switching noise suppression by hand applies
+  at once.
 - **Download.** About 12 MB on the first join with noise suppression on (the model 8 MB, its
   engine under 4 MB compressed), from this app's own files, then cached for good.
 - **Delay.** 71 ms on your voice's way out.
