@@ -11,6 +11,7 @@ import { AddChannelDialog } from '@/features/dock/AddChannelDialog'
 import { ChannelDock } from '@/features/dock/ChannelDock'
 import { useModeration } from '@/features/members/useModeration'
 import { SettingsDialog } from '@/features/settings/SettingsDialog'
+import { useShortcutKeys } from '@/features/shortcuts/useShortcuts'
 import { QuickSwitcher } from '@/features/switcher/QuickSwitcher'
 import { useNavigationKeys } from '@/features/switcher/useNavigationKeys'
 import { ThemeMotif } from '@/features/theme/ThemeMotif'
@@ -44,6 +45,7 @@ export function AppShell() {
   const [navOpen, setNavOpen] = useState(false)
 
   usePushToTalk()
+  useShortcutKeys()
   useVoiceNotices()
   const theme = useTheme()
   const glow = glowOf(theme)

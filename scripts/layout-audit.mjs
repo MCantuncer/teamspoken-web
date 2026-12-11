@@ -968,6 +968,38 @@ async function main() {
             .catch(() => {})
           // The other switch, pressed too: push to talk is audited on, drawings off.
           await page.getByRole('switch', { name: 'Drawings on shared screens' }).click()
+          // Pressing it scrolls the list down to it: push to talk's key, the state under check,
+          // is brought back to the middle where a short window would cut it.
+          await page
+            .getByRole('button', { name: 'Change key' })
+            .evaluate((button) => button.scrollIntoView({ block: 'center' }))
+          await settle(page, 300)
+          return '[role=dialog]:not([aria-label="Channels and rooms"])'
+        },
+      })
+      // Keyboard shortcuts in Settings, after use: one key changed (a longer label), one cleared
+      // (None, and Reset comes up), and a chip waiting for its key (the line above it changes).
+      await screen('settings, shortcuts changed', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        setup: async (page) => {
+          if (phone) {
+            await page.getByRole('button', { name: /Channels and rooms/ }).click()
+            await settle(page, 400)
+          }
+          // Alex is a site admin: the portrait opens a menu with Settings in it.
+          await page.getByRole('button', { name: /profile menu/ }).click()
+          await page.getByRole('menuitem', { name: 'Settings' }).click()
+          await settle(page)
+          const chip = (name) => page.getByRole('button', { name: `Change the key for ${name}` })
+          await chip('Full screen').scrollIntoViewIfNeeded()
+          await chip('Full screen').click()
+          await page.keyboard.press('Shift+Alt+KeyG')
+          await chip('Mute stream sound').click()
+          await page.keyboard.press('Backspace')
+          await chip('Draw on the screen').click()
+          await page.getByRole('button', { name: 'Press the new key for Draw on the screen' }).waitFor()
+          await page.getByRole('button', { name: 'Reset' }).waitFor({ timeout: 5000 })
           await settle(page, 300)
           return '[role=dialog]:not([aria-label="Channels and rooms"])'
         },
@@ -1223,6 +1255,31 @@ async function main() {
           await full.locator('video').waitFor({ timeout: 5000 })
           await full.getByRole('button', { name: /^Volume of Leo’s screen/ }).hover()
           await full.locator('[role=dialog]').waitFor({ timeout: 5000 })
+          await settle(page, 500)
+        },
+      })
+      // In full screen my mic and deafen come along in the bar: both pressed (deafen crosses the
+      // mic too). Full screen is entered with its key, F, and the stream's sound muted with M.
+      await screen('full screen, muted and deafened', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        pointer: ':fullscreen [data-stream-bar] header',
+        setup: async (page) => {
+          await joinCall(page)
+          await page.evaluate(() => window.demoCall.share('Leo'))
+          await page.locator('video').waitFor({ timeout: 10000 })
+          await unswollen(page)
+          await settle(page, 600)
+          await rest(page)
+          await page.keyboard.press('KeyF')
+          const full = page.locator(':fullscreen')
+          await full.locator('video').waitFor({ timeout: 5000 })
+          await page.keyboard.press('KeyM')
+          await full.getByRole('button', { name: /^Volume of Leo’s screen, 0%/ }).waitFor({ timeout: 5000 })
+          await full.getByRole('button', { name: 'Mute', exact: true }).click()
+          await full.getByRole('button', { name: 'Unmute', exact: true }).waitFor({ timeout: 5000 })
+          await full.getByRole('button', { name: 'Deafen', exact: true }).click()
+          await full.getByRole('button', { name: 'Undeafen', exact: true }).waitFor({ timeout: 5000 })
           await settle(page, 500)
         },
       })

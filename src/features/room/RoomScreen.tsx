@@ -12,7 +12,14 @@ import { useChatColumn } from '@/features/shell/chatColumn'
 import { useShell } from '@/features/shell/shellContext'
 import { CallControls, JoinVoice } from '@/features/stage/CallControls'
 import { PeopleStrip } from '@/features/stage/PeopleStrip'
-import { RoomStage, Stage, StageInk, StageNotices, StreamBar } from '@/features/stage/Stage'
+import {
+  RoomStage,
+  Stage,
+  StageInk,
+  StageNotices,
+  StreamBar,
+  useStageShortcuts,
+} from '@/features/stage/Stage'
 import { StreamTools } from '@/features/stage/StreamTools'
 import { StreamView } from '@/features/stage/StreamView'
 import { useFullscreen, useStreamBar } from '@/features/stage/useFullscreen'
@@ -143,6 +150,7 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
   const fullscreen = useFullscreen<HTMLDivElement>()
   const bar = useStreamBar(fullscreen.element, fullscreen.active)
   const live = stage.mode === 'live' && !turn.turning
+  useStageShortcuts(stage, fullscreen.supported && live ? fullscreen.toggle : undefined, true)
   return (
     <>
       {/* A phone's header has room for the room's name or for the stream's numbers, not both:

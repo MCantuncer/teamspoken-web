@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { type Binding, isShortcutId, parseBinding, type ShortcutId } from '@/features/shortcuts/keys'
 import { isThemeId, type ThemeId } from '@/features/theme/themes'
 import {
   isScreenMode,
@@ -29,6 +30,8 @@ export type Settings = {
   dayTheme: { key: string; theme: ThemeId; until: string } | null
   /** The special days already offered on this device, so each is offered once. */
   offered: string[]
+  /** Keyboard shortcuts changed on this device (`null`: cleared). The rest keep their defaults (shortcuts/keys.ts). */
+  shortcuts: Partial<Record<ShortcutId, Binding | null>>
 }
 
 const KEY = 'teamspoken.settings'
@@ -45,6 +48,7 @@ const DEFAULTS: Settings = {
   themeSuggestions: true,
   dayTheme: null,
   offered: [],
+  shortcuts: {},
 }
 
 function read(): Settings {
@@ -64,10 +68,22 @@ function read(): Settings {
     if (day && (typeof day.key !== 'string' || typeof day.until !== 'string' || !isThemeId(day.theme)))
       settings.dayTheme = null
     if (!Array.isArray(settings.offered)) settings.offered = []
+    settings.shortcuts = readShortcuts(settings.shortcuts)
     return settings
   } catch {
     return DEFAULTS
   }
+}
+
+/** Only the shortcuts this build knows, with keys it can read. */
+function readShortcuts(value: unknown) {
+  const shortcuts: Settings['shortcuts'] = {}
+  if (!value || typeof value !== 'object') return shortcuts
+  for (const [id, stored] of Object.entries(value)) {
+    const binding = parseBinding(stored)
+    if (isShortcutId(id) && binding !== undefined) shortcuts[id] = binding
+  }
+  return shortcuts
 }
 
 let current = read()
@@ -101,21 +117,4 @@ export function useSettings() {
   return useSyncExternalStore(subscribe, getSettings)
 }
 
-/** A readable name for a `KeyboardEvent.code`: `KeyV` → `V`, `Backquote` → `` ` ``. */
-export function keyLabel(code: string) {
-  const named: Record<string, string> = {
-    Backquote: '`',
-    Space: 'Space',
-    CapsLock: 'Caps Lock',
-    ShiftLeft: 'Left Shift',
-    ShiftRight: 'Right Shift',
-    ControlLeft: 'Left Ctrl',
-    ControlRight: 'Right Ctrl',
-    AltLeft: 'Left Alt',
-    AltRight: 'Right Alt',
-  }
-  if (named[code]) return named[code]
-  if (code.startsWith('Key')) return code.slice(3)
-  if (code.startsWith('Digit')) return code.slice(5)
-  return code
-}
+export { keyLabel } from '@/features/shortcuts/keys'

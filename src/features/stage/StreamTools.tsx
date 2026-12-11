@@ -1,5 +1,16 @@
-import { Edit02Icon, FullScreenIcon, MinimizeScreenIcon } from '@hugeicons/core-free-icons'
+import {
+  Edit02Icon,
+  FullScreenIcon,
+  HeadphoneMuteIcon,
+  HeadphonesIcon,
+  Mic01Icon,
+  MicOff01Icon,
+  MinimizeScreenIcon,
+} from '@hugeicons/core-free-icons'
 import { Icon } from '@/components/Icon'
+import { useShortcutHint } from '@/features/shortcuts/useShortcuts'
+import { voice } from '@/features/voice/session'
+import { useVoice } from '@/features/voice/useVoice'
 import { ScreenModeMenu } from './ScreenModeMenu'
 import type { Stage } from './useStage'
 import { VolumePopover } from './VolumePopover'
@@ -30,6 +41,7 @@ export function StreamTools({
   within?: HTMLElement | null
 }) {
   const hero = stage.hero
+  const fullscreenHint = useShortcutHint('fullscreen')
   if (!hero) return null
   const size = compact ? 'size-10' : 'size-8'
   return (
@@ -58,7 +70,7 @@ export function StreamTools({
           <button
             type="button"
             aria-label={within ? 'Leave full screen' : 'Full screen'}
-            title={within ? 'Leave full screen' : 'Full screen'}
+            title={`${within ? 'Leave full screen' : 'Full screen'}${fullscreenHint}`}
             onClick={onFullscreen}
             className={`${tool} ${size} outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent)`}
           >
@@ -73,12 +85,13 @@ export function StreamTools({
 /** My pen for the screen on the stage: pressed while the pointer draws. Escape puts it down too. */
 function PenToggle({ pen, size }: { pen: NonNullable<Stage['pen']>; size: string }) {
   const label = pen.on ? 'Stop drawing' : 'Draw on the screen'
+  const hint = useShortcutHint('pen')
   return (
     <button
       type="button"
       aria-pressed={pen.on}
       aria-label={label}
-      title={label}
+      title={`${label}${hint}`}
       onClick={() => pen.set(!pen.on)}
       className={`${tool} ${size} outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent) ${
         pen.on ? 'bg-(--ts-raised) !text-(--ts-accent)' : ''
@@ -86,5 +99,49 @@ function PenToggle({ pen, size }: { pen: NonNullable<Stage['pen']>; size: string
     >
       <Icon icon={Edit02Icon} />
     </button>
+  )
+}
+
+/**
+ * My mic and deafen, for the full screen bar: the call's controls are out of sight there. They
+ * say what they say at the bottom of the page: off is the crossed icon in the warning red, and
+ * deafen crosses the mic too. A thin rule keeps them apart from the stream's own tools.
+ */
+export function CallToggles({ compact = false }: { compact?: boolean }) {
+  const { muted, deafened, held } = useVoice()
+  const muteHint = useShortcutHint('mute')
+  const deafenHint = useShortcutHint('deafen')
+  const micOff = muted || deafened || !!held
+  const size = compact ? 'size-10' : 'size-8'
+  const micLabel = held ? (held === 'muted' ? 'Muted by a manager' : 'Timed out') : micOff ? 'Unmute' : 'Mute'
+  const deafenLabel = deafened ? 'Undeafen' : 'Deafen'
+  const button = `${tool} ${size} outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent) disabled:cursor-default disabled:hover:bg-transparent`
+  return (
+    <>
+      <span className="flex items-center gap-1">
+        <button
+          type="button"
+          aria-pressed={micOff}
+          aria-label={micLabel}
+          title={held ? micLabel : `${micLabel}${muteHint}`}
+          disabled={!!held}
+          onClick={() => voice.setMuted(!micOff)}
+          className={`${button} ${micOff ? '!text-(--ts-danger)' : ''}`}
+        >
+          <Icon icon={micOff ? MicOff01Icon : Mic01Icon} />
+        </button>
+        <button
+          type="button"
+          aria-pressed={deafened}
+          aria-label={deafenLabel}
+          title={`${deafenLabel}${deafenHint}`}
+          onClick={() => voice.setDeafened(!deafened)}
+          className={`${button} ${deafened ? '!text-(--ts-danger)' : ''}`}
+        >
+          <Icon icon={deafened ? HeadphoneMuteIcon : HeadphonesIcon} />
+        </button>
+      </span>
+      <span aria-hidden className="h-4 w-px bg-white/15" />
+    </>
   )
 }

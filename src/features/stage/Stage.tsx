@@ -3,15 +3,17 @@ import type { MyChannel, Room } from '@/api/types'
 import { Face } from '@/components/Face'
 import { LiveDot } from '@/components/Panel'
 import { ShowChat } from '@/features/shell/ChatToggle'
+import { useShortcut } from '@/features/shortcuts/useShortcuts'
 import { voice } from '@/features/voice/session'
 import { CallControls, JoinVoice } from './CallControls'
 import { PeopleStrip } from './PeopleStrip'
 import { RoomPeople } from './RoomPeople'
-import { StreamTools } from './StreamTools'
+import { CallToggles, StreamTools } from './StreamTools'
 import { StreamView } from './StreamView'
 import { useFullscreen, useStreamBar } from './useFullscreen'
 import { type Stage as StageModel, stageCopy, useStage } from './useStage'
 import { useTurn } from './useTurn'
+import { toggleVolume } from './volume'
 
 /**
  * The centre column: the room. Live: the first shared screen fills the stage at its own aspect
@@ -28,6 +30,7 @@ export function Stage({ channel, room, wide = false }: { channel: MyChannel; roo
   const stage = useStage(channel, room, turn.turning)
   const fullscreen = useFullscreen<HTMLDivElement>()
   const bar = useStreamBar(fullscreen.element, fullscreen.active)
+  useStageShortcuts(stage, fullscreen.supported && !turn.turning ? fullscreen.toggle : undefined)
   const inCall = stage.here && stage.mode !== 'connecting' && !turn.turning
   return (
     // Top and bottom rows line up with the side panels: the header with theirs (border + 16 px),
@@ -99,6 +102,25 @@ export function Stage({ channel, room, wide = false }: { channel: MyChannel; roo
   )
 }
 
+/**
+ * The live screen's keys (shortcuts/keys.ts): full screen, the sound of someone else's screen, and
+ * my pen on it. `onFullscreen` is left out where the browser has none.
+ */
+export function useStageShortcuts(
+  stage: StageModel,
+  onFullscreen: (() => void) | undefined,
+  compact = false,
+) {
+  const hero = stage.mode === 'live' ? stage.hero : undefined
+  useShortcut('fullscreen', hero && onFullscreen ? onFullscreen : null)
+  useShortcut(
+    'streamSound',
+    hero && !hero.isLocal && hero.audio ? () => toggleVolume(hero.identity, true) : null,
+  )
+  const pen = stage.pen
+  useShortcut('pen', hero && pen && !compact ? () => pen.set(!pen.on) : null)
+}
+
 function StreamHeader({
   stage,
   onFullscreen,
@@ -125,6 +147,8 @@ function StreamHeader({
         </span>
       </h2>
       <span className="flex items-center gap-3 text-[13px] text-(--ts-text-3)">
+        {/* In full screen the call's controls are out of sight: my mic and deafen come along. */}
+        {within && stage.here && <CallToggles compact={compact} />}
         <ScreenSwitcher stage={stage} />
         <StreamTools stage={stage} onFullscreen={onFullscreen} within={within} compact={compact} />
         {/* A phone has room for the stream's name or its numbers, not both (as in its header). */}
