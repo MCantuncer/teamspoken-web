@@ -34,7 +34,8 @@ const WAKES = ['pointermove', 'pointerdown', 'keydown', 'focusin'] as const
  * Whether the stream's bar shows over the picture in full screen (`StreamBar`). It comes up when
  * full screen starts, and whenever the pointer moves, the screen is touched or a key is pressed;
  * after a moment of stillness it leaves and the pointer with it, as in any player. It stays while
- * it is in use: the pointer over it, a control focused from the keyboard, or its popup open.
+ * it is in use: the pointer over it, a control focused from the keyboard, its menu open or its
+ * volume slider out.
  */
 export function useStreamBar(element: HTMLElement | null, active: boolean) {
   const [awake, setAwake] = useState(false)
@@ -43,7 +44,7 @@ export function useStreamBar(element: HTMLElement | null, active: boolean) {
     let timer: ReturnType<typeof setTimeout>
     const inUse = () =>
       element.querySelector(
-        '[data-stream-bar]:hover, [data-stream-bar] :focus-visible, [data-stream-bar] [data-popup-open]',
+        '[data-stream-bar]:hover, [data-stream-bar] :focus-visible, [data-stream-bar] [data-popup-open], [data-stream-bar] [data-stream-volume][data-open]',
       ) !== null
     const rest = () => {
       if (inUse()) timer = setTimeout(rest, STILL_MS)

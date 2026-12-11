@@ -1,14 +1,8 @@
-import {
-  FullScreenIcon,
-  MinimizeScreenIcon,
-  VolumeHighIcon,
-  VolumeLowIcon,
-  VolumeMute01Icon,
-} from '@hugeicons/core-free-icons'
+import { FullScreenIcon, MinimizeScreenIcon } from '@hugeicons/core-free-icons'
 import { Icon } from '@/components/Icon'
 import { ScreenModeMenu } from './ScreenModeMenu'
+import { StreamVolume } from './StreamVolume'
 import type { Stage } from './useStage'
-import { VolumePopover } from './VolumePopover'
 
 /** A quiet icon button, as the panels' "…" buttons are. `size-8` beside text, `size-10` on a phone. */
 const tool =
@@ -17,7 +11,7 @@ const tool =
 /**
  * What you can do with the stream on the stage, beside its title: over your own screen, how it
  * is sent; over someone else's, how loud its sound is for you (when it has any); and full screen.
- * In full screen they are in the bar over the picture (`within` is that screen, for their popups).
+ * In full screen they are in the bar over the picture (`within` is that screen, for the menu).
  */
 export function StreamTools({
   stage,
@@ -40,20 +34,13 @@ export function StreamTools({
       {hero.isLocal && !compact && <ScreenModeMenu within={within} />}
       <span className="flex items-center gap-1 empty:hidden">
         {!hero.isLocal && hero.audio && (
-          <VolumePopover
+          <StreamVolume
             // A new stream starts from its own remembered volume.
             key={hero.identity}
-            stream
             userId={hero.identity}
             name={stage.heroName}
-            within={within}
-            shape="rounded-lg"
-            className={`${tool} ${size} data-[popup-open]:bg-(--ts-raised) data-[popup-open]:text-(--ts-text)`}
-          >
-            {(volume) => (
-              <Icon icon={volume === 0 ? VolumeMute01Icon : volume < 50 ? VolumeLowIcon : VolumeHighIcon} />
-            )}
-          </VolumePopover>
+            className={`${tool} ${size}`}
+          />
         )}
         {onFullscreen && (
           <button

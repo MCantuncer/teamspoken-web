@@ -60,8 +60,11 @@ the browser offers it (Chrome and Edge). The label above your own stream is what
 read from the sender, not what is captured.
 
 Watching, the stream's tools sit beside its title (`src/features/stage/StreamTools.tsx`). The
-speaker sets how loud that stream's sound is for you alone, apart from its owner's voice, and is
-remembered on the device; it shows only when the stream has sound. Full screen shows the picture
+speaker is that stream's sound for you alone, apart from its owner's voice, as a video player has
+it (`StreamVolume.tsx`): pointing at it unfolds a slider beside it, pressing it silences the stream
+and brings it back, and the level is remembered on the device. A touch has no pointing, so its
+first tap unfolds the slider. It shows only when the stream has sound. A person's voice has the
+same parts in one line, opened from their portrait or chip (`VolumePopover.tsx`). Full screen shows the picture
 on black: the button or a double-click goes in, Escape or a double-click comes out. The stream's
 title and tools are a bar over the picture there (`StreamBar`), up while the pointer moves and
 gone after 2.5 s of stillness, so the sound can be turned down and the stream changed without
@@ -135,8 +138,9 @@ at 1440×900, 1280×720, 1920×1080 and 390×844: invites, signed out, the sign-
 names and history, locked
 chat, menus, dialogs, toasts, voice unavailable, in a call, a live screen, alone in a call, the
 call controls after each has been pressed and while left pressed (muted, deafened), the noise
-filter giving way, sharing your own screen in each mode and its mode menu, a stream's volume and
-full screen, no rooms, no channel, the phone sheet. It fails on any of these:
+filter giving way, sharing your own screen in each mode and its mode menu, a person's and a
+stream's volume (open, and silenced), full screen, no rooms, no channel, the phone sheet. It fails
+on any of these:
 
 - **inset**: text closer than 8 px to the edge of the box that paints around it (a highlighted
   row, a field, a button), at rest and while hovered; a placeholder wider than its field.

@@ -550,7 +550,8 @@ async function main() {
         shot: phone ? '14-phone-call.png' : '12-call.png',
         setup: joinCall,
       })
-      // One person's volume, for me alone: their portrait (on a phone, their chip) opens it.
+      // One person's volume, for me alone: their portrait (on a phone, their chip) opens one line
+      // with a speaker, the slider and the level.
       await screen('person volume', viewport, {
         who: alex,
         path: roomPath(friday, rooms.gameNight),
@@ -560,6 +561,22 @@ async function main() {
             .getByRole('button', { name: /^Volume for / })
             .first()
             .click()
+          await settle(page, 500)
+          return '[role=dialog]'
+        },
+      })
+      // Silenced from that line: the speaker is crossed out and the level reads 0.
+      await screen('person silenced', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        setup: async (page) => {
+          await joinCall(page)
+          await page
+            .getByRole('button', { name: /^Volume for / })
+            .first()
+            .click()
+          await page.getByRole('button', { name: /^Mute / }).click()
+          await page.getByRole('button', { name: /^Unmute / }).waitFor({ timeout: 5000 })
           await settle(page, 500)
           return '[role=dialog]'
         },
@@ -577,19 +594,42 @@ async function main() {
           await settle(page, 3000)
         },
       })
-      // The sound of someone's shared screen, for me alone: the speaker beside the stream's title.
+      // The sound of someone's shared screen, for me alone: the speaker beside the stream's title
+      // unfolds its slider. Here from the keyboard, so it stays out while it is measured.
+      const streamVolume = async (page, within = page) => {
+        await within.getByRole('button', { name: 'Mute Leo’s screen' }).focus()
+        await within
+          .locator('[data-stream-volume] input[type=range]')
+          .waitFor({ state: 'attached', timeout: 5000 })
+        await settle(page, 500)
+      }
       await screen('stream volume', viewport, {
         who: alex,
         path: roomPath(friday, rooms.gameNight),
+        check: { headers },
         shot: phone ? undefined : '18-stream-volume.png',
         setup: async (page) => {
           await joinCall(page)
           await page.evaluate(() => window.demoCall.share('Leo'))
           await page.locator('video').waitFor({ timeout: 10000 })
           await settle(page, 3000)
-          await page.getByRole('button', { name: /^Volume of Leo’s screen/ }).click()
+          await streamVolume(page)
+        },
+      })
+      // Silenced by its speaker: the speaker is crossed out and the slider is at its start.
+      await screen('stream silenced', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { headers },
+        setup: async (page) => {
+          await joinCall(page)
+          await page.evaluate(() => window.demoCall.share('Leo'))
+          await page.locator('video').waitFor({ timeout: 10000 })
+          await settle(page, 3000)
+          await streamVolume(page)
+          await page.keyboard.press('Enter')
+          await page.getByRole('button', { name: 'Unmute Leo’s screen' }).waitFor({ timeout: 5000 })
           await settle(page, 500)
-          return '[role=dialog]'
         },
       })
       // Full screen is the stream's box alone, the picture on black, with the stream's bar over it
@@ -617,7 +657,7 @@ async function main() {
           await settle(page, 500)
         },
       })
-      // The stream's tools are in that bar, and what they open shows in full screen too.
+      // The stream's tools are in that bar: its volume unfolds there as it does above the stream.
       await screen('stream volume in full screen', viewport, {
         who: alex,
         path: roomPath(friday, rooms.gameNight),
@@ -629,9 +669,7 @@ async function main() {
           await page.getByRole('button', { name: 'Full screen' }).click()
           const full = page.locator(':fullscreen')
           await full.locator('video').waitFor({ timeout: 5000 })
-          await full.getByRole('button', { name: /^Volume of Leo’s screen/ }).click()
-          await full.locator('[role=dialog]').waitFor({ timeout: 5000 })
-          await settle(page, 500)
+          await streamVolume(page, full)
         },
       })
       await screen('alone in a call', viewport, {

@@ -249,6 +249,39 @@
   transition: background-color 160ms var(--ts-ease);
 }
 
+/* The kit's slider as a bare track: its own label row is kept for screen readers alone. */
+.ts-slider-bare > div > div:first-child:has(> label) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The stream's volume: the slider unfolds from the speaker on its right (StreamVolume.tsx). The
+   track keeps its width and is uncovered from the speaker's side; above and below nothing is cut,
+   so the glass the thumb turns into while held has its room. */
+.ts-volume-fold {
+  display: flex;
+  justify-content: flex-end;
+  width: 0;
+  opacity: 0;
+  clip-path: inset(-24px -16px -60px 0);
+  transition:
+    width 200ms var(--ts-ease),
+    opacity 160ms var(--ts-ease);
+}
+.ts-volume-fold[data-open] {
+  /* 12 px before the track, the track (112 px), 8 px before the speaker. */
+  width: 132px;
+  opacity: 1;
+}
+.ts-volume-fold > span {
+  flex: none;
+  margin-inline: 12px 8px;
+}
+
 .ts-input:focus-visible {
   outline: 2px solid var(--ts-accent);
   outline-offset: -1px;
@@ -287,7 +320,8 @@
     animation: none;
   }
   .ts-row,
-  .ts-menu {
+  .ts-menu,
+  .ts-volume-fold {
     transition: none;
   }
 }
