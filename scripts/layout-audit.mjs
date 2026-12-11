@@ -67,6 +67,36 @@ async function rest(page) {
   await page.mouse.move(1, 1)
 }
 
+/**
+ * Runs in the page before the app: the microphones and speakers a Turkish Windows reports to
+ * Chrome. Names of any length, the system's own word for "default" and "communications"
+ * before the device, and USB ids after it.
+ */
+const windowsDevices = () => {
+  const device = (kind, deviceId, label) => ({ kind, deviceId, label, groupId: kind, toJSON: () => ({}) })
+  const devices = [
+    device('audioinput', 'default', 'Varsayılan - Microphone (2- fifine Microphone) (3142:a001)'),
+    device('audioinput', 'communications', 'İletişim - Microphone (2- fifine Microphone) (3142:a001)'),
+    device('audioinput', 'mic-1', 'Microphone (2- fifine Microphone) (3142:a001)'),
+    device('audioinput', 'mic-2', 'Microphone Array (Intel® Smart Sound Technology for Digital Microphones)'),
+    device('audiooutput', 'default', 'Varsayılan - Headphones (BX4 BT) (Bluetooth)'),
+    device('audiooutput', 'communications', 'İletişim - Headphones (BX4 BT) (Bluetooth)'),
+    device('audiooutput', 'out-1', 'Headphones (BX4 BT) (Bluetooth)'),
+    device('audiooutput', 'out-2', 'Speakers (Realtek(R) Audio)'),
+  ]
+  navigator.mediaDevices.enumerateDevices = async () => devices
+}
+/** Opens Settings and gives the dialog's selector. */
+async function openSettings(page, phone) {
+  if (phone) {
+    await page.getByRole('button', { name: /Channels and rooms/ }).click()
+    await settle(page, 400)
+  }
+  await page.getByRole('button', { name: /profile and settings/ }).click()
+  await settle(page)
+  return '[role=dialog]:not([aria-label="Channels and rooms"])'
+}
+
 const failures = []
 let checked = 0
 
@@ -212,7 +242,7 @@ async function main() {
     const browser = await chromium.launch()
     const url = (path) => `${stack.web}${path}`
 
-    async function open(viewport, who, path, scale = 1) {
+    async function open(viewport, who, path, scale = 1, init) {
       const context = await browser.newContext({
         viewport: { width: viewport.width, height: viewport.height },
         deviceScaleFactor: scale,
@@ -223,6 +253,7 @@ async function main() {
       await context.addInitScript(() => {
         if (!localStorage.getItem('teamspoken.demo')) localStorage.setItem('teamspoken.demo', 'talk')
       })
+      if (init) await context.addInitScript(init)
       const page = await context.newPage()
       page.on('pageerror', (error) => console.log(`        page error: ${error.message}`))
       await page.goto(url(path))
@@ -247,13 +278,14 @@ async function main() {
       (shotsDir && viewport.name === '1440x900') || (shotsDir && viewport.phone) ? 2 : 1
 
     /** One screen: open it, set it up, check it, and take its picture at the screenshot size. */
-    async function screen(name, viewport, { who, path, setup, check = {}, shot, shotOptions }) {
+    async function screen(name, viewport, { who, path, setup, check = {}, shot, shotOptions, init }) {
       if (!want(name)) return
       const { page, context } = await open(
         viewport,
         who,
         path,
         galleryDir ? 2 : shot ? shotScale(viewport) : 1,
+        init,
       )
       try {
         const scope = (await setup?.(page)) ?? undefined
@@ -599,6 +631,35 @@ async function main() {
             .catch(() => {})
           await settle(page, 300)
           return '[role=dialog]:not([aria-label="Channels and rooms"])'
+        },
+      })
+      // The microphone and speaker pickers with a system's long device names: the chosen name on
+      // one line in its capsule, then the open list.
+      await screen('settings with long device names', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        init: windowsDevices,
+        setup: async (page) => {
+          const dialog = await openSettings(page, phone)
+          await page.getByRole('combobox', { name: 'Speaker' }).scrollIntoViewIfNeeded()
+          await settle(page, 300)
+          return dialog
+        },
+      })
+      await screen('device list with long names', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        init: windowsDevices,
+        check: { hover: ['[role=option]'] },
+        setup: async (page) => {
+          await openSettings(page, phone)
+          const picker = page.getByRole('combobox', { name: 'Microphone' })
+          await picker.scrollIntoViewIfNeeded()
+          await picker.click()
+          await page.getByRole('option').first().waitFor({ timeout: 5000 })
+          // The list's rows come in one after another.
+          await settle(page, 1500)
+          return '[role=listbox]'
         },
       })
       await screen('settings (changing email)', viewport, {

@@ -141,8 +141,8 @@ names and history, locked
 chat, menus, dialogs, toasts, voice unavailable, in a call, a live screen, alone in a call, the
 call controls after each has been pressed and while left pressed (muted, deafened), the noise
 filter giving way, sharing your own screen in each mode and its mode menu, a stream's volume,
-its quality menu, watching it in Light and in full screen, no rooms, no channel, the phone sheet.
-It fails on any of these:
+its quality menu, watching it in Light and in full screen, no rooms, no channel, the phone sheet,
+the microphone and speaker pickers with a system's long device names. It fails on any of these:
 
 - **inset**: text closer than 8 px to the edge of the box that paints around it (a highlighted
   row, a field, a button), at rest and while hovered; a placeholder wider than its field.
@@ -155,6 +155,8 @@ It fails on any of these:
 - **rows**: a `data-row` that is not 40 px tall, or whose highlight is cut by its scroller or not
   symmetric in its panel or menu.
 - **touching**: two pieces of a control's label (an icon, a word, a value) less than 4 px apart.
+- **wrap**: a label that wraps onto a second line inside a one-line control (a button, a picker,
+  an option, a menu item). A long name ends in an ellipsis instead.
 - **align**: the rooms and chat titles and the first channel mark off one line; the composer, the
   call controls and the profile button off one line; panel tops and bottoms uneven.
 - **focus**: a focus ring cut by a scrolling or clipping ancestor (every control is focused from
