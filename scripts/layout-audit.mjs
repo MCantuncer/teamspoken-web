@@ -402,6 +402,31 @@ async function main() {
           await settle(page, 300)
         },
       })
+      if (!phone) {
+        await screen('chat hidden', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          check: { headers: false, hover: ['[aria-label^="Show chat"]'] },
+          setup: async (page) => {
+            await page.getByRole('button', { name: 'Hide chat' }).click()
+            await settle(page, 300)
+            // A message while the chat is away puts the dot on the way back.
+            await maya.post(`/rooms/${rooms.gameNight.id}/messages`, { body: 'are you watching?' })
+            await page.getByRole('button', { name: 'Show chat, new messages' }).waitFor({ timeout: 5000 })
+          },
+        })
+        await screen('chat widened', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          check: { headers },
+          setup: async (page) => {
+            const handle = page.getByRole('separator', { name: 'Resize chat' })
+            await handle.focus()
+            for (let i = 0; i < 10; i++) await handle.press('ArrowLeft')
+            await settle(page, 300)
+          },
+        })
+      }
       await screen('locked room (member)', viewport, {
         who: sam,
         path: roomPath(friday, rooms.movies),

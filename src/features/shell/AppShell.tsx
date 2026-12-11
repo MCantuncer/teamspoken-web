@@ -15,6 +15,7 @@ import { useVoiceNotices } from '@/features/voice/useVoiceNotices'
 import { useIsPhone } from '@/lib/media'
 import { useWash } from '@/lib/wash'
 import { useRealtime } from '@/realtime/useRealtime'
+import { CHAT_RESERVE, CHAT_WIDTH, useChatColumn } from './chatColumn'
 import { type Shell, ShellContext } from './shellContext'
 
 /**
@@ -59,7 +60,16 @@ export function AppShell() {
 
   useAccountReminder(me?.account, shell.openSettings)
 
-  const style = { '--ts-wash-l': wash.left, '--ts-wash-r': wash.right } as CSSProperties
+  const chat = useChatColumn()
+  const style = {
+    '--ts-wash-l': wash.left,
+    '--ts-wash-r': wash.right,
+    // The chat's column: its chosen width, kept narrow enough to leave the stage 480 px when the
+    // window shrinks (as clampChatWidth does), or nothing while it is hidden.
+    '--ts-chat-w': chat.hidden
+      ? '0px'
+      : `min(${chat.width}px, max(${CHAT_WIDTH.min}px, calc(100vw - ${CHAT_RESERVE}px)))`,
+  } as CSSProperties
 
   return (
     <ShellContext.Provider value={shell}>
@@ -81,7 +91,10 @@ export function AppShell() {
           {navOpen && <NavigationSheet channelId={channelId} onClose={() => setNavOpen(false)} />}
         </div>
       ) : (
-        <div className="ts grid grid-cols-[64px_240px_minmax(0,1fr)_320px] gap-3 py-3 pr-3" style={style}>
+        <div
+          className="ts grid grid-cols-[64px_240px_minmax(0,1fr)_var(--ts-chat-w)] gap-3 py-3 pr-3"
+          style={style}
+        >
           <ChannelDock currentId={channelId} />
           <Outlet />
         </div>

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { MyChannel, Room } from '@/api/types'
 import { Face } from '@/components/Face'
 import { LiveDot } from '@/components/Panel'
+import { ShowChat } from '@/features/shell/ChatToggle'
 import { voice } from '@/features/voice/session'
 import { CallControls, JoinVoice } from './CallControls'
 import { PeopleStrip } from './PeopleStrip'
@@ -21,7 +22,7 @@ import { useTurn } from './useTurn'
  * who is here (lib/wash.ts), with no box around them and Join voice right under them. In the call,
  * the controls sit centred at the bottom.
  */
-export function Stage({ channel, room }: { channel: MyChannel; room: Room }) {
+export function Stage({ channel, room, wide = false }: { channel: MyChannel; room: Room; wide?: boolean }) {
   // Joining turns the stage behind the button's ring: until it has, the stage stays as it was.
   const turn = useTurn()
   const stage = useStage(channel, room, turn.turning)
@@ -31,7 +32,12 @@ export function Stage({ channel, room }: { channel: MyChannel; room: Room }) {
   return (
     // Top and bottom rows line up with the side panels: the header with theirs (border + 16 px),
     // the controls with the composer.
-    <main aria-label={`${room.name} stage`} className="flex min-h-0 flex-col py-[17px] [container-type:size]">
+    // `wide`: the chat is hidden, and the stage takes its column too, with the way back top right.
+    <main
+      aria-label={`${room.name} stage`}
+      className={`relative flex min-h-0 flex-col py-[17px] [container-type:size] ${wide ? 'col-span-2' : ''}`}
+    >
+      {wide && <ShowChat roomId={room.id} />}
       {stage.mode === 'live' && stage.hero && !turn.turning ? (
         // As wide as the column allows, and never so tall that it pushes the controls off.
         <div
