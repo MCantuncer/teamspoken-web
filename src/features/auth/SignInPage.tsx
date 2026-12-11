@@ -34,7 +34,7 @@ export function SignInPage() {
     return (
       <CenteredCard
         title="This link doesn’t work"
-        description="It has expired or was already used. Ask whoever runs this TeamSpoken for a new one."
+        description="It has expired or was already used. Ask whoever runs this server for a new one."
       />
     )
   }
@@ -47,7 +47,7 @@ export function SignInPage() {
 
   return (
     <CenteredCard
-      title="Sign in to TeamSpoken"
+      title="Sign in to Speik"
       description={
         me.data
           ? `This browser is signed in as ${me.data.nickname}. The link signs it in to the account it was made for, once.`

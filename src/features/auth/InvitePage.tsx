@@ -51,7 +51,7 @@ export function InvitePage() {
   if (invite.isError && !(invite.error instanceof ApiError && invite.error.status < 500)) {
     return (
       <CenteredCard
-        title="Can’t reach TeamSpoken"
+        title="Can’t reach Speik"
         description="The server didn’t answer. Check your connection and try again."
       >
         <GlassButton material="tinted" className={primaryButton} onClick={() => void invite.refetch()}>
