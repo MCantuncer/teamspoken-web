@@ -70,7 +70,9 @@ export function measurePage(options) {
     if (/inset/.test(style.boxShadow) && /0px 0px 0px [1-9]/.test(style.boxShadow)) return true
     return false
   }
+  /** A link inside a sentence (`data-inline-link`) is text that can be followed, not a control with padding. */
   const interactive = (el) =>
+    !el.matches('[data-inline-link]') &&
     el.matches(
       'a[href], button, [role=button], [role=menuitem], [role=menuitemcheckbox], [role=option], [role=tab], summary',
     )
@@ -310,6 +312,8 @@ export function measurePage(options) {
       'a[href], button, input:not([type=hidden]), textarea, select, [role=button], [role=menuitem], [role=tab], [role=option], [role=switch], [role=slider]'
     for (const el of root.querySelectorAll(selector)) {
       if (!seen(el)) continue
+      // A link inside a sentence is as tall as its line: WCAG 2.5.8 exempts inline targets.
+      if (el.matches('[data-inline-link]')) continue
       // The kit's toast close is a 22 px badge on the toast's corner (vendored, not ours to
       // resize); the toast itself also swipes away and times out.
       if (el.closest('[data-glass-toast]') && el.getAttribute('aria-label') === 'Close') continue
