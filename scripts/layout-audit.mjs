@@ -50,6 +50,8 @@ const verbose = args.includes('--verbose')
 
 const SCALE = [0, 4, 8, 12, 16, 24, 32, 48]
 const RULES = { scale: SCALE, minInset: 8, minTarget: 32 }
+/** The level's number in a volume capsule: where the pointer rests while the stream's is measured. */
+const STREAM_VOLUME_NUMBER = '[role=dialog] output'
 const VIEWPORTS = [
   { name: '1440x900', width: 1440, height: 900 },
   { name: '1280x720', width: 1280, height: 720 },
@@ -297,9 +299,9 @@ async function main() {
       return { page, context }
     }
 
-    const shoot = async (page, file, options = {}) => {
+    const shoot = async (page, file, options = {}, park = rest) => {
       if (!shotsDir) return
-      await rest(page)
+      await park(page)
       await sleep(400)
       mkdirSync(shotsDir, { recursive: true })
       await page.screenshot({ path: join(shotsDir, file), ...options })
@@ -312,9 +314,18 @@ async function main() {
     const shotScale = (viewport) =>
       (shotsDir && viewport.name === '1440x900') || (shotsDir && viewport.phone) ? 2 : 1
 
-    /** One screen: open it, set it up, check it, and take its picture at the screenshot size. */
-    async function screen(name, viewport, { who, path, setup, check = {}, shot, shotOptions, init }) {
+    /**
+     * One screen: open it, set it up, check it, and take its picture at the screenshot size.
+     * `pointer` names what the mouse rests on meanwhile, for a popup that goes when the mouse
+     * leaves it; otherwise the mouse is out of the way, in the page's corner.
+     */
+    async function screen(
+      name,
+      viewport,
+      { who, path, setup, check = {}, shot, shotOptions, init, pointer },
+    ) {
       if (!want(name)) return
+      const park = (page) => (pointer ? page.locator(pointer).first().hover() : rest(page))
       const { page, context } = await open(
         viewport,
         who,
@@ -328,10 +339,11 @@ async function main() {
         const target = found?.page ?? page
         const scope = found?.page ? found.scope : found
         await settle(target, 150)
-        await rest(target)
-        if (shot && (viewport.name === '1440x900' || viewport.phone)) await shoot(target, shot, shotOptions)
+        await park(target)
+        if (shot && (viewport.name === '1440x900' || viewport.phone))
+          await shoot(target, shot, shotOptions, park)
         if (galleryDir) {
-          await rest(target)
+          await park(target)
           mkdirSync(galleryDir, { recursive: true })
           const slug = name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()
           await target.screenshot({ path: join(galleryDir, `${viewport.name}-${slug}.png`) })
@@ -1052,6 +1064,23 @@ async function main() {
           return '[role=dialog]'
         },
       })
+      // The speaker in their volume, pressed: they are silent for me, and it says so.
+      await screen('person volume, muted', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        setup: async (page) => {
+          await joinCall(page)
+          await page
+            .getByRole('button', { name: /^Volume for / })
+            .first()
+            .click()
+          await page.getByRole('button', { name: /^Mute / }).click()
+          await page.getByRole('button', { name: /^Unmute / }).waitFor({ timeout: 5000 })
+          await rest(page)
+          await settle(page, 500)
+          return '[role=dialog]'
+        },
+      })
       await screen('live screen in a call', viewport, {
         who: alex,
         path: roomPath(friday, rooms.gameNight),
@@ -1067,9 +1096,11 @@ async function main() {
         },
       })
       // The sound of someone's shared screen, for me alone: the speaker beside the stream's title.
+      // Its capsule goes when the mouse leaves it, so the pointer rests on it, on its number.
       await screen('stream volume', viewport, {
         who: alex,
         path: roomPath(friday, rooms.gameNight),
+        pointer: STREAM_VOLUME_NUMBER,
         shot: phone ? undefined : '18-stream-volume.png',
         setup: async (page) => {
           await joinCall(page)
@@ -1078,6 +1109,24 @@ async function main() {
           await unswollen(page)
           await settle(page, 600)
           await page.getByRole('button', { name: /^Volume of Leo’s screen/ }).click()
+          await settle(page, 500)
+          return '[role=dialog]'
+        },
+      })
+      // The speaker pressed again: the stream is silent for me.
+      await screen('stream volume, muted', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        pointer: STREAM_VOLUME_NUMBER,
+        setup: async (page) => {
+          await joinCall(page)
+          await page.evaluate(() => window.demoCall.share('Leo'))
+          await page.locator('video').waitFor({ timeout: 10000 })
+          await unswollen(page)
+          await settle(page, 600)
+          await page.getByRole('button', { name: /^Volume of Leo’s screen/ }).click()
+          await page.getByRole('button', { name: 'Mute Leo’s screen' }).click()
+          await page.getByRole('button', { name: 'Unmute Leo’s screen' }).waitFor({ timeout: 5000 })
           await settle(page, 500)
           return '[role=dialog]'
         },
@@ -1132,6 +1181,7 @@ async function main() {
       await screen('stream volume in full screen', viewport, {
         who: alex,
         path: roomPath(friday, rooms.gameNight),
+        pointer: STREAM_VOLUME_NUMBER,
         setup: async (page) => {
           await joinCall(page)
           await page.evaluate(() => window.demoCall.share('Leo'))

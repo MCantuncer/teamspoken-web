@@ -1,15 +1,9 @@
-import {
-  Edit02Icon,
-  FullScreenIcon,
-  MinimizeScreenIcon,
-  VolumeHighIcon,
-  VolumeLowIcon,
-  VolumeMute01Icon,
-} from '@hugeicons/core-free-icons'
+import { Edit02Icon, FullScreenIcon, MinimizeScreenIcon } from '@hugeicons/core-free-icons'
 import { Icon } from '@/components/Icon'
 import { ScreenModeMenu } from './ScreenModeMenu'
 import type { Stage } from './useStage'
 import { VolumePopover } from './VolumePopover'
+import { volumeIcon } from './volume'
 import { WatchQualityMenu } from './WatchQualityMenu'
 
 /** A quiet icon button, as the panels' "…" buttons are. `size-8` beside text, `size-10` on a phone. */
@@ -53,12 +47,11 @@ export function StreamTools({
             userId={hero.identity}
             name={stage.heroName}
             within={within}
+            size={compact ? 40 : 32}
             shape="rounded-lg"
             className={`${tool} ${size} data-[popup-open]:bg-(--ts-raised) data-[popup-open]:text-(--ts-text)`}
           >
-            {(volume) => (
-              <Icon icon={volume === 0 ? VolumeMute01Icon : volume < 50 ? VolumeLowIcon : VolumeHighIcon} />
-            )}
+            {(volume) => <Icon icon={volumeIcon(volume)} />}
           </VolumePopover>
         )}
         {onFullscreen && (

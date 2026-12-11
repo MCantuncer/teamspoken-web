@@ -157,8 +157,9 @@ chat, the chat moved to its own window and that window, menus, dialogs, toasts, 
 unavailable, in a call, a live screen, alone in a call, the
 call controls after each has been pressed and while left pressed (muted, deafened), the noise
 filter giving way, drawing on a live screen, sharing your own screen in each mode and its mode
-menu, a stream's volume, its quality menu, watching it in Light and in full screen, no rooms, no
-channel, the phone sheet, the microphone and speaker pickers with a system's long device names.
+menu, a person's volume and a stream's (each also muted), the stream's quality menu, watching it
+in Light and in full screen, no rooms, no channel, the phone sheet, the microphone and speaker
+pickers with a system's long device names.
 It fails on any of these:
 
 - **inset**: text closer than 8 px to the edge of the box that paints around it (a highlighted
