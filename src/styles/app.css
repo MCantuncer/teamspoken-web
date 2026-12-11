@@ -291,3 +291,14 @@
     transition: none;
   }
 }
+
+/* Emoji suggestions rise from the composer as they open. */
+.ts-suggest {
+  transform-origin: bottom center;
+}
+@starting-style {
+  .ts-suggest {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
