@@ -7,6 +7,7 @@ import { MembersToggle } from '@/features/members/MemberList'
 import { Composer, LockedNotice } from './Composer'
 import { MessageList } from './MessageList'
 import { RoomMenu } from './RoomMenu'
+import { TypingLine } from './TypingLine'
 
 /** A chat-only room's mark, before its name: Discord's #, quiet, the size of the text. */
 export function RoomHash({ size = 16 }: { size?: number }) {
@@ -54,6 +55,7 @@ export function ChatBody({ channel, room }: { channel: MyChannel; room: Room }) 
   return (
     <>
       <MessageList room={room} members={members} />
+      <TypingLine roomId={room.id} members={members} />
       {room.chatEnabled || admin ? (
         <Composer roomId={room.id} roomName={room.name} adminOnly={!room.chatEnabled} />
       ) : (

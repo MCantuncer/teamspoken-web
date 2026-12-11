@@ -302,3 +302,41 @@
     transform: translateY(4px) scale(0.98);
   }
 }
+
+/* "… is typing": the line fades in, and its three dots rise in turn. Still under reduced motion. */
+.ts-typing {
+  animation: ts-typing-in 160ms var(--ts-ease);
+}
+@keyframes ts-typing-in {
+  from {
+    opacity: 0;
+  }
+}
+.ts-typing-dots > span {
+  display: inline-block;
+  animation: ts-typing-dot 1.2s ease-in-out infinite;
+}
+.ts-typing-dots > span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.ts-typing-dots > span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes ts-typing-dot {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.5;
+  }
+  30% {
+    transform: translateY(-2px);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ts-typing,
+  .ts-typing-dots > span {
+    animation: none;
+  }
+}

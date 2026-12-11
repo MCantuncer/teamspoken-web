@@ -17,6 +17,7 @@ import {
 } from '@/api/queries'
 import type { User, WsEvent } from '@/api/types'
 import { connectSocket, type SocketStatus } from './socket'
+import { noteTyping, stopTyping } from './typing'
 import { noteMessage } from './unread'
 
 export type RealtimeHandlers = {
@@ -74,7 +75,11 @@ export function applyEvent(client: QueryClient, event: WsEvent, handlers: Realti
       break
     case 'message.created':
       addMessage(client, event.data)
+      stopTyping(event.data.roomId, event.data.authorId)
       if (event.data.authorId !== myId(client)) noteMessage(event.data.roomId)
+      break
+    case 'typing.started':
+      if (event.data.userId !== myId(client)) noteTyping(event.data.roomId, event.data.userId)
       break
     case 'message.updated':
       patchMessage(client, event.data.roomId, event.data.id, event.data)
