@@ -1,11 +1,12 @@
 /**
  * The app's themes. A theme is small on purpose: the one accent (the key action, the speaking
  * ring, unread dots, focus), the colours of the action button's ring, a faint light at the top of
- * the canvas and, for some, a fine line motif under it. Surfaces, text and the danger red never
+ * the canvas, for some a fine line motif under it, and one signature piece on the stage. Surfaces, text and the danger red never
  * change, so every screen keeps its contrast whatever the theme.
  */
 
-export type MotifId = 'stars' | 'crescent' | 'lattice'
+export type MotifId = 'stars' | 'lattice'
+export type TouchId = 'rose' | 'lantern' | 'flag' | 'firework'
 
 export type Theme = {
   id: ThemeId
@@ -20,6 +21,8 @@ export type Theme = {
   /** Two faint lights at the top of the canvas, under the room's own wash. */
   glow: { left: string; right: string } | null
   motif: MotifId | null
+  /** Its one signature piece on the stage (ThemeTouch.tsx). */
+  touch: TouchId | null
 }
 
 export const THEME_IDS = ['mint', 'midnight', 'crimson', 'saffron', 'graphite'] as const
@@ -39,6 +42,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     ring: ['#0B5C4D', '#19B895', '#4FE3C1', '#D9FFF5'],
     glow: null,
     motif: null,
+    touch: null,
   },
   midnight: {
     id: 'midnight',
@@ -48,6 +52,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     ring: ['#1B2462', '#4F63D2', '#C3CEFF', '#F3F5FF'],
     glow: { left: 'hsl(232 72% 64% / 0.11)', right: 'hsl(268 58% 64% / 0.08)' },
     motif: 'stars',
+    touch: 'firework',
   },
   crimson: {
     id: 'crimson',
@@ -56,7 +61,8 @@ export const THEMES: Record<ThemeId, Theme> = {
     accent: '#F25563',
     ring: ['#5E0B16', '#C4232F', '#F25563', '#FFE3E6'],
     glow: { left: 'hsl(355 82% 56% / 0.11)', right: 'hsl(14 40% 88% / 0.04)' },
-    motif: 'crescent',
+    motif: null,
+    touch: 'flag',
   },
   saffron: {
     id: 'saffron',
@@ -66,6 +72,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     ring: ['#583608', '#C3862A', '#F1C36D', '#FFF2D8'],
     glow: { left: 'hsl(38 86% 60% / 0.10)', right: 'hsl(162 58% 46% / 0.06)' },
     motif: 'lattice',
+    touch: 'lantern',
   },
   graphite: {
     id: 'graphite',
@@ -75,6 +82,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     ring: ['#2A2A2E', '#6E6E76', '#D4D4D8', '#F6F6F7'],
     glow: null,
     motif: null,
+    touch: 'rose',
   },
 }
 

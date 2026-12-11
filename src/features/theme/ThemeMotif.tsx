@@ -10,7 +10,6 @@ export function ThemeMotif({ motif }: { motif: MotifId | null }) {
   return (
     <div aria-hidden className={`ts-motif ts-motif-${motif}`}>
       {motif === 'stars' && <Stars />}
-      {motif === 'crescent' && <Crescent />}
       {motif === 'lattice' && <Lattice />}
     </div>
   )
@@ -63,35 +62,6 @@ function Stars() {
           />
         ),
       )}
-    </svg>
-  )
-}
-
-/** The crescent and star in one hairline, small, high in the middle of the canvas. */
-function Crescent() {
-  // The flag's own construction (G = 120): the outer circle r 30, the inner r 24 set 7.5 towards
-  // the fly, the star's circle r 15 a third of G from the outer circle's centre, one point to the crescent.
-  const star = Array.from({ length: 10 }, (_, i) => {
-    const angle = Math.PI + (i * Math.PI) / 5
-    const r = i % 2 === 0 ? 15 : 15 * 0.382
-    return `${(70 + r * Math.cos(angle)).toFixed(2)},${(32 + r * Math.sin(angle)).toFixed(2)}`
-  }).join(' ')
-  return (
-    <svg aria-hidden="true" viewBox="-1 1 88 62" className="ts-emblem">
-      <defs>
-        <mask id="ts-outside-inner">
-          <rect x="-1" y="1" width="88" height="62" fill="white" />
-          <circle cx="37.5" cy="32" r="24" fill="black" />
-        </mask>
-        <clipPath id="ts-inside-outer">
-          <circle cx="30" cy="32" r="30" />
-        </clipPath>
-      </defs>
-      <g fill="none" stroke="currentColor" strokeWidth="0.75" strokeLinejoin="round">
-        <circle cx="30" cy="32" r="30" mask="url(#ts-outside-inner)" />
-        <circle cx="37.5" cy="32" r="24" clipPath="url(#ts-inside-outer)" />
-        <polygon points={star} />
-      </g>
     </svg>
   )
 }

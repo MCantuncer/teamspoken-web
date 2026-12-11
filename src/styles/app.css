@@ -94,17 +94,6 @@
   opacity: 0.06;
   mask-image: radial-gradient(60% 100% at 50% 0%, #000 0%, rgb(0 0 0 / 0.5) 50%, transparent 100%);
 }
-.ts-motif-crescent {
-  display: grid;
-  justify-items: center;
-  padding-top: 40px;
-  opacity: 0.16;
-}
-.ts-emblem {
-  width: 72px;
-  height: auto;
-  margin-left: var(--ts-emblem-x, 0px);
-}
 .ts-star {
   fill: #fff;
   opacity: 0.22;
@@ -119,6 +108,199 @@
     opacity: 0.06;
   }
 }
+/* A theme's signature piece, on the stage's canvas (desktop: the stage's grid area; phone: the
+   screen), behind everything. */
+.ts-touch {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  animation: ts-motif-in 1.6s var(--ts-ease) both;
+}
+.ts-touch-rose {
+  left: 50%;
+  bottom: 92px;
+  width: clamp(220px, 34%, 300px);
+  translate: -46% 0;
+}
+.ts-touch-lantern {
+  top: -12px;
+  right: 10%;
+  width: 96px;
+}
+/* The second, smaller lantern: higher up and nearer the middle, swaying a beat behind. */
+.ts-touch-lantern > svg + svg {
+  position: absolute;
+  top: -30px;
+  right: 118%;
+  width: 66%;
+  animation-delay: -2.4s;
+}
+.ts-lantern {
+  transform-origin: 50% 0;
+  animation: ts-sway 7s ease-in-out infinite;
+}
+.ts-lantern-halo {
+  animation: ts-breathe 4.2s ease-in-out infinite;
+}
+.ts-touch-flag {
+  top: 32px;
+  left: 36px;
+}
+.ts-touch-firework {
+  top: 4px;
+  right: 4%;
+  width: 300px;
+}
+/* Phone: the bottom row, beside the action button, on the ground. */
+.ts-touch-phone.ts-touch-rose {
+  left: 4px;
+  bottom: calc(env(safe-area-inset-bottom) + 10px);
+  width: 104px;
+  translate: none;
+}
+.ts-touch-phone.ts-touch-flag {
+  top: auto;
+  left: 24px;
+  bottom: calc(env(safe-area-inset-bottom) + 14px);
+  scale: 0.4;
+  transform-origin: 0 100%;
+}
+.ts-touch-phone.ts-touch-lantern {
+  top: auto;
+  right: 26px;
+  bottom: calc(env(safe-area-inset-bottom) + 8px);
+  width: 40px;
+}
+.ts-touch-phone.ts-touch-firework {
+  top: auto;
+  right: -6px;
+  bottom: calc(env(safe-area-inset-bottom) + 2px);
+  width: 118px;
+}
+@keyframes ts-sway {
+  0%,
+  100% {
+    transform: rotate(-1.6deg);
+  }
+  50% {
+    transform: rotate(1.6deg);
+  }
+}
+@keyframes ts-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+/* The flag: a pole and its cloth, the cloth in slices that rise and fall a moment apart. */
+.ts-flag {
+  position: relative;
+  width: 100px;
+  height: 150px;
+}
+.ts-flag-pole {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #4d4d52, #d6d6db 50%, #4d4d52);
+}
+.ts-flag-pole::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: -2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f2f2f4, #6a6a70);
+}
+.ts-flag-cloth {
+  position: absolute;
+  left: 3px;
+  top: 4px;
+  width: 93px;
+  height: 62px;
+}
+.ts-flag-slice {
+  position: absolute;
+  top: 0;
+  width: calc(100% / 24 + 0.5px);
+  height: 100%;
+  overflow: hidden;
+  animation: ts-wave 2.8s ease-in-out infinite;
+  animation-delay: calc(var(--i) * -0.09s);
+}
+.ts-flag-inner {
+  position: absolute;
+  top: 0;
+  left: calc(var(--i) * -93px / 24);
+  width: 93px;
+  height: 100%;
+}
+.ts-flag-shade {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  animation: ts-wave-shade 2.8s ease-in-out infinite;
+  animation-delay: inherit;
+}
+@keyframes ts-wave {
+  0%,
+  100% {
+    transform: translateY(calc(var(--lift) * -1));
+  }
+  50% {
+    transform: translateY(var(--lift));
+  }
+}
+@keyframes ts-wave-shade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.22;
+  }
+}
+
+/* New Year: a burst opens, its sparks go out, a smaller one answers, then a long rest. */
+.ts-burst {
+  opacity: 0;
+  animation: ts-burst 8s var(--ts-ease) infinite;
+}
+.ts-burst-2 {
+  animation-delay: 1.3s;
+}
+@keyframes ts-burst {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  4% {
+    opacity: 1;
+  }
+  16% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+  44% {
+    opacity: 0;
+    transform: scale(1.05) translateY(6px);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.05) translateY(6px);
+  }
+}
+
 @keyframes ts-motif-in {
   from {
     opacity: 0;
@@ -479,8 +661,18 @@
   .ts-typing,
   .ts-typing-dots > span,
   .ts-motif,
-  .ts-star {
+  .ts-star,
+  .ts-touch,
+  .ts-lantern,
+  .ts-lantern-halo,
+  .ts-flag-slice,
+  .ts-flag-shade {
     animation: none;
+  }
+  /* Still: the burst held open, faint. */
+  .ts-burst-1 {
+    animation: none;
+    opacity: 0.45;
   }
 }
 

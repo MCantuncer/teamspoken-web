@@ -14,6 +14,7 @@ import { SettingsDialog } from '@/features/settings/SettingsDialog'
 import { QuickSwitcher } from '@/features/switcher/QuickSwitcher'
 import { useNavigationKeys } from '@/features/switcher/useNavigationKeys'
 import { ThemeMotif } from '@/features/theme/ThemeMotif'
+import { ThemeTouch } from '@/features/theme/ThemeTouch'
 import { glowOf } from '@/features/theme/themes'
 import { useDaySuggestion } from '@/features/theme/useDaySuggestion'
 import { useTheme } from '@/features/theme/useTheme'
@@ -109,6 +110,7 @@ export function AppShell() {
           }
         >
           <ThemeMotif motif={theme.motif} />
+          <ThemeTouch touch={theme.touch} phone />
           <Outlet />
           {navOpen && <NavigationSheet channelId={channelId} onClose={() => setNavOpen(false)} />}
         </div>
@@ -118,6 +120,10 @@ export function AppShell() {
           style={style}
         >
           <ThemeMotif motif={theme.motif} />
+          {/* The stage's own canvas: the third column, so the piece keeps to the stage. */}
+          <div className="pointer-events-none absolute inset-0 z-[-1] col-start-3 col-end-4 row-start-1">
+            <ThemeTouch touch={theme.touch} />
+          </div>
           <ChannelDock currentId={channelId} />
           <Outlet />
         </div>
