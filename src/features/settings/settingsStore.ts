@@ -1,5 +1,10 @@
 import { useSyncExternalStore } from 'react'
-import { isScreenMode, type ScreenMode } from '@/features/voice/screenShare'
+import {
+  isScreenMode,
+  isWatchQuality,
+  type ScreenMode,
+  type WatchQuality,
+} from '@/features/voice/screenShare'
 
 export type Settings = {
   pushToTalk: boolean
@@ -11,6 +16,8 @@ export type Settings = {
   noiseSuppression: boolean
   /** How a shared screen is sent: Smooth for games and video, Crisp for text and code. */
   screenMode: ScreenMode
+  /** How other people's screens are received: Full, or Light for a slow line. */
+  watchQuality: WatchQuality
 }
 
 const KEY = 'teamspoken.settings'
@@ -21,6 +28,7 @@ const DEFAULTS: Settings = {
   outputDeviceId: 'default',
   noiseSuppression: true,
   screenMode: 'smooth',
+  watchQuality: 'full',
 }
 
 function read(): Settings {
@@ -30,7 +38,10 @@ function read(): Settings {
     const parsed: unknown = JSON.parse(raw)
     if (!parsed || typeof parsed !== 'object') return DEFAULTS
     const settings = { ...DEFAULTS, ...(parsed as Partial<Settings>) }
-    return isScreenMode(settings.screenMode) ? settings : { ...settings, screenMode: DEFAULTS.screenMode }
+    // A choice this build does not know (an older or newer one wrote it) falls back to the default.
+    if (!isScreenMode(settings.screenMode)) settings.screenMode = DEFAULTS.screenMode
+    if (!isWatchQuality(settings.watchQuality)) settings.watchQuality = DEFAULTS.watchQuality
+    return settings
   } catch {
     return DEFAULTS
   }

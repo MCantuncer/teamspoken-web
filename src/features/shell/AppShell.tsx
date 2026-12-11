@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { type CSSProperties, useCallback, useEffect, useMemo, useState } from 'react'
 import { Outlet, useMatch, useNavigate } from 'react-router'
 import { keys, useMe } from '@/api/queries'
-import type { MyChannel } from '@/api/types'
+import type { Account, MyChannel } from '@/api/types'
 import { createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { RoomSidebar } from '@/features/channel/RoomSidebar'
@@ -64,6 +64,8 @@ export function AppShell() {
     }),
     [settings, addChannel, switcher],
   )
+
+  useAccountReminder(me?.account, shell.openSettings)
 
   const chat = useChatColumn()
   const style = {
@@ -145,4 +147,35 @@ function NavigationSheet({ channelId, onClose }: { channelId: string | undefined
       </div>
     </div>
   )
+}
+
+/**
+ * Once per visit: an account made before emails is asked to add an email and a password, so its
+ * owner can log in on another device; a new email not yet confirmed gets a reminder.
+ */
+function useAccountReminder(account: Account | undefined, openSettings: () => void) {
+  const need = !account
+    ? null
+    : !account.email || !account.hasPassword
+      ? 'login'
+      : !account.emailVerified
+        ? 'confirm'
+        : null
+  useEffect(() => {
+    if (!need || sessionStorage.getItem('ts-account-reminder')) return
+    sessionStorage.setItem('ts-account-reminder', need)
+    if (need === 'login') {
+      toast.info('Add an email and password', {
+        description: 'To log in on any device.',
+        duration: 15000,
+        action: { label: 'Settings', onAction: openSettings },
+      })
+    } else {
+      toast.info('Confirm your email', {
+        description: 'Open the link we emailed you.',
+        duration: 10000,
+        action: { label: 'Settings', onAction: openSettings },
+      })
+    }
+  }, [need, openSettings])
 }

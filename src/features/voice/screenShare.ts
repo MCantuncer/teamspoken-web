@@ -56,6 +56,21 @@ export const SCREEN_CAPTURE = { width: 2560, height: 1440, frameRate: 60 } as co
 /** The low layer's nominal frame: what LiveKit is told it is, before the real source is known. */
 export const LOW_LAYER_FRAME = { width: 1280, height: 720 } as const
 
+/**
+ * How someone else's screen is received, the viewer's choice, remembered on the device:
+ *
+ * - Full: the layer this viewer's screen can show (LiveKit's adaptive stream picks it).
+ * - Light: the fallback layer and nothing above it, for a slow line or mobile data. In Smooth
+ *   that is 720p30 at 1.5 Mbit/s where Full is 1080p60 at 8.
+ */
+export type WatchQuality = 'full' | 'light'
+
+export const WATCH_QUALITIES: readonly WatchQuality[] = ['full', 'light']
+
+export function isWatchQuality(value: unknown): value is WatchQuality {
+  return value === 'full' || value === 'light'
+}
+
 /** Shared tab or system audio is music and film, not speech: stereo, at a music bitrate. */
 export const SCREEN_AUDIO_BITRATE = 128_000
 

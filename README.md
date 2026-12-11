@@ -60,6 +60,11 @@ the browser offers it (Chrome and Edge). The label above your own stream is what
 read from the sender, not what is captured.
 
 Watching, the stream's tools sit beside its title (`src/features/stage/StreamTools.tsx`). The
+word before them is how much of the stream you take (`WatchQualityMenu.tsx`): Full, the best your
+screen can show, or Light, the 720p layer alone, for a slow line or mobile data (in Smooth that is
+1.5 Mbit/s where Full is 8). It is yours alone, it holds for every screen you watch and it is
+remembered on the device; the label after the tools shows what arrives. A phone has no room for
+the word, and held upright it is sent the 720p layer anyway. The
 speaker sets how loud that stream's sound is for you alone, apart from its owner's voice, and is
 remembered on the device; it shows only when the stream has sound. Full screen shows the picture
 on black: the button or a double-click goes in, Escape or a double-click comes out. The stream's
@@ -135,8 +140,9 @@ at 1440×900, 1280×720, 1920×1080 and 390×844: invites, signed out, the sign-
 names and history, locked
 chat, menus, dialogs, toasts, voice unavailable, in a call, a live screen, alone in a call, the
 call controls after each has been pressed and while left pressed (muted, deafened), the noise
-filter giving way, sharing your own screen in each mode and its mode menu, a stream's volume and
-full screen, no rooms, no channel, the phone sheet. It fails on any of these:
+filter giving way, sharing your own screen in each mode and its mode menu, a stream's volume,
+its quality menu, watching it in Light and in full screen, no rooms, no channel, the phone sheet.
+It fails on any of these:
 
 - **inset**: text closer than 8 px to the edge of the box that paints around it (a highlighted
   row, a field, a button), at rest and while hovered; a placeholder wider than its field.
