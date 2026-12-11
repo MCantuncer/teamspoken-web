@@ -2,10 +2,12 @@ import { useSyncExternalStore } from 'react'
 
 /**
  * Unread rooms, kept on this device only (the API has no read state). A room becomes unread when
- * someone else writes in it while it is not the open room; opening it reads it.
+ * someone else writes in it while it is not the open room; opening it reads it. A room whose chat
+ * is in its own window is read for as long as that window is open.
  */
 let unread: ReadonlySet<string> = new Set()
 let activeRoomId: string | null = null
+let windowRoomId: string | null = null
 /** False while the open room's chat is out of sight (hidden, or the member list in its place). */
 let chatVisible = true
 const listeners = new Set<() => void>()
@@ -26,9 +28,27 @@ export function setChatVisible(visible: boolean) {
   if (visible && activeRoomId) markRead(activeRoomId)
 }
 
-/** A message arrived in `roomId`. The open room, while its chat is in sight, stays read. */
+/** The room whose chat is in its own window, or null once that window has closed. */
+export function setWindowRoom(roomId: string | null) {
+  windowRoomId = roomId
+  if (roomId) markRead(roomId)
+}
+
+/**
+ * Whether a message arriving in `roomId` is read as it arrives: its chat is in its own window, or
+ * it is the open room and its chat is in sight (shown, in a tab that is in front).
+ */
+export function readOnArrival(
+  roomId: string,
+  open: { active: string | null; inWindow: string | null; inSight: boolean },
+) {
+  return roomId === open.inWindow || (roomId === open.active && open.inSight)
+}
+
+/** A message arrived in `roomId`. */
 export function noteMessage(roomId: string) {
-  if (roomId === activeRoomId && chatVisible && document.visibilityState === 'visible') return
+  const inSight = chatVisible && document.visibilityState === 'visible'
+  if (readOnArrival(roomId, { active: activeRoomId, inWindow: windowRoomId, inSight })) return
   if (unread.has(roomId)) return
   set(new Set(unread).add(roomId))
 }

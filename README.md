@@ -138,7 +138,8 @@ from what ships: the demo call plays the call), starts a throwaway API from `../
 through the API (people in calls via signed LiveKit webhooks), and opens every screen and state
 at 1440×900, 1280×720, 1920×1080 and 390×844: invites, signed out, the sign-in link, rooms, long
 names and history, locked
-chat, menus, dialogs, toasts, voice unavailable, in a call, a live screen, alone in a call, the
+chat, the chat moved to its own window and that window, menus, dialogs, toasts, voice
+unavailable, in a call, a live screen, alone in a call, the
 call controls after each has been pressed and while left pressed (muted, deafened), the noise
 filter giving way, sharing your own screen in each mode and its mode menu, a stream's volume,
 its quality menu, watching it in Light and in full screen, no rooms, no channel, the phone sheet.
@@ -160,7 +161,7 @@ It fails on any of these:
 - **focus**: a focus ring cut by a scrolling or clipping ancestor (every control is focused from
   the keyboard).
 
-`--shots <dir>` also writes the app screenshots (`01`–`18`, @2x), `--gallery <dir>` every screen
+`--shots <dir>` also writes the app screenshots (`01`–`21`, @2x), `--gallery <dir>` every screen
 for review, `--only <name>` and `--viewport 1440x900,390x844` narrow the run. Playwright is
 resolved from this project, `NODE_PATH` or `/opt/node-tools/node_modules`.
 
@@ -194,7 +195,7 @@ src/features/dock/    channel dock: order (drag or Alt+Arrow), unread, in-call b
 src/features/channel/ rooms sidebar, people in voice, channel menu, members and roles, invites
 src/features/room/    routes and redirects, the room screen (desktop and phone)
 src/features/stage/   the room's people, live screen share and its tools, volume, call controls
-src/features/chat/    history with paging, composer, chat lock, room menu
+src/features/chat/    history with paging, composer, chat lock, room menu, the chat's own window
 src/features/voice/   the LiveKit session, push-to-talk, the noise filter
 src/components/       Face (portraits), dialogs, menu, icons; liquid-glass/ (vendored)
 src/lib/              portraits (DiceBear Lorelei, CC0), the canvas's light, formatting
@@ -211,6 +212,16 @@ lights from the hues of the first two people (12%, kept to the tones that stay c
 canvas: emerald through blue and violet to rose), and an empty room is dark. A live stream takes
 the stage and lights the canvas instead (two colours sampled from the video once a second, 18% at
 most), with the people in a strip under it. All motion stops under `prefers-reduced-motion`.
+
+A room's chat can move into a window of its own (the control beside the members, in the chat's
+header), for whoever is sharing a screen or working in another app. With Document
+Picture-in-Picture (Chrome, Edge, Opera, Firefox) the window stays above every other window;
+elsewhere (Safari) it is a plain small window; a phone has no such control. The window is an empty
+page that the app draws into (`src/features/chat/chatWindow.ts`, `ChatWindowHost.tsx`), so it has
+no session or connection of its own: it shares the app's, keeps its room while the app moves to
+another, counts that room as read, and closes with the app. The app shows one line in the chat's
+place until the window is closed. Code that runs in the window takes its `window` from the element
+it works on (`ownerDocument.defaultView`), not from the global one.
 
 ## Design rules
 
