@@ -326,6 +326,9 @@ async function main() {
           await page.getByRole('button', { name: 'Show password' }).click()
           await page.getByRole('button', { name: 'Join', exact: true }).click()
           await page.getByText('Enter a valid email.').waitFor({ timeout: 5000 })
+          // Off the button: the glass swells under the pointer, which is not the layout.
+          await page.mouse.move(0, 0)
+          await settle(page, 900)
         },
       })
       // No session: the login page, its errors, and the ways back in.
