@@ -985,6 +985,35 @@ async function main() {
           return dialog
         },
       })
+      // The theme, after a pick: the swatch ringed and its line under Theme changed (the longest).
+      await screen('settings (theme picked)', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        setup: async (page) => {
+          if (phone) {
+            await page.getByRole('button', { name: /Channels and rooms/ }).click()
+            await settle(page, 400)
+          }
+          await page.getByRole('button', { name: /profile menu/ }).click()
+          await page.getByRole('menuitem', { name: 'Settings' }).click()
+          await settle(page)
+          const saffron = page.getByRole('radio', { name: /Saffron/ })
+          await saffron.scrollIntoViewIfNeeded()
+          await saffron.click({ force: true })
+          await settle(page, 1400)
+          return '[role=dialog]:not([aria-label="Channels and rooms"])'
+        },
+      })
+      // A special day offers its theme: the day with the longest name.
+      await screen('special day suggestion', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        init: () => localStorage.setItem('teamspoken.today', '2027-04-23'),
+        setup: async (page) => {
+          await page.getByRole('button', { name: 'Use theme' }).waitFor({ timeout: 8000 })
+          await settle(page, 1200)
+        },
+      })
       await screen('device list with long names', viewport, {
         who: alex,
         path: roomPath(friday, rooms.gameNight),

@@ -17,6 +17,7 @@ import { AudioDevices } from './AudioDevices'
 import { DrawingsSetting } from './DrawingsSetting'
 import { NicknameField } from './NicknameField'
 import { PushToTalkSetting } from './PushToTalkSetting'
+import { ThemeSetting } from './ThemeSetting'
 
 type Props = { controller: DialogController }
 
@@ -38,6 +39,7 @@ export function SettingsDialog({ controller }: Props) {
         <div className="-mx-3 flex min-h-0 flex-col gap-6 overflow-x-hidden overflow-y-auto px-3 pb-1">
           <NicknameField />
           <AccountSettings />
+          <ThemeSetting />
           <PushToTalkSetting />
           <DrawingsSetting />
           <AudioDevices />

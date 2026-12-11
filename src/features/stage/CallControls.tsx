@@ -15,13 +15,14 @@ import {
   GlassButtonGroupSeparator,
 } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
+import { useTheme } from '@/features/theme/useTheme'
 import { voice } from '@/features/voice/session'
 import { useVoice } from '@/features/voice/useVoice'
 import type { Stage } from './useStage'
-import { RING, type Turn } from './useTurn'
+import type { Turn } from './useTurn'
 
 /** The one key action, in the one accent. */
-const action = 'bg-[#4FE3C1] !text-[13px] !font-medium text-[#0B0B0C]'
+const action = 'bg-(--ts-accent) !text-[13px] !font-medium text-[#0B0B0C]'
 
 /**
  * Before joining: Join voice, where the controls will be. It is the app's one page turn: the
@@ -39,6 +40,7 @@ export function JoinVoice({
   roomName: string
   turn: Turn
 }) {
+  const { ring } = useTheme()
   return (
     <GlassActionButton
       material="tinted"
@@ -58,7 +60,7 @@ export function JoinVoice({
           description: error instanceof Error ? error.message : 'Try again in a moment.',
         })
       }}
-      sweep={{ from: 'center', colors: RING, change: turn.land }}
+      sweep={{ from: 'center', colors: ring, change: turn.land }}
     >
       Join voice
     </GlassActionButton>
@@ -105,6 +107,7 @@ const short = (name: string, most: number) => {
  */
 export function CallControls({ compact = false, arrival }: { compact?: boolean; arrival: Stage['arrival'] }) {
   const { muted, deafened, noiseSuppression, screen, held } = useVoice()
+  const theme = useTheme()
   // Icon-only items are 40 px squares: one touch target, and the phone row fits 358 px.
   const square = 'w-10 !px-0'
   // A manager's mute or time-out closes the mic until they lift it: it shows crossed, and rests.
@@ -239,7 +242,7 @@ export function CallControls({ compact = false, arrival }: { compact?: boolean; 
         sweep={
           ring && {
             from: 'center',
-            colors: RING,
+            colors: theme.ring,
             change: letIn,
             tune: guest ? { gather: GUEST_LEAN_MS } : undefined,
           }
