@@ -548,3 +548,47 @@
     animation: none;
   }
 }
+
+/* A special day's mark: a date line over one line of words, high on the stage, in the theme's light. */
+.ts-day {
+  position: absolute;
+  inset: 52px 24px auto;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+  animation: ts-motif-in 1.6s var(--ts-ease) both;
+}
+.ts-day-eyebrow {
+  font-family: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--ts-accent) 72%, transparent);
+}
+.ts-day-title {
+  font-size: 22px;
+  font-weight: 300;
+  letter-spacing: -0.015em;
+  color: rgb(255 255 255 / 0.78);
+  text-wrap: balance;
+  max-width: 34ch;
+}
+.ts-day-year {
+  font-size: 112px;
+  font-weight: 200;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(
+    to bottom,
+    rgb(255 255 255 / 0.5),
+    color-mix(in srgb, var(--ts-accent) 14%, transparent)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.ts-day-year + .ts-day-eyebrow {
+  margin-top: 4px;
+}

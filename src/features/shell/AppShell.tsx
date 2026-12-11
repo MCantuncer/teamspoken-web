@@ -13,10 +13,11 @@ import { useModeration } from '@/features/members/useModeration'
 import { SettingsDialog } from '@/features/settings/SettingsDialog'
 import { QuickSwitcher } from '@/features/switcher/QuickSwitcher'
 import { useNavigationKeys } from '@/features/switcher/useNavigationKeys'
+import { DayMark } from '@/features/theme/DayMark'
 import { ThemeMotif } from '@/features/theme/ThemeMotif'
 import { glowOf } from '@/features/theme/themes'
 import { useDaySuggestion } from '@/features/theme/useDaySuggestion'
-import { useTheme } from '@/features/theme/useTheme'
+import { useDayOccasion, useTheme } from '@/features/theme/useTheme'
 import { voice } from '@/features/voice/session'
 import { usePushToTalk } from '@/features/voice/usePushToTalk'
 import { useVoiceNotices } from '@/features/voice/useVoiceNotices'
@@ -47,6 +48,9 @@ export function AppShell() {
   useVoiceNotices()
   const theme = useTheme()
   const glow = glowOf(theme)
+  // On a special day, in its own theme, the day's words take the place of the theme's emblem.
+  const day = useDayOccasion(theme)
+  const motif = day && theme.motif === 'crescent' ? null : theme.motif
   useDaySuggestion(!!me)
 
   const onChannelGone = useCallback(
@@ -108,7 +112,7 @@ export function AppShell() {
             } as CSSProperties
           }
         >
-          <ThemeMotif motif={theme.motif} />
+          <ThemeMotif motif={motif} />
           <Outlet />
           {navOpen && <NavigationSheet channelId={channelId} onClose={() => setNavOpen(false)} />}
         </div>
@@ -117,7 +121,12 @@ export function AppShell() {
           className="ts grid grid-cols-[64px_240px_minmax(0,1fr)_var(--ts-chat-w)] gap-3 py-3 pr-3"
           style={style}
         >
-          <ThemeMotif motif={theme.motif} />
+          <ThemeMotif motif={motif} />
+          {day && (
+            <div className="pointer-events-none absolute inset-0 z-[-1] col-start-3 col-end-4 row-start-1">
+              <DayMark occasion={day} />
+            </div>
+          )}
           <ChannelDock currentId={channelId} />
           <Outlet />
         </div>
