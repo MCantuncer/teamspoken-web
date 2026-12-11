@@ -394,15 +394,17 @@ async function main() {
       })
       // Open sign-up, with no invite: the form, a server error, and where the new account lands.
       await screen('sign up', viewport, { path: '/sign-up' })
-      await screen('sign up (nickname taken)', viewport, {
+      await screen('sign up (email taken)', viewport, {
         path: '/sign-up',
         setup: async (page) => {
           await page.getByPlaceholder('Your nickname').fill('Alex')
-          await page.getByPlaceholder('Email').fill('someone.new@example.com')
+          await page.getByPlaceholder('Email').fill('alex@example.com')
           await page.getByPlaceholder(/^Password/).fill('a strong password')
           await page.getByRole('button', { name: 'Show password' }).click()
           await page.getByRole('button', { name: 'Create account' }).click()
-          await page.getByText('That nickname is taken. Try another.').waitFor({ timeout: 5000 })
+          await page
+            .getByText('That email already has an account. Log in instead.')
+            .waitFor({ timeout: 5000 })
           // Off the button: the glass swells under the pointer, which is not the layout.
           await page.mouse.move(0, 0)
           await settle(page, 900)
