@@ -31,7 +31,12 @@ export function PeopleStrip({ people, adjustable, compact = false }: Props) {
           <li key={row.userId} className={arrivals.has(row.userId) ? 'ts-enter-col' : ''}>
             <div>
               {adjustable && !row.you ? (
-                <VolumePopover userId={row.userId} name={row.name}>
+                <VolumePopover
+                  userId={row.userId}
+                  name={row.name}
+                  size={compact ? 40 : 32}
+                  overFace={!compact}
+                >
                   {chip}
                 </VolumePopover>
               ) : (

@@ -46,7 +46,12 @@ export function RoomPeople({ people, adjustable, connecting = false, compact = f
           <li key={row.userId} className={arrivals.has(row.userId) ? 'ts-enter-col' : ''}>
             <div>
               {adjustable && !row.you ? (
-                <VolumePopover userId={row.userId} name={row.name} shape="rounded-2xl">
+                <VolumePopover
+                  userId={row.userId}
+                  name={row.name}
+                  size={compact ? 40 : 32}
+                  shape="rounded-2xl"
+                >
                   {tile}
                 </VolumePopover>
               ) : (

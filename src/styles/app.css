@@ -163,6 +163,56 @@
   transform: scale(0.97);
 }
 
+/* The volume capsule's slider (VolumePopover.tsx): a thin track and a small thumb. Presses land
+   on the capsule's whole width; the track stops 12 px short of both ends, the thumb's room. */
+.ts-volume {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  height: 120px;
+  padding-block: 12px;
+  cursor: pointer;
+  touch-action: none;
+}
+.ts-volume-track {
+  position: relative;
+  width: 4px;
+  height: 100%;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.12);
+}
+.ts-volume-fill {
+  width: 100%;
+  border-radius: 2px;
+  background: var(--ts-accent);
+}
+.ts-volume-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+  transition: box-shadow 160ms var(--ts-ease);
+}
+/* The thumb answers the pointer with a soft halo, and the keyboard with the app's focus ring. The
+   capsule says when it is the keyboard (data-keys): the browser's own :focus-visible is also true
+   of the thumb after a mouse press, whenever a key was pressed before it. */
+.ts-volume:hover .ts-volume-thumb {
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 0.5),
+    0 0 0 4px rgb(255 255 255 / 0.1);
+}
+.ts-volume .ts-volume-thumb[data-dragging] {
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 0.5),
+    0 0 0 5px var(--ts-accent-soft);
+}
+.ts-volume[data-keys] .ts-volume-thumb:has(:focus) {
+  box-shadow:
+    0 0 0 2px var(--ts-raised),
+    0 0 0 4px var(--ts-accent);
+}
+
 /* Elevation 2: the stream, the one object that sits above everything. */
 .ts-screen {
   box-shadow:
@@ -351,7 +401,8 @@
     animation: none;
   }
   .ts-row,
-  .ts-menu {
+  .ts-menu,
+  .ts-volume-thumb {
     transition: none;
   }
 }
