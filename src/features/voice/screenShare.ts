@@ -92,6 +92,25 @@ export function watchRequest(quality: WatchQuality, handheld: boolean): WatchReq
   return handheld ? 'fits' : 'top'
 }
 
+/** The sizes people know a picture by, in lines at 16:9. */
+const STANDARD_LINES = [144, 240, 360, 480, 720, 1080, 1440, 2160] as const
+
+/**
+ * The standard size a picture is nearest to, by its pixels: 1920x1080 is 1080, and so is a 21:9
+ * picture of the same weight (2225x932). A stream is named by this and not by its own lines,
+ * which read strangely as soon as the picture is wide, a window, or a step smaller because the
+ * browser could not keep up: 2225x932 a step down is 1669x699, and "699p" is nobody's size.
+ */
+export function standardLines(width: number, height: number): number {
+  const pixels = width * height
+  let nearest: number = STANDARD_LINES[0]
+  for (const lines of STANDARD_LINES) {
+    const off = Math.abs(Math.log(pixels / pixelBudget(lines)))
+    if (off < Math.abs(Math.log(pixels / pixelBudget(nearest)))) nearest = lines
+  }
+  return nearest
+}
+
 /** Shared tab or system audio is music and film, not speech: stereo, at a music bitrate. */
 export const SCREEN_AUDIO_BITRATE = 128_000
 

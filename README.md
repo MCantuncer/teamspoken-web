@@ -65,7 +65,9 @@ and a fifth of the bits), and a game watched in a window was choppy on it. A pho
 sent the layer that covers the real pixels of the stream on its screen. The codec is H.264 where
 the device encodes it in hardware, otherwise VP8. Tab or system audio comes along in stereo where
 the browser offers it (Chrome and Edge). The label above your own stream is what is being sent,
-read from the sender, not what is captured.
+read from the sender, not what is captured. It names the standard size nearest to the picture's
+pixels, so a 2225x932 picture reads 1080p and the same picture a step smaller, 1669x699, reads
+720p; the exact size is the label's tooltip.
 
 Watching, the stream's tools sit beside its title (`src/features/stage/StreamTools.tsx`). The
 word before them is how much of the stream you take (`WatchQualityMenu.tsx`): Full, the top layer

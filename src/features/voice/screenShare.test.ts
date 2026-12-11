@@ -16,6 +16,7 @@ import {
   senderEncodings,
   sentScreen,
   snapFps,
+  standardLines,
   WATCH_QUALITIES,
   watchRequest,
 } from './screenShare.ts'
@@ -227,6 +228,25 @@ test('the answer is said in words for the console', () => {
   assert.equal(describeEncoder({ supported: true, powerEfficient: false }), 'software only')
   assert.equal(describeEncoder({ supported: false, powerEfficient: false }), 'not offered')
   assert.equal(describeEncoder(null), 'the browser cannot say')
+})
+
+test('a picture is named by the standard size its pixels are nearest to', () => {
+  assert.equal(standardLines(1920, 1080), 1080)
+  assert.equal(standardLines(2560, 1440), 1440)
+  assert.equal(standardLines(1280, 720), 720)
+  assert.equal(standardLines(3840, 2160), 2160)
+  assert.equal(standardLines(640, 360), 360)
+})
+
+test('a wide picture, a window and an upright screen get a size people know', () => {
+  // A 21:9 window as Smooth sends it, and its fallback: 1080p's and 720p's pixels in another shape.
+  assert.equal(standardLines(2225, 932), 1080)
+  assert.equal(standardLines(1484, 621), 720)
+  // The same window a step smaller, as the browser sends it when it cannot keep up: "699p" before.
+  assert.equal(standardLines(1669, 699), 720)
+  // A window a little short of the screen, and a monitor turned upright.
+  assert.equal(standardLines(1750, 984), 1080)
+  assert.equal(standardLines(1080, 1920), 1080)
 })
 
 test('a viewer takes a stream in Full or in Light, and nothing else is a choice', () => {
