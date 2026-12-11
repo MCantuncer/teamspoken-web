@@ -1,13 +1,14 @@
-import { Crown02Icon, UserGroupIcon, UserShield01Icon } from '@hugeicons/core-free-icons'
-import { useMe, useMembers, useRooms } from '@/api/queries'
-import type { Member, Role } from '@/api/types'
+import { UserGroupIcon } from '@hugeicons/core-free-icons'
+import { useChannel, useMe, useMembers, useRooms } from '@/api/queries'
+import type { Member } from '@/api/types'
 import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
+import { type MenuAction, MoreMenu } from '@/components/Menu'
 import { Panel } from '@/components/Panel'
 import { HideChat } from '@/features/shell/ChatToggle'
 import { useMembersOpen } from './membersOpen'
-
-const roleRank: Record<Role, number> = { owner: 0, admin: 1, member: 2 }
+import { byRole, NameWithRole, StatusDot } from './roles'
+import { useMemberActions } from './useMemberActions'
 
 /**
  * The people icon in a chat header: shows or hides the channel's member list. Pressed while it
@@ -64,17 +65,17 @@ export function MembersPanel({
 /**
  * Everyone in the channel, online first, as Discord does: there is no need to join a call to see
  * who is around. Someone in one of the channel's calls is online too, whatever their tab says.
- * Owner and admins first within each, then by name. Offline people are dimmed.
+ * Highest role first within each, then by name. Offline people are dimmed. Managers and up find
+ * what they may do to someone in the "…" beside their name.
  */
 export function MemberList({ channelId }: { channelId: string }) {
   const { data: members = [], isPending } = useMembers(channelId)
   const { data: rooms = [] } = useRooms(channelId)
+  const channel = useChannel(channelId)
   const meId = useMe().data?.id
   const inCalls = new Set(rooms.flatMap((room) => room.voice))
   const isOnline = (member: Member) => member.online || member.id === meId || inCalls.has(member.id)
-  const sorted = [...members].sort(
-    (a, b) => roleRank[a.role] - roleRank[b.role] || a.nickname.localeCompare(b.nickname),
-  )
+  const sorted = [...members].sort((a, b) => byRole(a.role, b.role) || a.nickname.localeCompare(b.nickname))
   const online = sorted.filter(isOnline)
   const offline = sorted.filter((member) => !isOnline(member))
   return (
@@ -82,15 +83,53 @@ export function MemberList({ channelId }: { channelId: string }) {
       aria-busy={isPending}
       className="-mx-3 mt-2 min-h-0 flex-1 overflow-y-auto px-3 [scrollbar-width:thin]"
     >
-      <Section title="Online" members={online} meId={meId} />
-      <Section title="Offline" members={offline} meId={meId} />
+      {channel ? (
+        <Moderated channel={channel} meId={meId} online={online} offline={offline} />
+      ) : (
+        <>
+          <Section title="Online" members={online} meId={meId} />
+          <Section title="Offline" members={offline} meId={meId} />
+        </>
+      )}
     </div>
   )
 }
 
-function Section({ title, members, meId }: { title: string; members: Member[]; meId: string | undefined }) {
+function Moderated({
+  channel,
+  meId,
+  online,
+  offline,
+}: {
+  channel: NonNullable<ReturnType<typeof useChannel>>
+  meId: string | undefined
+  online: Member[]
+  offline: Member[]
+}) {
+  const { actionsFor, dialogs } = useMemberActions(channel, meId)
+  return (
+    <>
+      <Section title="Online" members={online} meId={meId} actionsFor={actionsFor} />
+      <Section title="Offline" members={offline} meId={meId} actionsFor={actionsFor} />
+      {dialogs}
+    </>
+  )
+}
+
+function Section({
+  title,
+  members,
+  meId,
+  actionsFor = () => [],
+}: {
+  title: string
+  members: Member[]
+  meId: string | undefined
+  actionsFor?: (member: Member) => (MenuAction | null)[]
+}) {
   if (!members.length) return null
   const headingId = `members-${title.toLowerCase()}`
+  const online = title === 'Online'
   return (
     <section aria-labelledby={headingId} className="mb-4 last:mb-0">
       <h3 id={headingId} className="flex h-8 items-center text-[13px] text-(--ts-text-3)">
@@ -99,33 +138,26 @@ function Section({ title, members, meId }: { title: string; members: Member[]; m
       </h3>
       <ul>
         {members.map((member) => (
-          <li
-            key={member.id}
-            className={`flex h-10 items-center gap-3 ${title === 'Offline' ? 'opacity-50' : ''}`}
-          >
-            <Face userId={member.id} color={member.color} size={28} />
-            <span className="min-w-0 truncate text-[15px] text-(--ts-text)">
-              {member.nickname}
-              {member.id === meId && <span className="text-(--ts-text-3)"> (you)</span>}
+          <li key={member.id} className="group flex h-10 items-center gap-3">
+            <span className={`relative shrink-0 ${online ? '' : 'opacity-50'}`}>
+              <Face userId={member.id} color={member.color} size={28} />
+              <StatusDot online={online} />
             </span>
-            <RoleMark role={member.role} />
+            <NameWithRole
+              name={member.nickname}
+              role={member.role}
+              className={`text-[15px] leading-5 text-(--ts-text) ${online ? '' : 'opacity-50'}`}
+            >
+              {member.id === meId && <span className="text-(--ts-text-3)"> (you)</span>}
+            </NameWithRole>
+            <MoreMenu
+              label={`Options for ${member.nickname}`}
+              actions={actionsFor(member)}
+              className="-mr-3 ml-auto opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[popup-open]:opacity-100 [@media(hover:none)]:opacity-100"
+            />
           </li>
         ))}
       </ul>
     </section>
-  )
-}
-
-/** The owner's crown and an admin's shield, after the name; members have none. */
-function RoleMark({ role }: { role: Role }) {
-  if (role === 'member') return null
-  const label = role === 'owner' ? 'Owner' : 'Admin'
-  return (
-    <>
-      <span title={label} aria-hidden className="flex shrink-0 text-(--ts-text-3)">
-        <Icon icon={role === 'owner' ? Crown02Icon : UserShield01Icon} size={14} />
-      </span>
-      <span className="sr-only">, {label}</span>
-    </>
   )
 }

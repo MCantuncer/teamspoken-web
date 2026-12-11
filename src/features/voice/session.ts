@@ -65,6 +65,11 @@ export type VoiceSnapshot = {
   roomId: string | null
   /** The user's own choice; push-to-talk and deafen can still keep the mic closed. */
   muted: boolean
+  /**
+   * A manager's hold on me in this call's channel: `muted` closes my mic, `timed-out` lets me only
+   * listen. The server enforces it; this keeps my side from trying what it would refuse.
+   */
+  held: VoiceHold
   deafened: boolean
   /** The user's choice: clean my mic. What does the cleaning is `noiseEngine`. */
   noiseSuppression: boolean
@@ -91,6 +96,8 @@ export type VoiceSnapshot = {
 }
 
 export type NoiseEngine = 'model' | 'browser' | 'off'
+
+export type VoiceHold = 'muted' | 'timed-out' | null
 
 /**
  * Something the call has to tell the person that no press of theirs explains: the noise filter
@@ -184,6 +191,7 @@ const IDLE: VoiceSnapshot = {
   channelId: null,
   roomId: null,
   muted: false,
+  held: null,
   deafened: false,
   noiseSuppression: true,
   noiseEngine: 'off',
@@ -494,8 +502,8 @@ class VoiceSession {
   private async applyMic() {
     const room = this.room
     if (!room || this.snapshot.status === 'idle' || this.snapshot.status === 'connecting') return
-    const { muted, deafened } = this.snapshot
-    const open = !muted && !deafened && (!getSettings().pushToTalk || this.pttHeld)
+    const { muted, deafened, held } = this.snapshot
+    const open = !held && !muted && !deafened && (!getSettings().pushToTalk || this.pttHeld)
     if (room.localParticipant.isMicrophoneEnabled !== open) {
       try {
         await room.localParticipant.setMicrophoneEnabled(open)
@@ -504,6 +512,17 @@ class VoiceSession {
       }
     }
     this.sync()
+  }
+
+  /**
+   * A manager muted me or timed me out in this channel, or let me go again. A time-out ends my
+   * screen share too. Lifting it opens the mic again as I had it.
+   */
+  setHeld(held: VoiceHold) {
+    if (held === this.snapshot.held) return
+    this.set({ held })
+    if (held === 'timed-out' && this.snapshot.screen) void this.setScreen(false).catch(() => {})
+    void this.applyMic()
   }
 
   setMuted(muted: boolean) {

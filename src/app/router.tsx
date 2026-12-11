@@ -1,4 +1,5 @@
 import { createBrowserRouter, Navigate } from 'react-router'
+import { AdminPage } from '@/features/admin/AdminPage'
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { InvitePage } from '@/features/auth/InvitePage'
 import { LoginPage } from '@/features/auth/LoginPage'
@@ -25,6 +26,7 @@ export const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: <HomeRedirect /> },
+      { path: 'admin', element: <AdminPage /> },
       {
         path: 'c/:channelId',
         element: <ChannelLayout />,

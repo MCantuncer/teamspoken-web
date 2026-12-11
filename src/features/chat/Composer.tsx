@@ -1,9 +1,10 @@
-import { SquareLock01Icon } from '@hugeicons/core-free-icons'
+import { HourglassIcon, SquareLock01Icon } from '@hugeicons/core-free-icons'
 import { type FormEvent, type KeyboardEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { errorCode } from '@/api/client'
 import { useSendMessage } from '@/api/queries'
 import { Icon } from '@/components/Icon'
 import { toast } from '@/components/liquid-glass/glass-toast'
+import { formatTime } from '@/lib/format'
 import { resetTyping, sendTyping } from '@/realtime/typing'
 import { EmojiSuggestions, optionId } from './emoji/EmojiSuggestions'
 import { exactEmoji, findQuery, type Match, searchEmoji } from './emoji/search'
@@ -119,7 +120,11 @@ export function Composer({
         requestAnimationFrame(fit)
         toast.error('Message not sent', {
           description:
-            errorCode(error) === 'chat_disabled' ? 'An admin turned chat off in this room.' : error.message,
+            errorCode(error) === 'chat_disabled'
+              ? 'Chat is off in this room.'
+              : errorCode(error) === 'timed_out'
+                ? 'You’re timed out for now.'
+                : error.message,
         })
       },
     })
@@ -151,7 +156,7 @@ export function Composer({
   }
 
   const tooLong = body.length > MAX
-  const suffix = adminOnly ? ' (admins only)' : ''
+  const suffix = adminOnly ? ' (chat off)' : ''
   // A placeholder cannot end in an ellipsis in a textarea: a long room name gives a shorter line.
   const placeholder =
     `Message ${roomName}${suffix}`.length <= 32 ? `Message ${roomName}${suffix}` : `Message the room${suffix}`
@@ -204,15 +209,18 @@ export function Composer({
   )
 }
 
-/** Where the composer would be: one calm line, the same height, so nothing jumps. */
-export function LockedNotice() {
+/**
+ * Where the composer would be: one calm line, the same height, so nothing jumps. A room whose chat
+ * is off by default; `until` while I am timed out.
+ */
+export function LockedNotice({ until }: { until?: string | null }) {
   return (
     <p
       data-locked
       className="mt-2 flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-(--ts-line) text-[13px] text-(--ts-text-3)"
     >
-      <Icon icon={SquareLock01Icon} size={14} />
-      Only admins can write in this room
+      <Icon icon={until ? HourglassIcon : SquareLock01Icon} size={14} />
+      {until ? `You’re timed out until ${formatTime(until)}` : 'Only admins and managers can write here'}
     </p>
   )
 }
