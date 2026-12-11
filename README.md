@@ -62,8 +62,10 @@ read from the sender, not what is captured.
 Watching, the stream's tools sit beside its title (`src/features/stage/StreamTools.tsx`). The
 speaker sets how loud that stream's sound is for you alone, apart from its owner's voice, and is
 remembered on the device; it shows only when the stream has sound. Full screen shows the picture
-alone on black: the button or a double-click goes in, Escape or a double-click comes out. It is
-left out where the browser has no element full screen (an iPhone).
+on black: the button or a double-click goes in, Escape or a double-click comes out. The stream's
+title and tools are a bar over the picture there (`StreamBar`), up while the pointer moves and
+gone after 2.5 s of stillness, so the sound can be turned down and the stream changed without
+leaving. Full screen is left out where the browser has no element full screen (an iPhone).
 
 On a real call, `teamspoken.screenStats()` in the browser console prints how the share is
 going out: the codec, whether the encoder is hardware, each layer's size, rate and bitrate, and

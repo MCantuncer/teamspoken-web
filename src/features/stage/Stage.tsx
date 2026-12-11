@@ -8,14 +8,15 @@ import { PeopleStrip } from './PeopleStrip'
 import { RoomPeople } from './RoomPeople'
 import { StreamTools } from './StreamTools'
 import { StreamView } from './StreamView'
-import { useFullscreen } from './useFullscreen'
+import { useFullscreen, useStreamBar } from './useFullscreen'
 import { type Stage as StageModel, stageCopy, useStage } from './useStage'
 import { useTurn } from './useTurn'
 
 /**
  * The centre column: the room. Live: the first shared screen fills the stage at its own aspect
  * ratio, nothing over its pixels, its title, its tools (StreamTools) and real `1080p60` above (over
- * my own screen: what is being sent), the people strip below.
+ * my own screen: what is being sent), the people strip below. In full screen that header is a bar
+ * over the picture, there while the pointer moves (StreamBar).
  * Otherwise the room is its people: large portraits on the open canvas, which takes its light from
  * who is here (lib/wash.ts), with no box around them and Join voice right under them. In the call,
  * the controls sit centred at the bottom.
@@ -25,6 +26,7 @@ export function Stage({ channel, room }: { channel: MyChannel; room: Room }) {
   const turn = useTurn()
   const stage = useStage(channel, room, turn.turning)
   const fullscreen = useFullscreen<HTMLDivElement>()
+  const bar = useStreamBar(fullscreen.element, fullscreen.active)
   const inCall = stage.here && stage.mode !== 'connecting' && !turn.turning
   return (
     // Top and bottom rows line up with the side panels: the header with theirs (border + 16 px),
@@ -37,13 +39,15 @@ export function Stage({ channel, room }: { channel: MyChannel; room: Room }) {
           style={{ maxWidth: `calc((100cqh - 190px) * ${stage.aspect})` }}
         >
           <StreamHeader stage={stage} onFullscreen={fullscreen.supported ? fullscreen.toggle : undefined} />
-          {/* Full screen is this box alone: the picture on black, nothing over it. Double-click
-              goes in and out, as in any player. */}
+          {/* Full screen is this box alone: the picture on black, and its bar while the pointer
+              moves. Double-click goes in and out, as in any player. */}
           {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the button above does the same from the keyboard. */}
           <div
             ref={fullscreen.ref}
             onDoubleClick={fullscreen.supported ? fullscreen.toggle : undefined}
-            className="ts-screen ts-screen-in mt-3 w-full overflow-hidden rounded-[14px] bg-black [&:fullscreen]:rounded-none"
+            className={`ts-screen ts-screen-in relative mt-3 w-full overflow-hidden rounded-[14px] bg-black [&:fullscreen]:rounded-none ${
+              fullscreen.active && !bar ? 'cursor-none' : ''
+            }`}
             style={{ aspectRatio: stage.aspect }}
           >
             <StreamView
@@ -52,6 +56,14 @@ export function Stage({ channel, room }: { channel: MyChannel; room: Room }) {
               label={stage.heroName}
               onQuality={stage.setQuality}
             />
+            {fullscreen.active && (
+              <StreamBar
+                stage={stage}
+                shown={bar}
+                within={fullscreen.element}
+                onFullscreen={fullscreen.toggle}
+              />
+            )}
           </div>
           <div className="mt-3">
             <PeopleStrip people={stage.people} adjustable />
@@ -80,12 +92,24 @@ export function Stage({ channel, room }: { channel: MyChannel; room: Room }) {
   )
 }
 
-function StreamHeader({ stage, onFullscreen }: { stage: StageModel; onFullscreen?: () => void }) {
+function StreamHeader({
+  stage,
+  onFullscreen,
+  within,
+  compact = false,
+}: {
+  stage: StageModel
+  onFullscreen?: () => void
+  /** The element in full screen, when this is the header shown there. */
+  within?: HTMLElement | null
+  compact?: boolean
+}) {
   const hero = stage.hero
   if (!hero) return null
   return (
     <header data-stage-header className="flex h-10 items-center justify-between gap-3">
-      <h2 className="flex min-w-0 items-center gap-3 text-[15px] font-medium">
+      {/* On a phone the title takes what the tools leave, so the two are never an odd gap apart. */}
+      <h2 className={`flex min-w-0 items-center gap-3 text-[15px] font-medium ${compact ? 'flex-1' : ''}`}>
         <Face userId={hero.identity} color={stage.colorOf(hero.identity)} size={24} />
         <span className="truncate">{stage.heroName}</span>
         <span className="flex items-center gap-2 text-[13px] font-normal text-(--ts-text-2)">
@@ -95,14 +119,47 @@ function StreamHeader({ stage, onFullscreen }: { stage: StageModel; onFullscreen
       </h2>
       <span className="flex items-center gap-3 text-[13px] text-(--ts-text-3)">
         <ScreenSwitcher stage={stage} />
-        <StreamTools stage={stage} onFullscreen={onFullscreen} />
-        {stage.label && (
+        <StreamTools stage={stage} onFullscreen={onFullscreen} within={within} compact={compact} />
+        {/* A phone has room for the stream's name or its numbers, not both (as in its header). */}
+        {stage.label && !compact && (
           <span className="ts-mono" title="Stream quality">
             {stage.label}
           </span>
         )}
       </span>
     </header>
+  )
+}
+
+/**
+ * The stream's header in full screen: over the top of the picture, on a shade that keeps it
+ * readable on any content. `shown` comes and goes with the pointer (useStreamBar); hidden, it
+ * takes no press, so a click on the picture is a click on the picture.
+ */
+export function StreamBar({
+  stage,
+  shown,
+  within,
+  onFullscreen,
+  compact = false,
+}: {
+  stage: StageModel
+  shown: boolean
+  within: HTMLElement | null
+  onFullscreen: () => void
+  compact?: boolean
+}) {
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: keeps a double-click on a control from also leaving full screen.
+    <div
+      data-stream-bar
+      onDoubleClick={(event) => event.stopPropagation()}
+      className={`absolute inset-x-0 top-0 bg-linear-to-b from-black/85 via-black/60 via-55% to-transparent px-6 pt-4 pb-12 text-(--ts-text) transition-opacity duration-200 ${
+        shown ? 'opacity-100' : 'pointer-events-none opacity-0'
+      }`}
+    >
+      <StreamHeader stage={stage} onFullscreen={onFullscreen} within={within} compact={compact} />
+    </div>
   )
 }
 

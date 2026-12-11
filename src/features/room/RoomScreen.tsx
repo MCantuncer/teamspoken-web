@@ -6,10 +6,10 @@ import { useUnreadChannels } from '@/features/dock/useChannelStatus'
 import { useShell } from '@/features/shell/shellContext'
 import { CallControls, JoinVoice } from '@/features/stage/CallControls'
 import { PeopleStrip } from '@/features/stage/PeopleStrip'
-import { RoomStage, Stage, StageNotices } from '@/features/stage/Stage'
+import { RoomStage, Stage, StageNotices, StreamBar } from '@/features/stage/Stage'
 import { StreamTools } from '@/features/stage/StreamTools'
 import { StreamView } from '@/features/stage/StreamView'
-import { useFullscreen } from '@/features/stage/useFullscreen'
+import { useFullscreen, useStreamBar } from '@/features/stage/useFullscreen'
 import { useStage } from '@/features/stage/useStage'
 import { useTurn } from '@/features/stage/useTurn'
 import { useIsPhone } from '@/lib/media'
@@ -38,6 +38,7 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
   const turn = useTurn()
   const stage = useStage(channel, room, turn.turning)
   const fullscreen = useFullscreen<HTMLDivElement>()
+  const bar = useStreamBar(fullscreen.element, fullscreen.active)
   const live = stage.mode === 'live' && !turn.turning
   const { unreadChannels } = useUnreadChannels()
   const otherUnread = [...unreadChannels].some((id) => id !== channel.id)
@@ -74,7 +75,7 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
           <div
             ref={fullscreen.ref}
             onDoubleClick={fullscreen.supported ? fullscreen.toggle : undefined}
-            className="ts-screen ts-screen-in w-full shrink-0 bg-black"
+            className="ts-screen ts-screen-in relative w-full shrink-0 bg-black"
             style={{ aspectRatio: stage.aspect }}
           >
             <StreamView
@@ -83,6 +84,15 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
               label={stage.heroName}
               onQuality={stage.setQuality}
             />
+            {fullscreen.active && (
+              <StreamBar
+                stage={stage}
+                shown={bar}
+                within={fullscreen.element}
+                onFullscreen={fullscreen.toggle}
+                compact
+              />
+            )}
           </div>
           <PeopleStrip people={stage.people} adjustable={stage.here} compact />
         </>

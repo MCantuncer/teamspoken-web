@@ -592,8 +592,8 @@ async function main() {
           return '[role=dialog]'
         },
       })
-      // Full screen is the stream's box alone, the picture on black: in by the button, out and in
-      // again by double-click, as in any player.
+      // Full screen is the stream's box alone, the picture on black, with the stream's bar over it
+      // while the pointer moves: in by the button, out and in again by double-click, as in any player.
       await screen('stream in full screen', viewport, {
         who: alex,
         path: roomPath(friday, rooms.gameNight),
@@ -614,6 +614,23 @@ async function main() {
           await inFullScreen(false)
           await page.locator('video').dblclick()
           await inFullScreen(true)
+          await settle(page, 500)
+        },
+      })
+      // The stream's tools are in that bar, and what they open shows in full screen too.
+      await screen('stream volume in full screen', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        setup: async (page) => {
+          await joinCall(page)
+          await page.evaluate(() => window.demoCall.share('Leo'))
+          await page.locator('video').waitFor({ timeout: 10000 })
+          await settle(page, 3000)
+          await page.getByRole('button', { name: 'Full screen' }).click()
+          const full = page.locator(':fullscreen')
+          await full.locator('video').waitFor({ timeout: 5000 })
+          await full.getByRole('button', { name: /^Volume of Leo’s screen/ }).click()
+          await full.locator('[role=dialog]').waitFor({ timeout: 5000 })
           await settle(page, 500)
         },
       })

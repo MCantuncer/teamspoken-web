@@ -23,5 +23,44 @@ export function useFullscreen<T extends HTMLElement>() {
     else void element.requestFullscreen().catch(() => {})
   }, [element])
 
-  return { ref: setElement, active, toggle, supported: document.fullscreenEnabled === true }
+  return { ref: setElement, element, active, toggle, supported: document.fullscreenEnabled === true }
+}
+
+/** How long the pointer rests before the picture is left alone again. */
+const STILL_MS = 2500
+const WAKES = ['pointermove', 'pointerdown', 'keydown', 'focusin'] as const
+
+/**
+ * Whether the stream's bar shows over the picture in full screen (`StreamBar`). It comes up when
+ * full screen starts, and whenever the pointer moves, the screen is touched or a key is pressed;
+ * after a moment of stillness it leaves and the pointer with it, as in any player. It stays while
+ * it is in use: the pointer over it, a control focused from the keyboard, or its popup open.
+ */
+export function useStreamBar(element: HTMLElement | null, active: boolean) {
+  const [awake, setAwake] = useState(false)
+  useEffect(() => {
+    if (!element || !active) return
+    let timer: ReturnType<typeof setTimeout>
+    const inUse = () =>
+      element.querySelector(
+        '[data-stream-bar]:hover, [data-stream-bar] :focus-visible, [data-stream-bar] [data-popup-open]',
+      ) !== null
+    const rest = () => {
+      if (inUse()) timer = setTimeout(rest, STILL_MS)
+      else setAwake(false)
+    }
+    const wake = () => {
+      setAwake(true)
+      clearTimeout(timer)
+      timer = setTimeout(rest, STILL_MS)
+    }
+    wake()
+    for (const type of WAKES) element.addEventListener(type, wake, { passive: true })
+    return () => {
+      clearTimeout(timer)
+      for (const type of WAKES) element.removeEventListener(type, wake)
+      setAwake(false)
+    }
+  }, [element, active])
+  return awake
 }

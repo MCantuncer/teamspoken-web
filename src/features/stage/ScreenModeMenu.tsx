@@ -21,7 +21,7 @@ const COPY: Record<ScreenMode, { name: string; about: string }> = {
  * How my screen is sent, above my own stream: one quiet word that opens the two choices. The
  * change applies to the live share at once (nobody watching sees a break) and is remembered.
  */
-export function ScreenModeMenu() {
+export function ScreenModeMenu({ within }: { within?: HTMLElement | null }) {
   const { screenMode } = useVoice()
   return (
     <Menu>
@@ -34,6 +34,7 @@ export function ScreenModeMenu() {
         <Icon icon={ArrowDown01Icon} size={14} />
       </MenuTrigger>
       <MenuContent
+        container={within ?? undefined}
         side="bottom"
         align="end"
         sideOffset={4}
