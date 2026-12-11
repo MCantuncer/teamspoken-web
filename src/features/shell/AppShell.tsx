@@ -6,6 +6,7 @@ import type { Account, MyChannel } from '@/api/types'
 import { createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { RoomSidebar } from '@/features/channel/RoomSidebar'
+import { ChatWindowHost } from '@/features/chat/ChatWindowHost'
 import { AddChannelDialog } from '@/features/dock/AddChannelDialog'
 import { ChannelDock } from '@/features/dock/ChannelDock'
 import { useModeration } from '@/features/members/useModeration'
@@ -103,6 +104,7 @@ export function AppShell() {
       )}
       <SettingsDialog controller={settings} />
       <AddChannelDialog controller={addChannel} />
+      <ChatWindowHost />
     </ShellContext.Provider>
   )
 }

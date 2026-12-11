@@ -318,23 +318,39 @@ async function main() {
         init,
       )
       try {
-        const scope = (await setup?.(page)) ?? undefined
-        await settle(page, 150)
-        await rest(page)
-        if (shot && (viewport.name === '1440x900' || viewport.phone)) await shoot(page, shot, shotOptions)
+        const found = (await setup?.(page)) ?? undefined
+        // A screen in a window of its own (the chat's) hands that window back: it is what is checked.
+        const target = found?.page ?? page
+        const scope = found?.page ? found.scope : found
+        await settle(target, 150)
+        await rest(target)
+        if (shot && (viewport.name === '1440x900' || viewport.phone)) await shoot(target, shot, shotOptions)
         if (galleryDir) {
-          await rest(page)
+          await rest(target)
           mkdirSync(galleryDir, { recursive: true })
           const slug = name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()
-          await page.screenshot({ path: join(galleryDir, `${viewport.name}-${slug}.png`) })
+          await target.screenshot({ path: join(galleryDir, `${viewport.name}-${slug}.png`) })
         }
-        const problems = await audit(page, { scope, ...check })
+        const problems = await audit(target, { scope, ...check })
         report(name, viewport.name, problems)
       } catch (error) {
         report(name, viewport.name, [{ rule: 'error', where: name, detail: error.message.split('\n')[0] }])
       } finally {
         await context.close()
       }
+    }
+
+    /** Moves the open room's chat into its own window, at `size`, and gives that window's page. */
+    async function chatWindow(page, size = { width: 360, height: 640 }) {
+      const [view] = await Promise.all([
+        page.context().waitForEvent('page', { timeout: 10000 }),
+        page.getByRole('button', { name: 'Open chat in its own window' }).click(),
+      ])
+      view.on('pageerror', (error) => console.log(`        page error: ${error.message}`))
+      await view.setViewportSize(size)
+      await view.locator('[data-chat-window]').waitFor({ timeout: 10000 })
+      await settle(view, 300)
+      return view
     }
 
     const sidebarRows = '[data-panel=rooms] [data-row]'
@@ -568,6 +584,57 @@ async function main() {
           return '.ts-suggest'
         },
       })
+      // The chat in its own window (no such window on a phone): what the app shows in its place,
+      // with the header's control pressed, then the window itself. The window has its own size,
+      // whatever the app's, so it is checked once: as it opens, pulled small, and on a chat-only
+      // room with a long history.
+      if (!phone) {
+        for (const [label, room] of [
+          ['chat moved to its own window', rooms.gameNight],
+          ['chat moved to its own window (chat-only room)', rooms.news],
+        ])
+          await screen(label, viewport, {
+            who: alex,
+            path: roomPath(friday, room),
+            check: { headers, hover: ['[aria-label="Bring chat back"]'] },
+            shot: room === rooms.gameNight ? '21-chat-moved.png' : undefined,
+            setup: async (page) => {
+              await chatWindow(page)
+              await page.locator('[data-chat-away]').waitFor({ timeout: 5000 })
+            },
+          })
+      }
+      if (viewport.name === '1440x900') {
+        await screen('chat window', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          shot: '20-chat-window.png',
+          setup: async (page) => ({ page: await chatWindow(page) }),
+        })
+        await screen('chat window pulled small', viewport, {
+          who: alex,
+          path: roomPath(weekend, rooms.longRoom),
+          setup: async (page) => ({ page: await chatWindow(page, { width: 260, height: 320 }) }),
+        })
+        await screen('chat window (chat-only room)', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.news),
+          setup: async (page) => ({ page: await chatWindow(page) }),
+        })
+        await screen('chat window emoji suggestions', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          check: { hover: ['[role=option]'] },
+          setup: async (page) => {
+            const view = await chatWindow(page)
+            const field = view.getByRole('combobox', { name: /^Message / })
+            await field.pressSequentially('nice :smi')
+            await view.getByRole('listbox', { name: 'Emoji' }).waitFor({ timeout: 5000 })
+            await settle(view, 300)
+            return { page: view, scope: '.ts-suggest' }
+          },
+        })
+      }
       await screen('room menu', viewport, {
         who: alex,
         path: roomPath(friday, rooms.gameNight),

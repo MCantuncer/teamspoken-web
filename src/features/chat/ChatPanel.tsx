@@ -6,6 +6,7 @@ import { Panel } from '@/components/Panel'
 import { MembersToggle } from '@/features/members/MemberList'
 import { canModerate } from '@/features/members/roles'
 import { HideChat } from '@/features/shell/ChatToggle'
+import { ChatAway, ChatWindowToggle, useChatAway } from './ChatWindowToggle'
 import { Composer, LockedNotice } from './Composer'
 import { MessageList } from './MessageList'
 import { RoomMenu } from './RoomMenu'
@@ -42,6 +43,7 @@ export function ChatPanel({
         </h2>
         <span className="-mr-3 flex shrink-0 items-center">
           <MembersToggle />
+          <ChatWindowToggle channelId={channel.id} roomId={room.id} />
           {hasVoice(room) && <HideChat />}
           <RoomMenu channel={channel} room={room} className="" />
         </span>
@@ -51,8 +53,16 @@ export function ChatPanel({
   )
 }
 
-/** History and composer, shared with the phone layout. */
+/**
+ * History and composer, shared with the phone layout. While the room's chat is in its own
+ * window, a line that says so takes their place.
+ */
 export function ChatBody({ channel, room }: { channel: MyChannel; room: Room }) {
+  return useChatAway(room.id) ? <ChatAway /> : <ChatContents channel={channel} room={room} />
+}
+
+/** The chat itself: here, or in its own window. */
+export function ChatContents({ channel, room }: { channel: MyChannel; room: Room }) {
   const members = useMemberMap(channel.id)
   const meId = useMe().data?.id
   const timedOutUntil = (meId && members.get(meId)?.timedOutUntil) || null

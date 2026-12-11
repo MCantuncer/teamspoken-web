@@ -13,12 +13,17 @@ import { useEmojiList } from './emoji/useEmojiList'
 const MAX = 4000
 const MAX_HEIGHT = 160
 
+/** The window an element is in: the app's, or the chat's own (see chatWindow.ts). */
+function viewOf(element: Element | null): Window {
+  return element?.ownerDocument.defaultView ?? window
+}
+
 /**
  * As many whole suggestion rows (40 px, under a 36 px heading) as fit in 40% of what is visible,
  * 3 to 8: a short screen, or a phone with its keyboard up, never shows a row cut in half.
  */
-function suggestionRows() {
-  const height = window.visualViewport?.height ?? window.innerHeight
+function suggestionRows(view: Window) {
+  const height = view.visualViewport?.height ?? view.innerHeight
   return Math.max(3, Math.min(8, Math.floor((height * 0.4 - 36) / 40)))
 }
 
@@ -37,6 +42,8 @@ export function Composer({
 }) {
   const [body, setBody] = useState('')
   const field = useRef<HTMLTextAreaElement>(null)
+  /** Why the last message was not sent, in the chat's own window (the app's toasts do not reach it). */
+  const [failed, setFailed] = useState<string | null>(null)
   const send = useSendMessage(roomId)
   const [caret, setCaret] = useState(0)
   const [focused, setFocused] = useState(false)
@@ -49,7 +56,7 @@ export function Composer({
   const query = focused ? findQuery(body, caret) : null
   const text = query?.text
   const matches = useMemo(
-    () => (emoji && text ? searchEmoji(emoji, text, suggestionRows()) : []),
+    () => (emoji && text ? searchEmoji(emoji, text, suggestionRows(viewOf(field.current))) : []),
     [emoji, text],
   )
   const open = query !== null && matches.length > 0 && dismissed !== query.start
@@ -92,6 +99,7 @@ export function Composer({
     // Writing (not emptying the field) tells the others, a beat every few seconds.
     if (value.trim() && value !== body) sendTyping(roomId)
     setDismissed((start) => (start !== null && findQuery(value, at)?.start === start ? start : null))
+    setFailed(null)
     // A closing colon on a known code turns it into its emoji, as Discord does.
     if (typed === ':' && emoji && value[at - 1] === ':') {
       const code = findQuery(value, at - 1)
@@ -112,20 +120,21 @@ export function Composer({
     if (!text || text.length > MAX) return
     resetTyping()
     setBody('')
-    requestAnimationFrame(fit)
+    setFailed(null)
+    viewOf(field.current).requestAnimationFrame(fit)
     send.mutate(text, {
       onError: (error) => {
         // Give the words back so nothing is lost.
         setBody((current) => current || text)
-        requestAnimationFrame(fit)
-        toast.error('Message not sent', {
-          description:
-            errorCode(error) === 'chat_disabled'
-              ? 'Chat is off in this room.'
-              : errorCode(error) === 'timed_out'
-                ? 'You’re timed out for now.'
-                : error.message,
-        })
+        viewOf(field.current).requestAnimationFrame(fit)
+        const reason =
+          errorCode(error) === 'chat_disabled'
+            ? 'Chat is off in this room.'
+            : errorCode(error) === 'timed_out'
+              ? 'You’re timed out for now.'
+              : error.message
+        if (viewOf(field.current) === window) toast.error('Message not sent', { description: reason })
+        else setFailed(reason)
       },
     })
   }
@@ -203,6 +212,11 @@ export function Composer({
       {tooLong && (
         <p role="alert" className="mt-1 text-[13px] text-(--ts-text-2)">
           Messages can be up to {MAX} characters.
+        </p>
+      )}
+      {failed && !tooLong && (
+        <p role="alert" className="mt-1 text-[13px] leading-5 text-(--ts-text-2)">
+          Message not sent. {failed}
         </p>
       )}
     </form>

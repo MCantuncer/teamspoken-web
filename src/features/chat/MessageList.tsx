@@ -59,7 +59,9 @@ export function MessageList({
   useEffect(() => {
     const target = sentinel.current
     if (!target || !hasNextPage) return
-    const observer = new IntersectionObserver(
+    // The chat may be in its own window: the observer has to come from the window it watches.
+    const view = target.ownerDocument.defaultView ?? window
+    const observer = new view.IntersectionObserver(
       ([entry]) => {
         if (entry?.isIntersecting && !isFetchingNextPage) void fetchNextPage()
       },
