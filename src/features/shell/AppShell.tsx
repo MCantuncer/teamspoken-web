@@ -11,6 +11,7 @@ import { ChannelDock } from '@/features/dock/ChannelDock'
 import { SettingsDialog } from '@/features/settings/SettingsDialog'
 import { voice } from '@/features/voice/session'
 import { usePushToTalk } from '@/features/voice/usePushToTalk'
+import { useVoiceNotices } from '@/features/voice/useVoiceNotices'
 import { useIsPhone } from '@/lib/media'
 import { useWash } from '@/lib/wash'
 import { useRealtime } from '@/realtime/useRealtime'
@@ -33,6 +34,7 @@ export function AppShell() {
   const [navOpen, setNavOpen] = useState(false)
 
   usePushToTalk()
+  useVoiceNotices()
 
   const onChannelGone = useCallback(
     (goneId: string, reason: 'kicked' | 'left' | 'deleted') => {

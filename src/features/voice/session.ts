@@ -1,4 +1,6 @@
 import type {
+  AudioCaptureOptions,
+  LocalAudioTrack,
   LocalVideoTrack,
   Participant,
   RemoteParticipant,
@@ -11,6 +13,13 @@ import type {
 import { api } from '@/api/endpoints'
 import { levelVar } from '@/components/Face'
 import { getSettings, updateSettings } from '@/features/settings/settingsStore'
+import {
+  NOISE_FILTER_DELAY_MS,
+  NOISE_FILTER_NAME,
+  NoiseFilter,
+  type NoiseFilterLoad,
+  noiseFilterSupported,
+} from './noiseFilter'
 import {
   chooseCodec,
   type EncoderAnswer,
@@ -55,8 +64,13 @@ export type VoiceSnapshot = {
   /** The user's own choice; push-to-talk and deafen can still keep the mic closed. */
   muted: boolean
   deafened: boolean
-  /** Placeholder for the ML filter (ARCHITECTURE.md, step 3): today the browser's own suppression. */
+  /** The user's choice: clean my mic. What does the cleaning is `noiseEngine`. */
   noiseSuppression: boolean
+  /**
+   * What is cleaning my mic right now. `model`: the noise filter (noiseFilter.ts). `browser`: the
+   * browser's own suppression, while the model loads and on a device that cannot run it.
+   */
+  noiseEngine: NoiseEngine
   /** Whether my screen is shared. */
   screen: boolean
   /** How my screen is sent: Smooth for games and video, Crisp for text and code. */
@@ -72,7 +86,19 @@ export type VoiceSnapshot = {
   screens: VoiceScreen[]
 }
 
+export type NoiseEngine = 'model' | 'browser' | 'off'
+
+/**
+ * Something the call has to tell the person that no press of theirs explains: the noise filter
+ * gave way to the browser's own suppression, because this device is too slow for it (`slow`) or
+ * because it could not be loaded (`failed`).
+ */
+export type VoiceNotice = { kind: 'noise-filter'; reason: 'slow' | 'failed' }
+
 type LiveKit = typeof import('livekit-client')
+
+/** The one thing the demo call's room has that LiveKit's does not: its own events. */
+type DemoRoom = { on(event: 'demo:slow-device', listener: () => void): unknown }
 
 /**
  * livekit-client is loaded on the first join, so the app starts without it. In the demo call
@@ -140,6 +166,7 @@ const IDLE: VoiceSnapshot = {
   muted: false,
   deafened: false,
   noiseSuppression: true,
+  noiseEngine: 'off',
   screen: false,
   screenMode: 'smooth',
   sent: null,
@@ -167,6 +194,15 @@ class VoiceSession {
   private streamVolumes = readVolumes(STREAM_VOLUMES_KEY)
   private pttHeld = false
   private audioSink: HTMLDivElement | null = null
+  /** Mic routing runs one change at a time: a toggle during a load waits for it. */
+  private noiseWork: Promise<void> = Promise.resolve()
+  /**
+   * Why the mic runs without the model, if it does. A device that is too `slow` stays that way
+   * until the page is loaded again; a load that `failed` is tried again on the next call.
+   */
+  private modelRuledOut: 'slow' | 'failed' | null = null
+  private noticeListeners = new Set<(notice: VoiceNotice) => void>()
+  private noiseLoad: NoiseFilterLoad | null = null
   private levels = new Map<string, number>()
   private levelTimer: ReturnType<typeof setInterval> | undefined
   private lk: LiveKit | null = null
@@ -182,6 +218,18 @@ class VoiceSession {
   }
 
   getSnapshot = () => this.snapshot
+
+  /** Notices are events, not state: each is delivered once, to whoever listens at that moment. */
+  onNotice = (listener: (notice: VoiceNotice) => void) => {
+    this.noticeListeners.add(listener)
+    return () => {
+      this.noticeListeners.delete(listener)
+    }
+  }
+
+  private notify(notice: VoiceNotice) {
+    for (const listener of this.noticeListeners) listener(notice)
+  }
 
   private set(patch: Partial<VoiceSnapshot>) {
     this.snapshot = { ...this.snapshot, ...patch }
@@ -237,6 +285,7 @@ class VoiceSession {
   async join(channelId: string, roomId: string) {
     if (this.snapshot.roomId === roomId && this.snapshot.status !== 'idle') return
     await this.leave()
+    if (this.modelRuledOut === 'failed') this.modelRuledOut = null
     this.set({ ...this.idle(), status: 'connecting', channelId, roomId })
     const settings = getSettings()
     const lk = await loadLiveKit()
@@ -314,7 +363,11 @@ class VoiceSession {
       .on(RoomEvent.TrackUnpublished, this.sync)
       .on(RoomEvent.TrackMuted, this.sync)
       .on(RoomEvent.TrackUnmuted, this.sync)
-      .on(RoomEvent.LocalTrackPublished, this.sync)
+      .on(RoomEvent.LocalTrackPublished, (publication) => {
+        // A new mic (the first time it opens in this call) starts on the browser's suppression.
+        if (publication.source === Track.Source.Microphone) void this.applyNoise()
+        this.sync()
+      })
       .on(RoomEvent.LocalTrackUnpublished, this.sync)
       .on(RoomEvent.AudioPlaybackStatusChanged, this.sync)
       .on(RoomEvent.ParticipantNameChanged, this.sync)
@@ -326,6 +379,9 @@ class VoiceSession {
       .on(RoomEvent.Disconnected, () => {
         if (this.room === room) void this.leave()
       })
+    // The demo call has no mic to measure, so it reports a device too slow for the model itself
+    // (`demoCall.slowDevice()`). A normal build drops this line.
+    if (__DEMO_CALL__) (room as unknown as DemoRoom).on('demo:slow-device', () => this.ruleOutModel('slow'))
   }
 
   /**
@@ -408,24 +464,102 @@ class VoiceSession {
     void this.applyMic()
   }
 
-  /**
-   * Turns noise suppression on or off: remembered on this device and applied to the live mic.
-   * Today it is the browser's own suppression; DeepFilterNet replaces it in step 3.
-   */
+  /** Turns noise suppression on or off: remembered on this device and applied to the live mic. */
   async setNoiseSuppression(on: boolean) {
     updateSettings({ noiseSuppression: on })
     this.set({ noiseSuppression: on })
+    await this.applyNoise()
+  }
+
+  private micTrack(): LocalAudioTrack | undefined {
     const source = this.lk?.Track.Source.Microphone
-    const track = source && this.room?.localParticipant.getTrackPublication(source)?.audioTrack
-    try {
-      await track?.restartTrack({
-        deviceId: getSettings().inputDeviceId,
-        echoCancellation: true,
-        autoGainControl: true,
-        noiseSuppression: on,
+    return (source && this.room?.localParticipant.getTrackPublication(source)?.audioTrack) || undefined
+  }
+
+  private micOptions(noiseSuppression: boolean): AudioCaptureOptions {
+    return {
+      deviceId: getSettings().inputDeviceId,
+      echoCancellation: true,
+      autoGainControl: true,
+      noiseSuppression,
+    }
+  }
+
+  /** Brings the live mic in line with the noise suppression choice, after any change under way. */
+  private applyNoise() {
+    this.noiseWork = this.noiseWork.then(() => this.routeMic()).catch(() => {})
+    return this.noiseWork
+  }
+
+  /**
+   * Noise suppression on: the model. The mic opens on the browser's own suppression, which covers
+   * the wait for the model's first download; once the model runs it is the one denoiser in the
+   * chain (two in a row damage the voice). On a device that cannot load or keep up with the
+   * model, the browser's own suppression takes over and the person is told once. Off: neither.
+   */
+  private async routeMic() {
+    const track = this.micTrack()
+    if (!track) return
+    const on = this.snapshot.noiseSuppression
+    const filtered = track.getProcessor()?.name === NOISE_FILTER_NAME
+    if (on && !this.modelRuledOut && noiseFilterSupported()) {
+      if (filtered) return
+      this.set({ noiseEngine: 'browser' })
+      const filter = new NoiseFilter({
+        onOverload: () => this.ruleOutModel('slow'),
+        onLoad: (load) => {
+          this.noiseLoad = load
+        },
       })
+      try {
+        await filter.prepare()
+        // The call ended or the choice changed while the model was loading: whatever asked for
+        // that is next in line.
+        if (this.micTrack() !== track || !this.snapshot.noiseSuppression) return await filter.destroy()
+        await track.setProcessor(filter)
+        await this.captureWith(track, false)
+        this.set({ noiseEngine: 'model' })
+        return
+      } catch {
+        await filter.destroy()
+        if (this.micTrack() !== track) return
+        this.modelRuledOut = 'failed'
+        this.notify({ kind: 'noise-filter', reason: 'failed' })
+      }
+    }
+    try {
+      if (track.getProcessor()) await track.stopProcessor()
+      await this.captureWith(track, on)
     } catch {
-      // The flag still applies from the next join.
+      // The choice still applies from the next join.
+    }
+    this.set({ noiseEngine: on ? 'browser' : 'off' })
+  }
+
+  /** Reopens the mic with the browser's own suppression on or off, unless it already is. */
+  private async captureWith(track: LocalAudioTrack, noiseSuppression: boolean) {
+    if (track.constraints.noiseSuppression === noiseSuppression) return
+    await track.restartTrack(this.micOptions(noiseSuppression))
+  }
+
+  /** The model is out for this mic: say so once and fall back to the browser's own suppression. */
+  private ruleOutModel(reason: 'slow' | 'failed') {
+    if (this.modelRuledOut) return
+    this.modelRuledOut = reason
+    this.notify({ kind: 'noise-filter', reason })
+    void this.applyNoise()
+  }
+
+  /**
+   * For checking the noise filter on a real call (`teamspoken.noiseStats()` in the console of a
+   * dev build): what is cleaning the mic, and what the model costs on this device.
+   */
+  noiseStats() {
+    return {
+      engine: this.snapshot.noiseEngine,
+      ruledOut: this.modelRuledOut,
+      addedDelayMs: this.snapshot.noiseEngine === 'model' ? NOISE_FILTER_DELAY_MS : 0,
+      load: this.noiseLoad,
     }
   }
 

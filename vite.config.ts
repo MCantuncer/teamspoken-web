@@ -1,12 +1,15 @@
 import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { noiseSuppressionAudioWorkletVitePlugin } from '@workadventure/noise-suppression/vite'
 import { defineConfig } from 'vite'
 
 const api = process.env.TEAMSPOKEN_API ?? 'http://localhost:3000'
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss()],
+  // The last one only acts on the dev server: it serves the noise filter's worklet, engine and
+  // model as plain files (a build takes them as assets by itself).
+  plugins: [react(), tailwindcss(), noiseSuppressionAudioWorkletVitePlugin()],
   // `--mode demo` (pnpm dev:demo): the call is played by src/dev/demoCall.ts, no media server.
   define: { __DEMO_CALL__: mode === 'demo' },
   resolve: {
