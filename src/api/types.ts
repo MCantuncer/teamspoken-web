@@ -12,6 +12,12 @@ export type User = {
   createdAt: string
 }
 
+/** My login. Accounts made before emails have no email nor password until they add them. */
+export type Account = { email: string | null; emailVerified: boolean; hasPassword: boolean }
+
+/** The signed-in user; `account` is unknown (left out) right after a login, until `/me` is read again. */
+export type Me = User & { account?: Account }
+
 export type Channel = {
   id: string
   name: string

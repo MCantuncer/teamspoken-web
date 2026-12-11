@@ -7,9 +7,9 @@ import { GlassButton } from '@/components/liquid-glass'
 import { CenteredCard, primaryButton } from './CenteredCard'
 
 /**
- * `/sign-in/:token`: the way back into an account whose browser session is gone. Accounts have
- * no password; whoever runs the server makes this one-time link (`pnpm sign-in-link <nickname>`
- * in teamspoken-api).
+ * `/sign-in/:token`: the way back into an account with no password yet, or a forgotten one.
+ * Whoever runs the server makes this one-time link (`pnpm sign-in-link <nickname>` in
+ * teamspoken-api); once in, the person sets a password in Settings.
  *
  * The link is used by the press, never by opening the page: a chat app's link preview or a
  * browser's prefetch must not be able to spend it.
@@ -26,6 +26,8 @@ export function SignInPage() {
       // Whatever another account left in this browser's cache is not this one's.
       client.clear()
       client.setQueryData(keys.me, user)
+      // Learns whether the account has a password yet, to ask for one if not.
+      void client.invalidateQueries({ queryKey: keys.me })
       navigate('/', { replace: true })
     },
   })
