@@ -7,5 +7,7 @@ dist
 *.local
 *.log
 .vite
-scripts
+# Dev-only scripts; the build needs precompress.mjs.
+scripts/*
+!scripts/precompress.mjs
 README.md
