@@ -1,4 +1,10 @@
-import { FullScreenIcon, VolumeHighIcon, VolumeLowIcon, VolumeMute01Icon } from '@hugeicons/core-free-icons'
+import {
+  FullScreenIcon,
+  MinimizeScreenIcon,
+  VolumeHighIcon,
+  VolumeLowIcon,
+  VolumeMute01Icon,
+} from '@hugeicons/core-free-icons'
 import { Icon } from '@/components/Icon'
 import { ScreenModeMenu } from './ScreenModeMenu'
 import type { Stage } from './useStage'
@@ -11,23 +17,27 @@ const tool =
 /**
  * What you can do with the stream on the stage, beside its title: over your own screen, how it
  * is sent; over someone else's, how loud its sound is for you (when it has any); and full screen.
+ * In full screen they are in the bar over the picture (`within` is that screen, for their popups).
  */
 export function StreamTools({
   stage,
   onFullscreen,
   compact = false,
+  within,
 }: {
   stage: Stage
   /** Left out where the browser has no full screen. */
   onFullscreen?: () => void
   compact?: boolean
+  /** The element in full screen, when these are the tools shown there. */
+  within?: HTMLElement | null
 }) {
   const hero = stage.hero
   if (!hero) return null
   const size = compact ? 'size-10' : 'size-8'
   return (
     <>
-      {hero.isLocal && !compact && <ScreenModeMenu />}
+      {hero.isLocal && !compact && <ScreenModeMenu within={within} />}
       <span className="flex items-center gap-1 empty:hidden">
         {!hero.isLocal && hero.audio && (
           <VolumePopover
@@ -36,6 +46,7 @@ export function StreamTools({
             stream
             userId={hero.identity}
             name={stage.heroName}
+            within={within}
             shape="rounded-lg"
             className={`${tool} ${size} data-[popup-open]:bg-(--ts-raised) data-[popup-open]:text-(--ts-text)`}
           >
@@ -47,12 +58,12 @@ export function StreamTools({
         {onFullscreen && (
           <button
             type="button"
-            aria-label="Full screen"
-            title="Full screen"
+            aria-label={within ? 'Leave full screen' : 'Full screen'}
+            title={within ? 'Leave full screen' : 'Full screen'}
             onClick={onFullscreen}
             className={`${tool} ${size} outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent)`}
           >
-            <Icon icon={FullScreenIcon} />
+            <Icon icon={within ? MinimizeScreenIcon : FullScreenIcon} />
           </button>
         )}
       </span>
