@@ -657,6 +657,8 @@ async function main() {
             .getByRole('switch', { name: 'Push to talk' })
             .click()
             .catch(() => {})
+          // The other switch, pressed too: push to talk is audited on, drawings off.
+          await page.getByRole('switch', { name: 'Drawings on shared screens' }).click()
           await settle(page, 300)
           return '[role=dialog]:not([aria-label="Channels and rooms"])'
         },
@@ -779,6 +781,25 @@ async function main() {
           return '[role=dialog]'
         },
       })
+      // My pen for the screen on the stage (a phone has none): pressed, with someone else's line
+      // on the picture and their name by it.
+      if (!phone)
+        await screen('drawing on a live screen', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          check: { headers, hover: ['[aria-label="Stop drawing"]'] },
+          shot: '22-drawing.png',
+          setup: async (page) => {
+            await joinCall(page)
+            await page.evaluate(() => window.demoCall.share('Leo'))
+            await page.locator('video').waitFor({ timeout: 10000 })
+            await settle(page, 3000)
+            await page.getByRole('button', { name: 'Draw on the screen' }).click()
+            await page.getByRole('button', { name: 'Stop drawing' }).waitFor({ timeout: 5000 })
+            await page.evaluate(() => window.demoCall.draw('Maya', 'ring', [0.9, 0.39], 400))
+            await settle(page, 200)
+          },
+        })
       // Full screen is the stream's box alone, the picture on black, with the stream's bar over it
       // while the pointer moves: in by the button, out and in again by double-click, as in any player.
       await screen('stream in full screen', viewport, {
