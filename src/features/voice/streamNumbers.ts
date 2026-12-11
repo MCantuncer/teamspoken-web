@@ -209,6 +209,10 @@ export function readShare({ capturedFps, uplinkKbps, layers }: ShareNumbers, wan
     if ((layer.lostPct ?? 0) >= 2)
       notes.push(`${layer.lostPct}% of the ${layer.size} layer is lost on the way to the server.`)
   }
+  if (notes.length > 0 && largest?.hardware === false)
+    notes.push(
+      `The encoder is software (${largest.encoder ?? 'unknown'}), so it shares the processor with whatever else is running, a game included.`,
+    )
   if (notes.length === 0)
     return 'This side sends what it captures and nothing holds it back. If viewers see it choppy, run teamspoken.watchStats() where it is watched.'
   return notes.join(' ')
