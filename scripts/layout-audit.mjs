@@ -387,7 +387,10 @@ async function main() {
       await screen('image attached', viewport, {
         who: alex,
         path: roomPath(friday, rooms.news),
-        check: { headers, hover: phone ? [] : ['[aria-label="Remove image"]', '[aria-label="Add an image"]'] },
+        check: {
+          headers,
+          hover: phone ? [] : ['[aria-label="Remove image"]', '[aria-label="Add an image"]'],
+        },
         setup: async (page) => {
           await page.locator('input[type=file]').setInputFiles(fixture)
           await page.getByText('Goes with your next message').waitFor({ timeout: 5000 })
