@@ -1,15 +1,16 @@
 import { Delete02Icon } from '@hugeicons/core-free-icons'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { hasVoice, useDeleteMessage, useMessages } from '@/api/queries'
-import type { Member, Message, Role, Room } from '@/api/types'
+import type { FileInfo, Member, Message, Role, Room } from '@/api/types'
 import { ConfirmDialog } from '@/components/Dialog'
 import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
-import { createConfirm } from '@/components/liquid-glass/glass-dialog'
+import { createConfirm, createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { canModerate, NameWithRole, outranks } from '@/features/members/roles'
 import { formatDay, formatFull, formatTime } from '@/lib/format'
 import { useArrivals } from '@/lib/useArrivals'
+import { Attachment, ImageViewer } from './files/Attachment'
 import { groupMessages, type MessageGroup } from './groupMessages'
 import { linkify } from './linkify'
 
@@ -42,6 +43,15 @@ export function MessageList({
       onError: (error) => toast.error('Message not deleted', { description: error.message }),
     })
   }
+  const [viewer] = useState(() => createDialogController())
+  const [image, setImage] = useState<{ file: FileInfo; from: string } | null>(null)
+  const openImage = useCallback(
+    (file: FileInfo, from: string) => {
+      setImage({ file, from })
+      viewer.open()
+    },
+    [viewer],
+  )
   const sentinel = useRef<HTMLLIElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
 
@@ -72,60 +82,64 @@ export function MessageList({
   }, [hasNextPage, isFetchingNextPage, fetchNextPage])
 
   return (
-    <div
-      ref={scroller}
-      role="log"
-      aria-label={`Messages in ${room.name}`}
-      aria-live="polite"
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must be reachable by keyboard (WCAG 2.1.1).
-      tabIndex={0}
-      className="ts-history mt-2 flex min-h-0 flex-1 flex-col-reverse overflow-y-auto pt-6 outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent)/40 focus-visible:ring-inset"
-    >
-      <ol className="flex flex-col gap-4">
-        {hasNextPage ? (
-          <li ref={sentinel} className="h-6 text-center text-[13px] text-(--ts-text-3)">
-            {isFetchingNextPage ? 'Loading older messages…' : ''}
-          </li>
-        ) : (
-          !messages.isPending && (
-            <li className="border-b border-(--ts-line) pb-4">
-              <p className="text-[15px] font-medium">Start of {room.name}</p>
-              <p className="mt-1 text-[13px] leading-5 text-(--ts-text-2)">{startNote(room)}</p>
+    <>
+      <div
+        ref={scroller}
+        role="log"
+        aria-label={`Messages in ${room.name}`}
+        aria-live="polite"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must be reachable by keyboard (WCAG 2.1.1).
+        tabIndex={0}
+        className="ts-history mt-2 flex min-h-0 flex-1 flex-col-reverse overflow-y-auto pt-6 outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent)/40 focus-visible:ring-inset"
+      >
+        <ol className="flex flex-col gap-4">
+          {hasNextPage ? (
+            <li ref={sentinel} className="h-6 text-center text-[13px] text-(--ts-text-3)">
+              {isFetchingNextPage ? 'Loading older messages…' : ''}
             </li>
-          )
-        )}
-        {messages.isPending && <li className="text-[13px] text-(--ts-text-3)">Loading messages…</li>}
-        {messages.isError && (
-          <li role="alert" className="text-[13px] text-(--ts-text-2)">
-            Couldn’t load messages.{' '}
-            <button
-              type="button"
-              className="underline underline-offset-4"
-              onClick={() => void messages.refetch()}
-            >
-              Try again
-            </button>
-          </li>
-        )}
-        {groups.map((group, index) => (
-          <Group
-            key={group.key}
-            group={group}
-            author={members.get(group.authorId)}
-            arrivals={arrivals}
-            showDay={group.newDay && (index > 0 || !hasNextPage)}
-            canDelete={canDelete}
-            onDelete={(message) => void askDelete(message)}
-          />
-        ))}
-      </ol>
-      <ConfirmDialog
-        controller={confirmDelete.controller}
-        title="Delete this message?"
-        description="It goes for everyone. You can’t undo this."
-        confirmLabel="Delete"
-      />
-    </div>
+          ) : (
+            !messages.isPending && (
+              <li className="border-b border-(--ts-line) pb-4">
+                <p className="text-[15px] font-medium">Start of {room.name}</p>
+                <p className="mt-1 text-[13px] leading-5 text-(--ts-text-2)">{startNote(room)}</p>
+              </li>
+            )
+          )}
+          {messages.isPending && <li className="text-[13px] text-(--ts-text-3)">Loading messages…</li>}
+          {messages.isError && (
+            <li role="alert" className="text-[13px] text-(--ts-text-2)">
+              Couldn’t load messages.{' '}
+              <button
+                type="button"
+                className="underline underline-offset-4"
+                onClick={() => void messages.refetch()}
+              >
+                Try again
+              </button>
+            </li>
+          )}
+          {groups.map((group, index) => (
+            <Group
+              key={group.key}
+              group={group}
+              author={members.get(group.authorId)}
+              arrivals={arrivals}
+              showDay={group.newDay && (index > 0 || !hasNextPage)}
+              canDelete={canDelete}
+              onDelete={(message) => void askDelete(message)}
+              onOpenImage={openImage}
+            />
+          ))}
+        </ol>
+        <ConfirmDialog
+          controller={confirmDelete.controller}
+          title="Delete this message?"
+          description="It goes for everyone. You can’t undo this."
+          confirmLabel="Delete"
+        />
+      </div>
+      <ImageViewer controller={viewer} image={image} />
+    </>
   )
 }
 
@@ -136,6 +150,7 @@ function Group({
   showDay,
   canDelete,
   onDelete,
+  onOpenImage,
 }: {
   group: MessageGroup
   author: Member | undefined
@@ -143,6 +158,7 @@ function Group({
   showDay: boolean
   canDelete: (message: Message) => boolean
   onDelete: (message: Message) => void
+  onOpenImage: (file: FileInfo, from: string) => void
 }) {
   const first = group.messages[0]
   if (!first) return null
@@ -169,13 +185,14 @@ function Group({
           </div>
           {group.messages.map((message) => (
             <div key={message.id} className="group/message relative">
-              <p
-                className={`mt-1 text-[15px] leading-[22px] break-words whitespace-pre-wrap text-(--ts-text) ${
-                  message.id !== first.id && arrivals.has(message.id) ? 'ts-arrive' : ''
-                }`}
-              >
-                <MessageBody body={message.body} />
-              </p>
+              <div className={message.id !== first.id && arrivals.has(message.id) ? 'ts-arrive' : undefined}>
+                {message.body && (
+                  <p className="mt-1 text-[15px] leading-[22px] break-words whitespace-pre-wrap text-(--ts-text)">
+                    <MessageBody body={message.body} />
+                  </p>
+                )}
+                {message.file && <Attachment file={message.file} from={name} onOpenImage={onOpenImage} />}
+              </div>
               {canDelete(message) && (
                 <button
                   type="button"

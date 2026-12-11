@@ -63,6 +63,8 @@ export async function startStack({
         LIVEKIT_API_SECRET: 'secret',
         COOKIE_SECURE: 'false',
         LOG_LEVEL: 'info',
+        // Images and voice messages, kept in the API's memory for the run.
+        FILES_STORE: 'memory',
       },
     })
     children.push(api)

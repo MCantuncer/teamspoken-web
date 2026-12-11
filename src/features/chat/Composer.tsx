@@ -1,7 +1,24 @@
-import { HourglassIcon, SquareLock01Icon } from '@hugeicons/core-free-icons'
-import { type FormEvent, type KeyboardEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  Cancel01Icon,
+  HourglassIcon,
+  ImageAdd01Icon,
+  Mic01Icon,
+  SentIcon,
+  SquareLock01Icon,
+} from '@hugeicons/core-free-icons'
+import {
+  type ClipboardEvent,
+  type FormEvent,
+  type KeyboardEvent,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { errorCode } from '@/api/client'
-import { useSendMessage } from '@/api/queries'
+import { api } from '@/api/endpoints'
+import { useFeatures, useSendMessage } from '@/api/queries'
 import { Icon } from '@/components/Icon'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { formatTime } from '@/lib/format'
@@ -9,6 +26,13 @@ import { resetTyping, sendTyping } from '@/realtime/typing'
 import { EmojiSuggestions, optionId } from './emoji/EmojiSuggestions'
 import { exactEmoji, findQuery, type Match, searchEmoji } from './emoji/search'
 import { useEmojiList } from './emoji/useEmojiList'
+import { uploadError } from './files/errors'
+import { attachImage, type Pending, readyFile, removePending, sentPending, usePending } from './files/pending'
+import { canRecord, formatDuration, MAX_RECORDING_MS, type Recording, useRecorder } from './files/recorder'
+
+/** The first image among pasted or dropped files. */
+export const firstImage = (files: FileList | null | undefined) =>
+  [...(files ?? [])].find((file) => file.type.startsWith('image/'))
 
 const MAX = 4000
 const MAX_HEIGHT = 160
@@ -35,12 +59,37 @@ export function Composer({
   roomId,
   roomName,
   adminOnly,
+  dropping = false,
 }: {
   roomId: string
   roomName: string
   adminOnly: boolean
+  /** Files are being dragged over the chat: the field says where they go. */
+  dropping?: boolean
 }) {
   const [body, setBody] = useState('')
+  const features = useFeatures().data
+  const filesOn = features?.files === true
+  const pending = usePending(roomId)
+  const picker = useRef<HTMLInputElement>(null)
+  const [sendingVoice, setSendingVoice] = useState(false)
+  const sendVoice = async (recording: Recording | null) => {
+    if (!recording) return
+    setSendingVoice(true)
+    try {
+      const file = await api.uploadFile(roomId, recording.blob, recording.type, {
+        durationMs: recording.durationMs,
+      })
+      await send.mutateAsync({ body: '', fileId: file.id })
+    } catch (error) {
+      toast.error('Voice message not sent', { description: uploadError(error) })
+    } finally {
+      setSendingVoice(false)
+      viewOf(field.current).requestAnimationFrame(() => field.current?.focus())
+    }
+  }
+  const recorder = useRecorder((recording) => void sendVoice(recording))
+  const recording = recorder.phase !== 'idle' || sendingVoice
   const field = useRef<HTMLTextAreaElement>(null)
   /** Why the last message was not sent, in the chat's own window (the app's toasts do not reach it). */
   const [failed, setFailed] = useState<string | null>(null)
@@ -117,26 +166,37 @@ export function Composer({
   const submit = (event?: FormEvent) => {
     event?.preventDefault()
     const text = body.trim()
-    if (!text || text.length > MAX) return
+    // An image still on its way holds the message until it has arrived.
+    if (pending?.status === 'uploading') return
+    const file = readyFile(roomId)
+    if ((!text && !file) || text.length > MAX) return
+    // A second Enter while the image is on its way would send it twice.
+    if (file && send.isPending) return
     resetTyping()
     setBody('')
     setFailed(null)
     viewOf(field.current).requestAnimationFrame(fit)
-    send.mutate(text, {
-      onError: (error) => {
-        // Give the words back so nothing is lost.
-        setBody((current) => current || text)
-        viewOf(field.current).requestAnimationFrame(fit)
-        const reason =
-          errorCode(error) === 'chat_disabled'
-            ? 'Chat is off in this room.'
-            : errorCode(error) === 'timed_out'
-              ? 'You’re timed out for now.'
-              : error.message
-        if (viewOf(field.current) === window) toast.error('Message not sent', { description: reason })
-        else setFailed(reason)
+    send.mutate(
+      { body: text, fileId: file?.id },
+      {
+        onSuccess: () => {
+          if (file && readyFile(roomId)?.id === file.id) sentPending(roomId)
+        },
+        onError: (error) => {
+          // Give the words back so nothing is lost.
+          setBody((current) => current || text)
+          viewOf(field.current).requestAnimationFrame(fit)
+          const reason =
+            errorCode(error) === 'chat_disabled'
+              ? 'Chat is off in this room.'
+              : errorCode(error) === 'timed_out'
+                ? 'You’re timed out for now.'
+                : uploadError(error)
+          if (viewOf(field.current) === window) toast.error('Message not sent', { description: reason })
+          else setFailed(reason)
+        },
       },
-    })
+    )
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -164,51 +224,124 @@ export function Composer({
     }
   }
 
+  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const image = filesOn && features ? firstImage(event.clipboardData.files) : undefined
+    if (!image || !features) return
+    event.preventDefault()
+    void attachImage(roomId, image, features.maxBytes.image)
+  }
+
+  const record = async () => {
+    try {
+      await recorder.start()
+    } catch (error) {
+      const denied = error instanceof DOMException && error.name === 'NotAllowedError'
+      toast.error('Couldn’t start recording', {
+        description: denied
+          ? 'Allow the microphone for this site, then try again.'
+          : 'No microphone was found.',
+      })
+    }
+  }
+
   const tooLong = body.length > MAX
   const suffix = adminOnly ? ' (chat off)' : ''
   // A placeholder cannot end in an ellipsis in a textarea: a long room name gives a shorter line.
+  // The image and mic buttons take 56 px of the field, about six characters.
+  const fits = filesOn ? 26 : 32
   const placeholder =
-    `Message ${roomName}${suffix}`.length <= 32 ? `Message ${roomName}${suffix}` : `Message the room${suffix}`
+    [`Message ${roomName}${suffix}`, `Message the room${suffix}`].find((line) => line.length <= fits) ??
+    `Message${suffix}`
 
   return (
     <form className="relative mt-2 shrink-0" onSubmit={submit}>
-      {open && (
-        <EmojiSuggestions
-          id={listId}
-          query={query.text}
-          matches={matches}
-          active={active}
-          onActive={(index) => setPick({ query: query.text, index })}
-          onPick={choose}
+      {pending && !recording && <PendingImage pending={pending} onRemove={() => removePending(roomId)} />}
+      {recording ? (
+        <RecordingBar
+          sending={sendingVoice}
+          starting={recorder.phase === 'starting'}
+          elapsed={recorder.elapsed}
+          onCancel={() => {
+            recorder.cancel()
+            viewOf(field.current).requestAnimationFrame(() => field.current?.focus())
+          }}
+          onSend={() => void recorder.finish().then(sendVoice)}
         />
+      ) : (
+        <div className="relative">
+          {open && (
+            <EmojiSuggestions
+              id={listId}
+              query={query.text}
+              matches={matches}
+              active={active}
+              onActive={(index) => setPick({ query: query.text, index })}
+              onPick={choose}
+            />
+          )}
+          <textarea
+            ref={field}
+            rows={1}
+            value={body}
+            onChange={(event) => {
+              const native = event.nativeEvent as InputEvent
+              onChange(
+                event.target.value,
+                event.target.selectionStart,
+                native.inputType === 'insertText' ? native.data : null,
+              )
+            }}
+            onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            onKeyDown={onKeyDown}
+            onPaste={onPaste}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={open}
+            aria-controls={open ? listId : undefined}
+            aria-activedescendant={open ? optionId(listId, active) : undefined}
+            aria-label={`Message ${roomName}`}
+            placeholder={dropping ? 'Drop the image to add it' : placeholder}
+            aria-invalid={tooLong || undefined}
+            enterKeyHint="send"
+            className={`ts-input block min-h-10 w-full resize-none rounded-lg border bg-(--ts-raised) py-[9px] text-[15px] leading-5 text-(--ts-text) shadow-[inset_0_1px_2px_rgb(0_0_0/0.3)] placeholder:text-(--ts-text-3) ${
+              filesOn ? 'px-10' : 'px-3'
+            } ${dropping ? 'border-(--ts-accent)' : 'border-(--ts-line)'}`}
+          />
+          {filesOn && features && (
+            <>
+              <input
+                ref={picker}
+                type="file"
+                accept="image/*"
+                hidden
+                tabIndex={-1}
+                onChange={(event) => {
+                  const image = firstImage(event.target.files)
+                  event.target.value = ''
+                  if (image) void attachImage(roomId, image, features.maxBytes.image)
+                  field.current?.focus()
+                }}
+              />
+              <FieldButton
+                side="left"
+                label="Add an image"
+                icon={ImageAdd01Icon}
+                onClick={() => picker.current?.click()}
+              />
+              {canRecord() && (
+                <FieldButton
+                  side="right"
+                  label="Record a voice message"
+                  icon={Mic01Icon}
+                  onClick={() => void record()}
+                />
+              )}
+            </>
+          )}
+        </div>
       )}
-      <textarea
-        ref={field}
-        rows={1}
-        value={body}
-        onChange={(event) => {
-          const native = event.nativeEvent as InputEvent
-          onChange(
-            event.target.value,
-            event.target.selectionStart,
-            native.inputType === 'insertText' ? native.data : null,
-          )
-        }}
-        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        onKeyDown={onKeyDown}
-        role="combobox"
-        aria-autocomplete="list"
-        aria-expanded={open}
-        aria-controls={open ? listId : undefined}
-        aria-activedescendant={open ? optionId(listId, active) : undefined}
-        aria-label={`Message ${roomName}`}
-        placeholder={placeholder}
-        aria-invalid={tooLong || undefined}
-        enterKeyHint="send"
-        className="ts-input block min-h-10 w-full resize-none rounded-lg border border-(--ts-line) bg-(--ts-raised) px-3 py-[9px] text-[15px] leading-5 text-(--ts-text) shadow-[inset_0_1px_2px_rgb(0_0_0/0.3)] placeholder:text-(--ts-text-3)"
-      />
       {tooLong && (
         <p role="alert" className="mt-1 text-[13px] text-(--ts-text-2)">
           Messages can be up to {MAX} characters.
@@ -236,5 +369,136 @@ export function LockedNotice({ until }: { until?: string | null }) {
       <Icon icon={until ? HourglassIcon : SquareLock01Icon} size={14} />
       {until ? `You’re timed out until ${formatTime(until)}` : 'Only admins and managers can write here'}
     </p>
+  )
+}
+
+const fieldButton =
+  'ts-row absolute bottom-0 grid size-10 cursor-pointer place-items-center rounded-lg text-(--ts-text-2) outline-none hover:text-(--ts-text) focus-visible:ring-2 focus-visible:ring-(--ts-accent) focus-visible:ring-inset disabled:cursor-default disabled:opacity-50'
+
+/** A button inside the field's 40 px line, at its start or its end. */
+function FieldButton({
+  side,
+  label,
+  icon,
+  onClick,
+}: {
+  side: 'left' | 'right'
+  label: string
+  icon: Parameters<typeof Icon>[0]['icon']
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={`${fieldButton} ${side === 'left' ? 'left-0' : 'right-0'}`}
+    >
+      <Icon icon={icon} />
+    </button>
+  )
+}
+
+/** The image waiting to go with the next message, over the field, with a way to take it off. */
+function PendingImage({ pending, onRemove }: { pending: Pending; onRemove: () => void }) {
+  const uploading = pending.status === 'uploading'
+  return (
+    <div data-pending className="mb-2 flex items-center gap-3">
+      <div className="relative size-20 shrink-0 overflow-hidden rounded-lg border border-(--ts-line) bg-(--ts-raised)">
+        <img
+          src={pending.preview}
+          alt="To send"
+          className={`size-full object-cover ${uploading ? 'opacity-50' : ''}`}
+        />
+      </div>
+      <p aria-live="polite" className="min-w-0 flex-1 truncate text-[13px] text-(--ts-text-3)">
+        {uploading ? 'Uploading…' : 'Goes with your next message'}
+      </p>
+      <button
+        type="button"
+        aria-label="Remove image"
+        title="Remove image"
+        onClick={onRemove}
+        className="ts-row grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg text-(--ts-text-2) outline-none hover:bg-(--ts-raised) hover:text-(--ts-text) focus-visible:ring-2 focus-visible:ring-(--ts-accent) focus-visible:ring-inset"
+      >
+        <Icon icon={Cancel01Icon} />
+      </button>
+    </div>
+  )
+}
+
+/**
+ * The field while the microphone records: cancel at the start, the light and the time in the
+ * middle, send at the end. Escape cancels. It is the field's own size, so nothing moves.
+ */
+function RecordingBar({
+  sending,
+  starting,
+  elapsed,
+  onCancel,
+  onSend,
+}: {
+  sending: boolean
+  starting: boolean
+  elapsed: number
+  onCancel: () => void
+  onSend: () => void
+}) {
+  const send = useRef<HTMLButtonElement>(null)
+  // Once the microphone is on, Enter or Space sends: the field's focus moves to Send.
+  useLayoutEffect(() => {
+    if (!starting) send.current?.focus()
+  }, [starting])
+  const left = Math.max(0, MAX_RECORDING_MS - elapsed)
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape anywhere in the bar cancels, as in the field.
+    <div
+      data-recording
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !sending) {
+          event.preventDefault()
+          event.stopPropagation()
+          onCancel()
+        }
+      }}
+      className="relative flex h-10 items-center rounded-lg border border-(--ts-line) bg-(--ts-raised) px-10 shadow-[inset_0_1px_2px_rgb(0_0_0/0.3)]"
+    >
+      <button
+        type="button"
+        aria-label="Cancel recording"
+        title="Cancel recording"
+        disabled={sending}
+        onClick={onCancel}
+        className={`${fieldButton} left-0`}
+      >
+        <Icon icon={Cancel01Icon} />
+      </button>
+      <p className="flex min-w-0 flex-1 items-center gap-2 text-[13px] text-(--ts-text-2)" aria-live="polite">
+        <span
+          aria-hidden
+          className={`size-2 shrink-0 rounded-full bg-(--ts-danger) ${sending ? '' : 'ts-rec-dot'}`}
+        />
+        <span className="truncate">
+          {sending ? 'Sending…' : starting ? 'Starting the microphone…' : 'Recording'}
+        </span>
+        {!starting && !sending && (
+          <span className="ts-mono ml-auto shrink-0" title={`${formatDuration(left)} left`}>
+            {formatDuration(elapsed)}
+          </span>
+        )}
+      </p>
+      <button
+        ref={send}
+        type="button"
+        aria-label="Send voice message"
+        title="Send voice message"
+        disabled={sending || starting}
+        onClick={onSend}
+        className={`${fieldButton} right-0 text-(--ts-accent) hover:text-(--ts-accent)`}
+      >
+        <Icon icon={SentIcon} />
+      </button>
+    </div>
   )
 }

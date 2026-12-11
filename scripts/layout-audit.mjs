@@ -6,12 +6,14 @@
 //   pnpm audit:layout                       # check everything
 //   pnpm audit:layout --shots <dir>         # also write the @2x app screenshots (01–15) to <dir>
 //   pnpm audit:layout --only room --viewport 1440x900
+//   pnpm audit:layout --only 'image|voice'       # screens whose name has either word
 //
 // Needs Playwright (resolved from this project, then NODE_PATH, then /opt/node-tools/node_modules)
 // and the API checkout beside this one (or TEAMSPOKEN_API_DIR).
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { focusRingProblem, headerLines, measurePage } from './audit/measure.mjs'
 import { seed } from './audit/seed.mjs'
 import { startStack } from './audit/stack.mjs'
@@ -269,7 +271,10 @@ async function main() {
     console.log('Seeding…')
     const data = await seed(stack)
     const { alex, sam, jo, robin, jon, maya, friday, weekend, rooms } = data
-    const browser = await chromium.launch()
+    // A made-up microphone, so a voice message can be recorded with no device and no prompt.
+    const browser = await chromium.launch({
+      args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+    })
     const url = (path) => `${stack.web}${path}`
 
     async function open(viewport, who, path, scale = 1, init) {
@@ -301,7 +306,7 @@ async function main() {
       console.log(`        wrote ${file}`)
     }
 
-    const want = (name) => !only || name.includes(only)
+    const want = (name) => !only || only.split('|').some((part) => name.includes(part))
     const viewports = VIEWPORTS.filter((v) => !onlyViewports || onlyViewports.includes(v.name))
     const roomPath = (channel, room) => `/c/${channel}/r/${room.id}`
     const shotScale = (viewport) =>
@@ -492,6 +497,55 @@ async function main() {
         who: alex,
         path: roomPath(friday, rooms.news),
         check: { headers, hover: phone ? [] : [sidebarRows] },
+      })
+      // Images and voice messages (the seed adds one of each to announcements when files are on).
+      const fixture = fileURLToPath(new URL('./audit/fixtures/board.webp', import.meta.url))
+      await screen('image attached', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.news),
+        check: {
+          headers,
+          hover: phone ? [] : ['[aria-label="Remove image"]', '[aria-label="Add an image"]'],
+        },
+        setup: async (page) => {
+          await page.locator('input[type=file]').setInputFiles(fixture)
+          await page.getByText('Goes with your next message').waitFor({ timeout: 5000 })
+          await settle(page, 300)
+        },
+      })
+      await screen('recording a voice message', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.news),
+        check: { headers, hover: phone ? [] : ['[aria-label="Cancel recording"]'] },
+        setup: async (page) => {
+          await page.context().grantPermissions(['microphone'])
+          await page.getByRole('button', { name: 'Record a voice message' }).click()
+          await page.getByText('Recording', { exact: true }).waitFor({ timeout: 5000 })
+          await settle(page, 1200)
+          return '[data-recording]'
+        },
+      })
+      await screen('voice message playing', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.news),
+        check: { headers },
+        setup: async (page) => {
+          await page.getByRole('button', { name: 'Play voice message' }).click()
+          await page.getByRole('button', { name: 'Pause voice message' }).waitFor({ timeout: 5000 })
+          await settle(page, 1000)
+          return '[data-attachment=audio]'
+        },
+      })
+      await screen('image open', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.news),
+        check: { hover: phone ? [] : ['[role=dialog] a[download]'] },
+        setup: async (page) => {
+          await page.getByRole('button', { name: /^Open image from / }).click()
+          await page.locator('[role=dialog] img').waitFor({ timeout: 5000 })
+          await settle(page, 500)
+          return '[role=dialog]'
+        },
       })
       for (const [label, room] of [
         ['member list', rooms.gameNight],
