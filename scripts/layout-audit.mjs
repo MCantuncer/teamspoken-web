@@ -685,7 +685,9 @@ async function main() {
             await page.getByRole('button', { name: /Channels and rooms/ }).click()
             await settle(page, 400)
           }
-          await page.getByRole('button', { name: /profile and settings/ }).click()
+          // Alex is a site admin: the portrait opens a menu with Settings in it.
+          await page.getByRole('button', { name: /profile menu/ }).click()
+          await page.getByRole('menuitem', { name: 'Settings' }).click()
           await settle(page)
           await page
             .getByRole('switch', { name: 'Push to talk' })
@@ -703,7 +705,9 @@ async function main() {
             await page.getByRole('button', { name: /Channels and rooms/ }).click()
             await settle(page, 400)
           }
-          await page.getByRole('button', { name: /profile and settings/ }).click()
+          // Alex is a site admin: the portrait opens a menu with Settings in it.
+          await page.getByRole('button', { name: /profile menu/ }).click()
+          await page.getByRole('menuitem', { name: 'Settings' }).click()
           await settle(page)
           await page.getByRole('textbox', { name: 'Email' }).fill('alex@new.example')
           await page.getByPlaceholder('Current password').first().waitFor({ timeout: 5000 })
