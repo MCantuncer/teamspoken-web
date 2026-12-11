@@ -119,6 +119,7 @@ export async function seed({ api, ownerInviteCode, webhook }) {
   const jon = await join(api, fridayCode, 'Jon')
   const noor = await join(api, fridayCode, 'Noor')
   await alex.patch(`/channels/${friday}/members/${maya.user.id}`, { role: 'admin' })
+  await alex.patch(`/channels/${friday}/members/${sam.user.id}`, { role: 'manager' })
 
   // The brief's chat, verbatim.
   const chat = [
@@ -143,6 +144,10 @@ export async function seed({ api, ownerInviteCode, webhook }) {
   ]) {
     for (const person of people) await voiceEvent(api, webhook, 'participant_joined', room.id, person.user.id)
   }
+
+  // Moderation: Priya is muted in Friday crew's calls, Jon is timed out (after their messages).
+  await sam.post(`/channels/${friday}/members/${priya.user.id}/mute`, { muted: true })
+  await sam.post(`/channels/${friday}/members/${jon.user.id}/time-out`, { minutes: 60 })
 
   // Weekend crew: Maya's channel, for the dock, the signed-in invite and the edge cases.
   const weekendChannel = (await maya.post('/channels', { name: 'Weekend crew' })).channel
@@ -198,6 +203,8 @@ export async function seed({ api, ownerInviteCode, webhook }) {
     leo,
     sam,
     jo,
+    jon,
+    priya,
     bart,
     friday,
     fridayCode,

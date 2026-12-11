@@ -14,6 +14,7 @@ import { voice } from '@/features/voice/session'
 import type { DialogController } from '@/lib/dialog'
 import { AccountSettings } from './AccountSettings'
 import { AudioDevices } from './AudioDevices'
+import { DrawingsSetting } from './DrawingsSetting'
 import { NicknameField } from './NicknameField'
 import { PushToTalkSetting } from './PushToTalkSetting'
 
@@ -38,6 +39,7 @@ export function SettingsDialog({ controller }: Props) {
           <NicknameField />
           <AccountSettings />
           <PushToTalkSetting />
+          <DrawingsSetting />
           <AudioDevices />
         </div>
         <DialogFooter>

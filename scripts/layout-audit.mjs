@@ -67,6 +67,36 @@ async function rest(page) {
   await page.mouse.move(1, 1)
 }
 
+/**
+ * Runs in the page before the app: the microphones and speakers a Turkish Windows reports to
+ * Chrome. Names of any length, the system's own word for "default" and "communications"
+ * before the device, and USB ids after it.
+ */
+const windowsDevices = () => {
+  const device = (kind, deviceId, label) => ({ kind, deviceId, label, groupId: kind, toJSON: () => ({}) })
+  const devices = [
+    device('audioinput', 'default', 'Varsayılan - Microphone (2- fifine Microphone) (3142:a001)'),
+    device('audioinput', 'communications', 'İletişim - Microphone (2- fifine Microphone) (3142:a001)'),
+    device('audioinput', 'mic-1', 'Microphone (2- fifine Microphone) (3142:a001)'),
+    device('audioinput', 'mic-2', 'Microphone Array (Intel® Smart Sound Technology for Digital Microphones)'),
+    device('audiooutput', 'default', 'Varsayılan - Headphones (BX4 BT) (Bluetooth)'),
+    device('audiooutput', 'communications', 'İletişim - Headphones (BX4 BT) (Bluetooth)'),
+    device('audiooutput', 'out-1', 'Headphones (BX4 BT) (Bluetooth)'),
+    device('audiooutput', 'out-2', 'Speakers (Realtek(R) Audio)'),
+  ]
+  navigator.mediaDevices.enumerateDevices = async () => devices
+}
+/** Opens Settings and gives the dialog's selector. */
+async function openSettings(page, phone) {
+  if (phone) {
+    await page.getByRole('button', { name: /Channels and rooms/ }).click()
+    await settle(page, 400)
+  }
+  await page.getByRole('button', { name: /profile and settings/ }).click()
+  await settle(page)
+  return '[role=dialog]:not([aria-label="Channels and rooms"])'
+}
+
 const failures = []
 let checked = 0
 
@@ -208,11 +238,11 @@ async function main() {
   try {
     console.log('Seeding…')
     const data = await seed(stack)
-    const { alex, sam, jo, maya, friday, weekend, rooms } = data
+    const { alex, sam, jo, jon, maya, friday, weekend, rooms } = data
     const browser = await chromium.launch()
     const url = (path) => `${stack.web}${path}`
 
-    async function open(viewport, who, path, scale = 1) {
+    async function open(viewport, who, path, scale = 1, init) {
       const context = await browser.newContext({
         viewport: { width: viewport.width, height: viewport.height },
         deviceScaleFactor: scale,
@@ -223,6 +253,7 @@ async function main() {
       await context.addInitScript(() => {
         if (!localStorage.getItem('teamspoken.demo')) localStorage.setItem('teamspoken.demo', 'talk')
       })
+      if (init) await context.addInitScript(init)
       const page = await context.newPage()
       page.on('pageerror', (error) => console.log(`        page error: ${error.message}`))
       await page.goto(url(path))
@@ -247,13 +278,14 @@ async function main() {
       (shotsDir && viewport.name === '1440x900') || (shotsDir && viewport.phone) ? 2 : 1
 
     /** One screen: open it, set it up, check it, and take its picture at the screenshot size. */
-    async function screen(name, viewport, { who, path, setup, check = {}, shot, shotOptions }) {
+    async function screen(name, viewport, { who, path, setup, check = {}, shot, shotOptions, init }) {
       if (!want(name)) return
       const { page, context } = await open(
         viewport,
         who,
         path,
         galleryDir ? 2 : shot ? shotScale(viewport) : 1,
+        init,
       )
       try {
         const found = (await setup?.(page)) ?? undefined
@@ -310,6 +342,9 @@ async function main() {
           await page.getByRole('button', { name: 'Show password' }).click()
           await page.getByRole('button', { name: 'Join', exact: true }).click()
           await page.getByText('Enter a valid email.').waitFor({ timeout: 5000 })
+          // Off the button: the glass swells under the pointer, which is not the layout.
+          await page.mouse.move(0, 0)
+          await settle(page, 900)
         },
       })
       // No session: the login page, its errors, and the ways back in.
@@ -612,6 +647,100 @@ async function main() {
           return '[role=menu]'
         },
       })
+      // Roles and moderation. Sam is a manager, Priya muted, Jon timed out; Alex is the site admin.
+      const openMembers = async (page) => {
+        if (phone) {
+          await page.getByRole('button', { name: /Channels and rooms/ }).click()
+          await settle(page, 400)
+        }
+        await page.getByRole('button', { name: 'Channel options' }).click()
+        await page.getByRole('menuitem', { name: 'Members' }).click()
+        await settle(page)
+      }
+      await screen('mod: member options (manager)', viewport, {
+        who: sam,
+        path: roomPath(friday, rooms.gameNight),
+        check: { hover: [menuItems] },
+        setup: async (page) => {
+          await openMembers(page)
+          await page.getByRole('button', { name: 'Options for Leo' }).click()
+          await settle(page, 400)
+          return '[role=menu]'
+        },
+      })
+      for (const [label, item] of [
+        ['mod: time out dialog', 'Time out'],
+        ['mod: move dialog', 'Move to'],
+      ]) {
+        await screen(label, viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          setup: async (page) => {
+            await openMembers(page)
+            await page.getByRole('button', { name: 'Options for Leo' }).click()
+            await settle(page, 400)
+            await page.getByRole('menuitem', { name: item }).click()
+            await settle(page)
+            return '[data-choice]'
+          },
+        })
+      }
+      await screen('mod: timed out (chat)', viewport, {
+        who: jon,
+        path: roomPath(friday, rooms.lounge),
+        check: { headers },
+      })
+      await screen('mod: member list hover', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.news),
+        check: { headers, hover: ['[aria-label="Options for Leo"]'] },
+        setup: async (page) => {
+          await page.getByRole('button', { name: 'Show members' }).first().click()
+          await page.getByRole('heading', { name: /Online/ }).waitFor({ timeout: 5000 })
+          await page.getByText('Leo', { exact: true }).last().hover()
+          await settle(page, 300)
+        },
+      })
+      await screen('mod: delete message hover', viewport, {
+        who: sam,
+        path: roomPath(friday, rooms.gameNight),
+        check: { headers },
+        setup: async (page) => {
+          if (phone) return
+          await page.getByText('got it').hover()
+          await settle(page, 300)
+        },
+      })
+      await screen('mod: profile menu', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { hover: [menuItems] },
+        setup: async (page) => {
+          if (phone) {
+            await page.getByRole('button', { name: /Channels and rooms/ }).click()
+            await settle(page, 400)
+          }
+          await page.getByRole('button', { name: /profile menu/ }).click()
+          await settle(page, 400)
+          return '[role=menu]'
+        },
+      })
+      await screen('mod: admin page', viewport, {
+        who: alex,
+        path: '/admin',
+        check: { headers },
+        shot: phone ? 'admin-phone.png' : 'admin.png',
+      })
+      await screen('mod: admin options', viewport, {
+        who: alex,
+        path: '/admin',
+        check: { hover: [menuItems] },
+        setup: async (page) => {
+          await page.getByRole('button', { name: 'Options for Maya' }).click()
+          await settle(page, 400)
+          return '[role=menu]'
+        },
+      })
       for (const [label, item, scopeName] of [
         ['rename channel dialog', 'Rename channel', 'channel'],
         ['invite toast', 'Invite people', 'toast'],
@@ -683,14 +812,47 @@ async function main() {
             await page.getByRole('button', { name: /Channels and rooms/ }).click()
             await settle(page, 400)
           }
-          await page.getByRole('button', { name: /profile and settings/ }).click()
+          // Alex is a site admin: the portrait opens a menu with Settings in it.
+          await page.getByRole('button', { name: /profile menu/ }).click()
+          await page.getByRole('menuitem', { name: 'Settings' }).click()
           await settle(page)
           await page
             .getByRole('switch', { name: 'Push to talk' })
             .click()
             .catch(() => {})
+          // The other switch, pressed too: push to talk is audited on, drawings off.
+          await page.getByRole('switch', { name: 'Drawings on shared screens' }).click()
           await settle(page, 300)
           return '[role=dialog]:not([aria-label="Channels and rooms"])'
+        },
+      })
+      // The microphone and speaker pickers with a system's long device names: the chosen name on
+      // one line in its capsule, then the open list.
+      await screen('settings with long device names', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        init: windowsDevices,
+        setup: async (page) => {
+          const dialog = await openSettings(page, phone)
+          await page.getByRole('combobox', { name: 'Speaker' }).scrollIntoViewIfNeeded()
+          await settle(page, 300)
+          return dialog
+        },
+      })
+      await screen('device list with long names', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        init: windowsDevices,
+        check: { hover: ['[role=option]'] },
+        setup: async (page) => {
+          await openSettings(page, phone)
+          const picker = page.getByRole('combobox', { name: 'Microphone' })
+          await picker.scrollIntoViewIfNeeded()
+          await picker.click()
+          await page.getByRole('option').first().waitFor({ timeout: 5000 })
+          // The list's rows come in one after another.
+          await settle(page, 1500)
+          return '[role=listbox]'
         },
       })
       await screen('settings (changing email)', viewport, {
@@ -701,7 +863,9 @@ async function main() {
             await page.getByRole('button', { name: /Channels and rooms/ }).click()
             await settle(page, 400)
           }
-          await page.getByRole('button', { name: /profile and settings/ }).click()
+          // Alex is a site admin: the portrait opens a menu with Settings in it.
+          await page.getByRole('button', { name: /profile menu/ }).click()
+          await page.getByRole('menuitem', { name: 'Settings' }).click()
           await settle(page)
           await page.getByRole('textbox', { name: 'Email' }).fill('alex@new.example')
           await page.getByPlaceholder('Current password').first().waitFor({ timeout: 5000 })
@@ -782,6 +946,25 @@ async function main() {
           return '[role=dialog]'
         },
       })
+      // My pen for the screen on the stage (a phone has none): pressed, with someone else's line
+      // on the picture and their name by it.
+      if (!phone)
+        await screen('drawing on a live screen', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          check: { headers, hover: ['[aria-label="Stop drawing"]'] },
+          shot: '22-drawing.png',
+          setup: async (page) => {
+            await joinCall(page)
+            await page.evaluate(() => window.demoCall.share('Leo'))
+            await page.locator('video').waitFor({ timeout: 10000 })
+            await settle(page, 3000)
+            await page.getByRole('button', { name: 'Draw on the screen' }).click()
+            await page.getByRole('button', { name: 'Stop drawing' }).waitFor({ timeout: 5000 })
+            await page.evaluate(() => window.demoCall.draw('Maya', 'ring', [0.9, 0.39], 400))
+            await settle(page, 200)
+          },
+        })
       // Full screen is the stream's box alone, the picture on black, with the stream's bar over it
       // while the pointer moves: in by the button, out and in again by double-click, as in any player.
       await screen('stream in full screen', viewport, {

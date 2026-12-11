@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { lazy, type ReactNode, Suspense, useEffect } from 'react'
 import type { MyChannel, Room } from '@/api/types'
 import { Face } from '@/components/Face'
 import { LiveDot } from '@/components/Panel'
@@ -62,6 +62,7 @@ export function Stage({ channel, room, wide = false }: { channel: MyChannel; roo
               label={stage.heroName}
               onQuality={stage.setQuality}
             />
+            <StageInk stage={stage} />
             {fullscreen.active && (
               <StreamBar
                 stage={stage}
@@ -160,12 +161,48 @@ export function StreamBar({
     <div
       data-stream-bar
       onDoubleClick={(event) => event.stopPropagation()}
+      // With my pen on, only the bar's own row takes the pointer: the shade around it is picture
+      // to draw on.
       className={`absolute inset-x-0 top-0 bg-linear-to-b from-black/85 via-black/60 via-55% to-transparent px-6 pt-4 pb-12 text-(--ts-text) transition-opacity duration-200 ${
         shown ? 'opacity-100' : 'pointer-events-none opacity-0'
-      }`}
+      } ${shown && stage.pen?.on ? 'pointer-events-none [&>header]:pointer-events-auto' : ''}`}
     >
       <StreamHeader stage={stage} onFullscreen={onFullscreen} within={within} compact={compact} />
     </div>
+  )
+}
+
+/** Loaded when a screen first goes live: the app starts without it. */
+const InkLayer = lazy(() => import('./InkLayer').then((module) => ({ default: module.InkLayer })))
+
+/**
+ * What people draw on the live screen, over its picture, and my own pen when it is on (Escape
+ * puts it down). Nothing at all for whoever turned drawings off in Settings.
+ */
+export function StageInk({ stage }: { stage: StageModel }) {
+  const { hero, pen } = stage
+  const on = !!pen?.on
+  const set = pen?.set
+  useEffect(() => {
+    if (!on || !set) return
+    const down = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') set(false)
+    }
+    window.addEventListener('keydown', down)
+    return () => window.removeEventListener('keydown', down)
+  }, [on, set])
+  if (!hero || !pen) return null
+  return (
+    <Suspense fallback={null}>
+      <InkLayer
+        screen={hero.identity}
+        aspect={stage.aspect}
+        me={stage.me}
+        pen={pen.on}
+        colorOf={stage.colorOf}
+        nameOf={stage.personName}
+      />
+    </Suspense>
   )
 }
 

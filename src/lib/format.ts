@@ -16,3 +16,7 @@ export function formatDay(iso: string) {
 }
 
 export const sameDay = (a: string, b: string) => new Date(a).toDateString() === new Date(b).toDateString()
+
+const date = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+/** "11 Dec 2026". */
+export const formatDate = (iso: string) => date.format(new Date(iso))

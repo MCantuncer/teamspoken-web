@@ -10,12 +10,13 @@ import {
   patchMessage,
   patchUser,
   setMyRole,
+  setMySiteAdmin,
   setVoice,
   upsertChannel,
   upsertMember,
   upsertRoom,
 } from '@/api/queries'
-import type { User, WsEvent } from '@/api/types'
+import type { Member, User, WsEvent } from '@/api/types'
 import { connectSocket, type SocketStatus } from './socket'
 import { noteTyping, stopTyping } from './typing'
 import { noteMessage } from './unread'
@@ -23,6 +24,12 @@ import { noteMessage } from './unread'
 export type RealtimeHandlers = {
   /** I left, was kicked from, or lost a channel (it was deleted). */
   onChannelGone: (channelId: string, reason: 'kicked' | 'left' | 'deleted') => void
+  /** A manager muted me, timed me out, or let me go (`before` is unknown on a first read). */
+  onModerated?: (channelId: string, before: Member | undefined, after: Member) => void
+  /** A manager moved me to another room's call (`by` is their user id). */
+  onMoved?: (channelId: string, roomId: string, by: string) => void
+  /** A manager stopped my screen share. */
+  onShareStopped?: (channelId: string, by: string) => void
 }
 
 function myId(client: QueryClient) {
@@ -46,8 +53,17 @@ export function applyEvent(client: QueryClient, event: WsEvent, handlers: Realti
     case 'member.joined':
     case 'member.updated': {
       const { channelId, member } = event.data
+      const before = client
+        .getQueryData<Member[]>(keys.members(channelId))
+        ?.find((each) => each.id === member.id)
       upsertMember(client, channelId, member)
       if (member.id === myId(client)) {
+        if (
+          event.type === 'member.updated' &&
+          (before?.voiceMuted !== member.voiceMuted || before?.timedOutUntil !== member.timedOutUntil)
+        ) {
+          handlers.onModerated?.(channelId, before, member)
+        }
         setMyRole(client, channelId, member.role)
         // I joined from another tab: the dock needs the channel itself.
         if (!client.getQueryData<{ id: string }[]>(keys.channels)?.some((c) => c.id === channelId)) {
@@ -93,6 +109,15 @@ export function applyEvent(client: QueryClient, event: WsEvent, handlers: Realti
       setVoice(client, channelId, roomId, userId, event.type === 'voice.joined')
       break
     }
+    case 'voice.moved':
+      handlers.onMoved?.(event.data.channelId, event.data.roomId, event.data.by)
+      break
+    case 'share.stopped':
+      handlers.onShareStopped?.(event.data.channelId, event.data.by)
+      break
+    case 'account.updated':
+      setMySiteAdmin(client, event.data.siteAdmin)
+      break
     case 'user.updated':
       patchUser(client, event.data.id, event.data)
       break
@@ -114,7 +139,12 @@ export function useRealtime(enabled: boolean, handlers: RealtimeHandlers) {
     if (!enabled) return
     return connectSocket({
       onEvent: (event) =>
-        applyEvent(client, event, { onChannelGone: (...args) => latest.current.onChannelGone(...args) }),
+        applyEvent(client, event, {
+          onChannelGone: (...args) => latest.current.onChannelGone(...args),
+          onModerated: (...args) => latest.current.onModerated?.(...args),
+          onMoved: (...args) => latest.current.onMoved?.(...args),
+          onShareStopped: (...args) => latest.current.onShareStopped?.(...args),
+        }),
       onStatus: setStatus,
       onReconnect: () => {
         // Events were missed while the socket was down: refetch what they would have changed.

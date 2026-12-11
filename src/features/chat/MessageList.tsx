@@ -1,7 +1,13 @@
-import { useEffect, useMemo, useRef } from 'react'
-import { hasVoice, useMessages } from '@/api/queries'
-import type { Member, Room } from '@/api/types'
+import { Delete02Icon } from '@hugeicons/core-free-icons'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { hasVoice, useDeleteMessage, useMessages } from '@/api/queries'
+import type { Member, Message, Role, Room } from '@/api/types'
+import { ConfirmDialog } from '@/components/Dialog'
 import { Face } from '@/components/Face'
+import { Icon } from '@/components/Icon'
+import { createConfirm } from '@/components/liquid-glass/glass-dialog'
+import { toast } from '@/components/liquid-glass/glass-toast'
+import { canModerate, NameWithRole, outranks } from '@/features/members/roles'
 import { formatDay, formatFull, formatTime } from '@/lib/format'
 import { useArrivals } from '@/lib/useArrivals'
 import { groupMessages, type MessageGroup } from './groupMessages'
@@ -12,8 +18,30 @@ import { linkify } from './linkify'
  * newest message, stays there as messages arrive, and keeps its place when an older page loads
  * above (at the top, by scrolling up). New messages rise into place.
  */
-export function MessageList({ room, members }: { room: Room; members: Map<string, Member> }) {
+export function MessageList({
+  room,
+  members,
+  myRole,
+  meId,
+}: {
+  room: Room
+  members: Map<string, Member>
+  myRole: Role
+  meId: string | undefined
+}) {
   const messages = useMessages(room.id)
+  const remove = useDeleteMessage(room.id)
+  const [confirmDelete] = useState(() => createConfirm())
+  /** My own messages, and (managers and up) those of people ranked below me; one who left counts as a member. */
+  const canDelete = (message: Message) =>
+    message.authorId === meId ||
+    (canModerate(myRole) && outranks(myRole, members.get(message.authorId)?.role ?? 'member'))
+  const askDelete = async (message: Message) => {
+    if (!(await confirmDelete())) return
+    remove.mutate(message.id, {
+      onError: (error) => toast.error('Message not deleted', { description: error.message }),
+    })
+  }
   const sentinel = useRef<HTMLLIElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
 
@@ -86,9 +114,17 @@ export function MessageList({ room, members }: { room: Room; members: Map<string
             author={members.get(group.authorId)}
             arrivals={arrivals}
             showDay={group.newDay && (index > 0 || !hasNextPage)}
+            canDelete={canDelete}
+            onDelete={(message) => void askDelete(message)}
           />
         ))}
       </ol>
+      <ConfirmDialog
+        controller={confirmDelete.controller}
+        title="Delete this message?"
+        description="It goes for everyone. You can’t undo this."
+        confirmLabel="Delete"
+      />
     </div>
   )
 }
@@ -98,11 +134,15 @@ function Group({
   author,
   arrivals,
   showDay,
+  canDelete,
+  onDelete,
 }: {
   group: MessageGroup
   author: Member | undefined
   arrivals: ReadonlySet<string>
   showDay: boolean
+  canDelete: (message: Message) => boolean
+  onDelete: (message: Message) => void
 }) {
   const first = group.messages[0]
   if (!first) return null
@@ -118,7 +158,7 @@ function Group({
         <Face userId={group.authorId} color={author?.color} size={28} />
         <div className="min-w-0 flex-1">
           <div className="flex h-5 items-baseline gap-2">
-            <span className="truncate text-[15px] leading-5 font-medium">{name}</span>
+            <NameWithRole name={name} role={author?.role} className="text-[15px] leading-5 font-medium" />
             <time
               dateTime={first.createdAt}
               title={formatFull(first.createdAt)}
@@ -128,14 +168,26 @@ function Group({
             </time>
           </div>
           {group.messages.map((message) => (
-            <p
-              key={message.id}
-              className={`mt-1 text-[15px] leading-[22px] break-words whitespace-pre-wrap text-(--ts-text) ${
-                message.id !== first.id && arrivals.has(message.id) ? 'ts-arrive' : ''
-              }`}
-            >
-              <MessageBody body={message.body} />
-            </p>
+            <div key={message.id} className="group/message relative">
+              <p
+                className={`mt-1 text-[15px] leading-[22px] break-words whitespace-pre-wrap text-(--ts-text) ${
+                  message.id !== first.id && arrivals.has(message.id) ? 'ts-arrive' : ''
+                }`}
+              >
+                <MessageBody body={message.body} />
+              </p>
+              {canDelete(message) && (
+                <button
+                  type="button"
+                  aria-label="Delete message"
+                  title="Delete message"
+                  onClick={() => onDelete(message)}
+                  className="ts-row absolute -top-1 right-0 grid size-8 cursor-pointer place-items-center rounded-lg bg-(--ts-surface-solid) text-(--ts-text-2) opacity-0 outline-none group-hover/message:opacity-100 hover:bg-(--ts-raised) hover:text-(--ts-danger) focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-(--ts-accent) focus-visible:ring-inset [@media(hover:none)]:hidden"
+                >
+                  <Icon icon={Delete02Icon} size={14} />
+                </button>
+              )}
+            </div>
           ))}
         </div>
       </li>
@@ -145,10 +197,11 @@ function Group({
 
 /** The line under "Start of …": what the room is for and who writes in it. */
 function startNote(room: Room) {
-  if (!hasVoice(room)) return room.chatEnabled ? 'A room for messages only.' : 'Only admins write here.'
+  if (!hasVoice(room))
+    return room.chatEnabled ? 'A room for messages only.' : 'Only admins and managers write here.'
   return room.chatEnabled
     ? 'Messages stay here after the call ends.'
-    : 'Only admins write here. Voice is open to all.'
+    : 'Only admins and managers write here. Voice is open to all.'
 }
 
 /**
