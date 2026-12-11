@@ -11,6 +11,7 @@ import { StreamTools } from '@/features/stage/StreamTools'
 import { StreamView } from '@/features/stage/StreamView'
 import { useFullscreen } from '@/features/stage/useFullscreen'
 import { useStage } from '@/features/stage/useStage'
+import { useTurn } from '@/features/stage/useTurn'
 import { useIsPhone } from '@/lib/media'
 
 /** An open room: its stage and its chat (desktop), or the phone's single column. */
@@ -35,6 +36,9 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
   const shell = useShell()
   const stage = useStage(channel, room)
   const fullscreen = useFullscreen<HTMLDivElement>()
+  // Joining turns the stage behind the button's ring: until it has, the stage stays as it was.
+  const turn = useTurn()
+  const live = stage.mode === 'live' && !turn.turning
   const { unreadChannels } = useUnreadChannels()
   const otherUnread = [...unreadChannels].some((id) => id !== channel.id)
   return (
@@ -54,7 +58,7 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
         {/* A phone's header has room for the room's name or for the stream's numbers, not both:
             the tools take the place of the `1080p60` label a wide screen shows. */}
         <span className="ml-auto flex shrink-0 items-center gap-1">
-          {stage.mode === 'live' && (
+          {live && (
             <StreamTools
               stage={stage}
               compact
@@ -64,7 +68,7 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
           <RoomMenu channel={channel} room={room} />
         </span>
       </header>
-      {stage.mode === 'live' && stage.hero ? (
+      {live && stage.hero ? (
         <>
           {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the button in the header does the same. */}
           <div
@@ -96,10 +100,10 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
       </section>
       <div className="flex min-h-[72px] shrink-0 flex-col items-center justify-center px-4 pt-2">
         <StageNotices stage={stage} />
-        {stage.here && stage.mode !== 'connecting' ? (
+        {stage.here && stage.mode !== 'connecting' && !turn.turning ? (
           <CallControls compact />
         ) : (
-          <JoinVoice channelId={channel.id} roomId={room.id} roomName={room.name} />
+          <JoinVoice channelId={channel.id} roomId={room.id} roomName={room.name} turn={turn} />
         )}
       </div>
     </>

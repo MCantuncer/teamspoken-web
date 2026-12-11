@@ -16,19 +16,26 @@ import {
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { voice } from '@/features/voice/session'
 import { useVoice } from '@/features/voice/useVoice'
+import { RING, type Turn } from './useTurn'
 
 /** The one key action, in the one accent. */
 const action = 'bg-[#4FE3C1] !text-[13px] !font-medium text-[#0B0B0C]'
 
-/** Before joining: Join voice, where the controls will be. */
+/**
+ * Before joining: Join voice, where the controls will be. It is the app's one page turn: the
+ * stage leans in towards the button while the call connects, and a ring opens from it onto the
+ * call (`turn` holds the stage still until then, see useTurn.ts).
+ */
 export function JoinVoice({
   channelId,
   roomId,
   roomName,
+  turn,
 }: {
   channelId: string
   roomId: string
   roomName: string
+  turn: Turn
 }) {
   return (
     <GlassActionButton
@@ -39,12 +46,17 @@ export function JoinVoice({
       errorLabel="Try again"
       icon={<NudgeArrow />}
       aria-label={`Join voice in ${roomName}`}
-      onAction={() => voice.join(channelId, roomId)}
-      onActionError={(error) =>
+      onAction={() => {
+        turn.begin()
+        return voice.join(channelId, roomId)
+      }}
+      onActionError={(error) => {
+        turn.land()
         toast.error('Couldn’t join voice', {
           description: error instanceof Error ? error.message : 'Try again in a moment.',
         })
-      }
+      }}
+      sweep={{ from: 'center', colors: RING, change: turn.land }}
     >
       Join voice
     </GlassActionButton>
