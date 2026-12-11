@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { useMessages } from '@/api/queries'
+import { hasVoice, useMessages } from '@/api/queries'
 import type { Member, Room } from '@/api/types'
 import { Face } from '@/components/Face'
 import { formatDay, formatFull, formatTime } from '@/lib/format'
@@ -60,11 +60,7 @@ export function MessageList({ room, members }: { room: Room; members: Map<string
           !messages.isPending && (
             <li className="border-b border-(--ts-line) pb-4">
               <p className="text-[15px] font-medium">Start of {room.name}</p>
-              <p className="mt-1 text-[13px] leading-5 text-(--ts-text-2)">
-                {room.chatEnabled
-                  ? 'Messages stay here after the call ends.'
-                  : 'Only admins write here. Voice is open to all.'}
-              </p>
+              <p className="mt-1 text-[13px] leading-5 text-(--ts-text-2)">{startNote(room)}</p>
             </li>
           )
         )}
@@ -143,6 +139,14 @@ function Group({
       </li>
     </>
   )
+}
+
+/** The line under "Start of …": what the room is for and who writes in it. */
+function startNote(room: Room) {
+  if (!hasVoice(room)) return room.chatEnabled ? 'A room for messages only.' : 'Only admins write here.'
+  return room.chatEnabled
+    ? 'Messages stay here after the call ends.'
+    : 'Only admins write here. Voice is open to all.'
 }
 
 /**

@@ -326,6 +326,25 @@ async function main() {
         await context.close()
       }
 
+      await screen('chat-only room', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.news),
+        check: { headers, hover: phone ? [] : [sidebarRows] },
+      })
+      for (const [label, room] of [
+        ['member list', rooms.gameNight],
+        ['member list (chat-only room)', rooms.news],
+      ])
+        await screen(label, viewport, {
+          who: alex,
+          path: roomPath(friday, room),
+          check: { headers, hover: ['[aria-label="Hide members"]'] },
+          setup: async (page) => {
+            await page.getByRole('button', { name: 'Show members' }).first().click()
+            await page.getByRole('heading', { name: /Online/ }).waitFor({ timeout: 5000 })
+            await settle(page, 300)
+          },
+        })
       await screen('locked room (member)', viewport, {
         who: sam,
         path: roomPath(friday, rooms.movies),
@@ -481,9 +500,13 @@ async function main() {
         await screen('new room dialog', viewport, {
           who: alex,
           path: roomPath(friday, rooms.gameNight),
+          check: { hover: ['[role=dialog] label'] },
           setup: async (page) => {
             await page.locator('[data-panel=rooms] [data-row]', { hasText: 'Add room' }).click()
             await settle(page)
+            // The second type picked, so its pressed state is measured too.
+            await page.locator('[role=dialog] label', { hasText: 'Chat only' }).click()
+            await settle(page, 300)
             return '[role=dialog]'
           },
         })

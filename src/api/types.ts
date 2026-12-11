@@ -33,6 +33,8 @@ export type Room = {
   name: string
   position: number
   chatEnabled: boolean
+  /** False: a chat-only room, with no call. */
+  voiceEnabled: boolean
   createdAt: string
   /** User ids of the people in this room's voice call right now. */
   voice: string[]
