@@ -24,6 +24,3 @@ export type Turn = ReturnType<typeof useTurn>
 
 /** Longer than any join that still succeeds (the voice server gives up sooner). */
 const TURN_LIMIT_MS = 20_000
-
-/** The ring's colours, the one accent from deep to pale: the back of its wake to its front. */
-export const RING = ['#0B5C4D', '#19B895', '#4FE3C1', '#D9FFF5'] as const

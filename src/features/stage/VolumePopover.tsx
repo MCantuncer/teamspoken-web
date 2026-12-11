@@ -7,6 +7,7 @@ import {
 } from '@ui-sdk/react/popover'
 import { type ReactNode, useState } from 'react'
 import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider'
+import { useTheme } from '@/features/theme/useTheme'
 import { voice } from '@/features/voice/session'
 
 type Props = {
@@ -39,6 +40,7 @@ export function VolumePopover({
   className = 'hover:bg-white/[0.04]',
   within,
 }: Props) {
+  const { accent } = useTheme()
   const [volume, setVolume] = useState(() =>
     Math.round((stream ? voice.getStreamVolume(userId) : voice.getVolume(userId)) * 100),
   )
@@ -75,7 +77,7 @@ export function VolumePopover({
           onChange={change}
           min={0}
           max={100}
-          color="#4FE3C1"
+          color={accent}
           theme="dark"
           size="sm"
         />

@@ -26,5 +26,5 @@ body {
 }
 
 ::selection {
-  background: rgb(79 227 193 / 0.3);
+  background: var(--ts-accent-soft, rgb(79 227 193 / 0.3));
 }

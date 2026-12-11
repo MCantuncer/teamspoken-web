@@ -13,6 +13,10 @@ import { useModeration } from '@/features/members/useModeration'
 import { SettingsDialog } from '@/features/settings/SettingsDialog'
 import { QuickSwitcher } from '@/features/switcher/QuickSwitcher'
 import { useNavigationKeys } from '@/features/switcher/useNavigationKeys'
+import { ThemeMotif } from '@/features/theme/ThemeMotif'
+import { glowOf } from '@/features/theme/themes'
+import { useDaySuggestion } from '@/features/theme/useDaySuggestion'
+import { useTheme } from '@/features/theme/useTheme'
 import { voice } from '@/features/voice/session'
 import { usePushToTalk } from '@/features/voice/usePushToTalk'
 import { useVoiceNotices } from '@/features/voice/useVoiceNotices'
@@ -41,6 +45,9 @@ export function AppShell() {
 
   usePushToTalk()
   useVoiceNotices()
+  const theme = useTheme()
+  const glow = glowOf(theme)
+  useDaySuggestion(!!me)
 
   const onChannelGone = useCallback(
     (goneId: string, reason: 'kicked' | 'left' | 'deleted') => {
@@ -74,6 +81,8 @@ export function AppShell() {
   const style = {
     '--ts-wash-l': wash.left,
     '--ts-wash-r': wash.right,
+    '--ts-glow-l': glow.left,
+    '--ts-glow-r': glow.right,
     // The chat's column: its chosen width, kept narrow enough to leave the stage 480 px when the
     // window shrinks (as clampChatWidth does), or nothing while it is hidden.
     '--ts-chat-w': chat.hidden
@@ -99,6 +108,7 @@ export function AppShell() {
             } as CSSProperties
           }
         >
+          <ThemeMotif motif={theme.motif} />
           <Outlet />
           {navOpen && <NavigationSheet channelId={channelId} onClose={() => setNavOpen(false)} />}
         </div>
@@ -107,6 +117,7 @@ export function AppShell() {
           className="ts grid grid-cols-[64px_240px_minmax(0,1fr)_var(--ts-chat-w)] gap-3 py-3 pr-3"
           style={style}
         >
+          <ThemeMotif motif={theme.motif} />
           <ChannelDock currentId={channelId} />
           <Outlet />
         </div>

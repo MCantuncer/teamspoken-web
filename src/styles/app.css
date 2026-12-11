@@ -11,6 +11,17 @@
   inherits: true;
   initial-value: rgb(11 11 12 / 0);
 }
+/* A theme's light at the top of the canvas, crossfaded the same way when the theme changes. */
+@property --ts-glow-l {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(11 11 12 / 0);
+}
+@property --ts-glow-r {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(11 11 12 / 0);
+}
 
 /* The tokens live on :root, not on .ts: dialogs, menus, popovers and toasts render in the top
    layer outside the app's root, and must read the same colours. */
@@ -24,7 +35,10 @@
   --ts-text: #ededef;
   --ts-text-2: #a1a1a8;
   --ts-text-3: #85858d; /* #6B6B73 lifted to pass AA (4.5:1) on every surface */
+  /* The accent and its two tints: set from the theme in use (src/features/theme). */
   --ts-accent: #4fe3c1;
+  --ts-accent-glow: rgb(79 227 193 / 0.35);
+  --ts-accent-soft: rgb(79 227 193 / 0.3);
   --ts-danger: #ff5a5f;
   --ts-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ts-level: 1;
@@ -42,6 +56,8 @@
   /* The wash: the stream's light, cool from its left third, warm from its right, at 18% at
      most. Under it, a faint grain so the canvas reads as a surface, not a void. */
   background:
+    radial-gradient(52% 46% at 30% 0%, var(--ts-glow-l) 0%, rgb(11 11 12 / 0) 100%),
+    radial-gradient(52% 46% at 70% 0%, var(--ts-glow-r) 0%, rgb(11 11 12 / 0) 100%),
     radial-gradient(
       var(--ts-wash-size, 44% 84%) at var(--ts-wash-lx, 36%) var(--ts-wash-y, 58%),
       var(--ts-wash-l) 0%,
@@ -58,7 +74,55 @@
     var(--ts-bg);
   transition:
     --ts-wash-l 1.2s var(--ts-ease),
-    --ts-wash-r 1.2s var(--ts-ease);
+    --ts-wash-r 1.2s var(--ts-ease),
+    --ts-glow-l 1.2s var(--ts-ease),
+    --ts-glow-r 1.2s var(--ts-ease);
+}
+
+/* A theme's motif: fine lines high on the canvas, under every panel, fading out downwards. */
+.ts-motif {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 280px;
+  z-index: -1;
+  pointer-events: none;
+  color: #fff;
+  mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0.4) 55%, transparent 100%);
+  animation: ts-motif-in 1.2s var(--ts-ease) both;
+}
+.ts-motif-lattice {
+  opacity: 0.06;
+  mask-image: radial-gradient(60% 100% at 50% 0%, #000 0%, rgb(0 0 0 / 0.5) 50%, transparent 100%);
+}
+.ts-motif-crescent {
+  display: grid;
+  justify-items: center;
+  padding-top: 40px;
+  opacity: 0.16;
+}
+.ts-emblem {
+  width: 72px;
+  height: auto;
+  margin-left: var(--ts-emblem-x, 0px);
+}
+.ts-star {
+  fill: #fff;
+  opacity: 0.22;
+  animation: ts-twinkle 7s ease-in-out infinite;
+}
+@keyframes ts-twinkle {
+  0%,
+  100% {
+    opacity: 0.22;
+  }
+  50% {
+    opacity: 0.06;
+  }
+}
+@keyframes ts-motif-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .ts-mono {
@@ -135,13 +199,13 @@
   pointer-events: none;
   opacity: calc(0.5 + var(--ts-level) * 0.5);
   transform: scale(calc(1 + var(--ts-level) * 0.06));
-  box-shadow: 0 0 calc(var(--ts-level) * 10px) calc(var(--ts-level) * 1px) rgb(79 227 193 / 0.35);
+  box-shadow: 0 0 calc(var(--ts-level) * 10px) calc(var(--ts-level) * 1px) var(--ts-accent-glow);
 }
 
 /* The stage's large portraits: the same ring, set further out, with a wider glow. */
 .ts-ring-lg {
   inset: -5px;
-  box-shadow: 0 0 calc(var(--ts-level) * 28px) calc(var(--ts-level) * 2px) rgb(79 227 193 / 0.3);
+  box-shadow: 0 0 calc(var(--ts-level) * 28px) calc(var(--ts-level) * 2px) var(--ts-accent-soft);
 }
 
 /* Live: a dot with one soft ring that leaves it, every two seconds. */
@@ -362,7 +426,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ts-typing,
-  .ts-typing-dots > span {
+  .ts-typing-dots > span,
+  .ts-motif,
+  .ts-star {
     animation: none;
   }
 }
