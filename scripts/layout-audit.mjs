@@ -68,6 +68,36 @@ async function rest(page) {
 }
 
 /**
+ * An action button's glass swells when its action lands and lets go a few seconds later, later
+ * still on a slow machine. Until then it is drawn wider than it is laid out, and what stands
+ * beside it measures too close. Waits until every action is over and no glass is swollen.
+ */
+async function unswollen(page, { quiet = 400, limit = 15000 } = {}) {
+  await page.evaluate(
+    ({ quiet, limit }) =>
+      new Promise((done) => {
+        const started = performance.now()
+        let calmSince = null
+        const busy = () =>
+          document.querySelector('button[data-glass-host]:is([data-state=pending], [data-state=success])') !=
+            null ||
+          [...document.querySelectorAll('[data-glass-host]')].some(
+            (host) => host.getBoundingClientRect().width - host.offsetWidth > 0.75,
+          )
+        const look = () => {
+          const now = performance.now()
+          if (busy()) calmSince = null
+          else calmSince ??= now
+          if ((calmSince != null && now - calmSince >= quiet) || now - started >= limit) return done()
+          setTimeout(look, 50)
+        }
+        look()
+      }),
+    { quiet, limit },
+  )
+}
+
+/**
  * Runs in the page before the app: the microphones and speakers a Turkish Windows reports to
  * Chrome. Names of any length, the system's own word for "default" and "communications"
  * before the device, and USB ids after it.
@@ -860,8 +890,9 @@ async function main() {
           await joinCall(page)
           await page.evaluate(() => window.demoCall.share('Leo'))
           await page.locator('video').waitFor({ timeout: 10000 })
+          await unswollen(page)
           // The stream's light crossfades in over 1.2 s after its first frame is read.
-          await settle(page, 3000)
+          await settle(page, 1500)
         },
       })
       // The sound of someone's shared screen, for me alone: the speaker beside the stream's title.
@@ -873,7 +904,8 @@ async function main() {
           await joinCall(page)
           await page.evaluate(() => window.demoCall.share('Leo'))
           await page.locator('video').waitFor({ timeout: 10000 })
-          await settle(page, 3000)
+          await unswollen(page)
+          await settle(page, 600)
           await page.getByRole('button', { name: /^Volume of Leo’s screen/ }).click()
           await settle(page, 500)
           return '[role=dialog]'
@@ -913,7 +945,8 @@ async function main() {
           await joinCall(page)
           await page.evaluate(() => window.demoCall.share('Leo'))
           await page.locator('video').waitFor({ timeout: 10000 })
-          await settle(page, 3000)
+          await unswollen(page)
+          await settle(page, 600)
           await page.getByRole('button', { name: 'Full screen' }).click()
           await inFullScreen(true)
           await page.locator('video').dblclick()
@@ -931,7 +964,8 @@ async function main() {
           await joinCall(page)
           await page.evaluate(() => window.demoCall.share('Leo'))
           await page.locator('video').waitFor({ timeout: 10000 })
-          await settle(page, 3000)
+          await unswollen(page)
+          await settle(page, 600)
           await page.getByRole('button', { name: 'Full screen' }).click()
           const full = page.locator(':fullscreen')
           await full.locator('video').waitFor({ timeout: 5000 })
@@ -1017,7 +1051,8 @@ async function main() {
           await page.evaluate(() => window.demoCall.share('Leo'))
           await page.locator('video').waitFor({ timeout: 10000 })
           await page.getByRole('button', { name: 'Stream quality: Full' }).waitFor({ timeout: 10000 })
-          await settle(page, 3000)
+          await unswollen(page)
+          await settle(page, 600)
         }
         await screen('stream quality menu', viewport, {
           who: alex,
@@ -1055,7 +1090,8 @@ async function main() {
           await page.getByRole('button', { name: 'Stream mode: Smooth' }).waitFor({ timeout: 10000 })
           await page.getByText('1080p60', { exact: true }).waitFor({ timeout: 10000 })
           await rest(page)
-          await settle(page, 3000)
+          await unswollen(page)
+          await settle(page, 600)
         }
         await screen('sharing my screen', viewport, {
           who: alex,
