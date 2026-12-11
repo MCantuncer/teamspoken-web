@@ -102,6 +102,8 @@ export async function seed({ api, ownerInviteCode, webhook }) {
   const gameNight = (await alex.post(`/channels/${friday}/rooms`, { name: 'Game night' })).room
   const study = (await alex.post(`/channels/${friday}/rooms`, { name: 'Study' })).room
   const movies = (await alex.post(`/channels/${friday}/rooms`, { name: 'Movies' })).room
+  const news = (await alex.post(`/channels/${friday}/rooms`, { name: 'announcements', voiceEnabled: false }))
+    .room
 
   const fridayCode = await invite(alex, friday, 20)
   const maya = await join(api, fridayCode, 'Maya')
@@ -124,6 +126,8 @@ export async function seed({ api, ownerInviteCode, webhook }) {
   for (const [who, body] of chat) await who.post(`/rooms/${gameNight.id}/messages`, { body })
   await maya.post(`/rooms/${lounge.id}/messages`, { body: 'who is around tonight?' })
   await alex.patch(`/rooms/${movies.id}`, { chatEnabled: false })
+  await alex.post(`/rooms/${news.id}/messages`, { body: 'Game night moves to Saturday this week.' })
+  await maya.post(`/rooms/${news.id}/messages`, { body: 'Noted, I will bring the extra controller.' })
 
   // Who is in each call (the brief: Game night 3 before you join, Lounge 2, Study 1, Movies empty).
   for (const [room, people] of [
@@ -191,6 +195,6 @@ export async function seed({ api, ownerInviteCode, webhook }) {
     weekend,
     weekendCode,
     bookClub,
-    rooms: { lounge, gameNight, study, movies, history, longRoom },
+    rooms: { lounge, gameNight, study, movies, news, history, longRoom },
   }
 }
