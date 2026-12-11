@@ -59,7 +59,8 @@ export const LOW_LAYER_FRAME = { width: 1280, height: 720 } as const
 /**
  * How someone else's screen is received, the viewer's choice, remembered on the device:
  *
- * - Full: the layer this viewer's screen can show (LiveKit's adaptive stream picks it).
+ * - Full: the sharer's top layer on a computer; on a phone or tablet the layer its screen can
+ *   show (see `watchRequest`).
  * - Light: the fallback layer and nothing above it, for a slow line or mobile data. In Smooth
  *   that is 720p30 at 1.5 Mbit/s where Full is 1080p60 at 8.
  */
@@ -69,6 +70,22 @@ export const WATCH_QUALITIES: readonly WatchQuality[] = ['full', 'light']
 
 export function isWatchQuality(value: unknown): value is WatchQuality {
   return value === 'full' || value === 'light'
+}
+
+/** What a viewer asks of a shared screen: its top layer, its fallback, or whichever fits the picture. */
+export type WatchRequest = 'top' | 'fallback' | 'fits'
+
+/**
+ * Full on a computer is the top layer at any size. The fallback is not the same picture made
+ * smaller: in Smooth it has half the frames and a fifth of the bits. While the picture's size
+ * chose the layer, a game watched in a window that 720p happened to cover (most windows on a
+ * 1080p monitor) arrived at 30 frames a second at most, starved, and only full screen showed what
+ * the sharer was sending. A phone or tablet still takes what fits its picture: it is the device
+ * likely to be on mobile data, and a phone held upright has no Full or Light word to change it.
+ */
+export function watchRequest(quality: WatchQuality, handheld: boolean): WatchRequest {
+  if (quality === 'light') return 'fallback'
+  return handheld ? 'fits' : 'top'
 }
 
 /** Shared tab or system audio is music and film, not speech: stereo, at a music bitrate. */

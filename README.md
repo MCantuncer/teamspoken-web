@@ -55,15 +55,17 @@ sharing (`src/features/voice/screenShare.ts` has the numbers, `session.ts` appli
 
 Both capture the same thing (up to 1440p at 60 frames a second), so changing mode needs no new
 pick of the screen and nobody watching sees a break. A 720p layer goes out as well while someone
-needs it (a slow line, a phone, a small window); which layer a viewer gets follows the real pixels
-of the stream on their screen, so a Retina display gets the full picture. The codec is H.264 where
+needs it (a phone, a viewer on Light). A computer on Full is sent the top layer whatever size its
+window is: the 720p layer is not the same picture made smaller (in Smooth it has half the frames
+and a fifth of the bits), and a game watched in a window was choppy on it. A phone or tablet is
+sent the layer that covers the real pixels of the stream on its screen. The codec is H.264 where
 the device encodes it in hardware, otherwise VP8. Tab or system audio comes along in stereo where
 the browser offers it (Chrome and Edge). The label above your own stream is what is being sent,
 read from the sender, not what is captured.
 
 Watching, the stream's tools sit beside its title (`src/features/stage/StreamTools.tsx`). The
-word before them is how much of the stream you take (`WatchQualityMenu.tsx`): Full, the best your
-screen can show, or Light, the 720p layer alone, for a slow line or mobile data (in Smooth that is
+word before them is how much of the stream you take (`WatchQualityMenu.tsx`): Full, the top layer
+at any size, or Light, the 720p layer alone, for a slow line or mobile data (in Smooth that is
 1.5 Mbit/s where Full is 8). It is yours alone, it holds for every screen you watch and it is
 remembered on the device; the label after the tools shows what arrives. A phone has no room for
 the word, and held upright it is sent the 720p layer anyway. The

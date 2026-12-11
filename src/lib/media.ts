@@ -14,4 +14,10 @@ function useMediaQuery(query: string) {
 /** Phones get their own layout (Direction A's phone frame). */
 export const useIsPhone = () => useMediaQuery('(max-width: 640px)')
 
+/**
+ * A device worked by touch alone: a phone at any angle, a tablet. Unlike the phone layout it does
+ * not change when a computer's window is made narrow.
+ */
+export const HANDHELD = '(hover: none) and (pointer: coarse)'
+
 export const useReducedMotion = () => useMediaQuery('(prefers-reduced-motion: reduce)')
