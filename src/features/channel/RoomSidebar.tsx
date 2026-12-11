@@ -1,17 +1,25 @@
-import { PlusSignIcon, SquareLock01Icon } from '@hugeicons/core-free-icons'
+import { HashtagIcon, PlusSignIcon, SquareLock01Icon, VolumeHighIcon } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 import { Link, useMatch, useNavigate } from 'react-router'
-import { canManage, useChannel, useMe, useMemberMap, useRoomMutations, useRooms } from '@/api/queries'
+import {
+  canManage,
+  hasVoice,
+  useChannel,
+  useMe,
+  useMemberMap,
+  useRoomMutations,
+  useRooms,
+} from '@/api/queries'
 import type { Member, Room } from '@/api/types'
 import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
 import { createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { NameDialog } from '@/components/NameDialog'
 import { Panel, rowClass, rowList } from '@/components/Panel'
 import { useArrivals } from '@/lib/useArrivals'
 import { useUnreadRooms } from '@/realtime/unread'
 import { ChannelMenu } from './ChannelMenu'
+import { NewRoomDialog } from './NewRoomDialog'
 import { useRoomVoice, type VoiceRow } from './useRoomVoice'
 import { VoiceMemberState } from './VoiceMemberState'
 
@@ -65,14 +73,10 @@ export function RoomSidebar({ channelId }: { channelId: string }) {
           </button>
         )}
       </div>
-      <NameDialog
+      <NewRoomDialog
         controller={addRoom}
-        title="New room"
-        description="Every room has its own chat and its own voice call."
-        label="Room name"
-        submitLabel="Create"
-        onSubmit={(name) =>
-          create.mutate(name, {
+        onSubmit={(room) =>
+          create.mutate(room, {
             onSuccess: (room) => navigate(`/c/${channelId}/r/${room.id}`),
             onError: (error) => toast.error('Room not created', { description: error.message }),
           })
@@ -112,7 +116,8 @@ function RoomRow({
   unread: boolean
   count: number
 }) {
-  const label = `${room.name}${unread ? ', unread messages' : ''}${room.chatEnabled ? '' : ', chat turned off by an admin'}`
+  const voice = hasVoice(room)
+  const label = `${room.name}${voice ? '' : ', chat only'}${unread ? ', unread messages' : ''}${room.chatEnabled ? '' : ', chat turned off by an admin'}`
   return (
     <Link
       to={`/c/${room.channelId}/r/${room.id}`}
@@ -128,6 +133,13 @@ function RoomRow({
       }`}
     >
       <span className="flex min-w-0 items-center gap-2">
+        {/* What the room is: a call (a speaker) or chat only (Discord's #). */}
+        <span
+          aria-hidden
+          className={`flex shrink-0 ${current ? 'text-(--ts-text-2)' : 'text-(--ts-text-3)'}`}
+        >
+          <Icon icon={voice ? VolumeHighIcon : HashtagIcon} size={16} />
+        </span>
         <span className="truncate">{room.name}</span>
         {unread && (
           <span

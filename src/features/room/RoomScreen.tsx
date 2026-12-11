@@ -1,8 +1,12 @@
+import type { ReactNode } from 'react'
+import { hasVoice } from '@/api/queries'
 import type { MyChannel, Room } from '@/api/types'
-import { ChatBody, ChatPanel } from '@/features/chat/ChatPanel'
+import { ChatBody, ChatPanel, RoomHash } from '@/features/chat/ChatPanel'
 import { RoomMenu } from '@/features/chat/RoomMenu'
 import { ChannelMark } from '@/features/dock/ChannelMark'
 import { useUnreadChannels } from '@/features/dock/useChannelStatus'
+import { MemberList, MembersPanel, MembersToggle } from '@/features/members/MemberList'
+import { useMembersOpen } from '@/features/members/membersOpen'
 import { useShell } from '@/features/shell/shellContext'
 import { CallControls, JoinVoice } from '@/features/stage/CallControls'
 import { PeopleStrip } from '@/features/stage/PeopleStrip'
@@ -14,14 +18,83 @@ import { useStage } from '@/features/stage/useStage'
 import { useTurn } from '@/features/stage/useTurn'
 import { useIsPhone } from '@/lib/media'
 
-/** An open room: its stage and its chat (desktop), or the phone's single column. */
+/**
+ * An open room: its stage and its chat (desktop), or the phone's single column. A chat-only room
+ * has no stage: its chat takes the stage's place as well as its own. The member list, when it is
+ * shown, takes the chat's column beside a stage, and has a column of its own beside a chat-only
+ * room's wide chat.
+ */
 export function RoomScreen({ channel, room }: { channel: MyChannel; room: Room }) {
   const isPhone = useIsPhone()
+  const [membersOpen] = useMembersOpen()
+  if (!hasVoice(room)) {
+    if (isPhone) return <PhoneChatRoom channel={channel} room={room} />
+    if (!membersOpen) return <ChatPanel channel={channel} room={room} className="col-span-2" />
+    return (
+      <div className="col-span-2 grid min-h-0 grid-cols-[minmax(0,1fr)_240px] gap-3">
+        <ChatPanel channel={channel} room={room} />
+        <MembersPanel channelId={channel.id} closable={false} />
+      </div>
+    )
+  }
   if (isPhone) return <PhoneRoom channel={channel} room={room} />
   return (
     <>
       <Stage channel={channel} room={room} />
-      <ChatPanel channel={channel} room={room} />
+      {membersOpen ? <MembersPanel channelId={channel.id} /> : <ChatPanel channel={channel} room={room} />}
+    </>
+  )
+}
+
+/** The phone's panel under the room: its chat, or the member list while that is shown. */
+function PhoneChat({ channel, room, className }: { channel: MyChannel; room: Room; className: string }) {
+  const [membersOpen] = useMembersOpen()
+  return (
+    <section
+      aria-label={membersOpen ? 'Members' : `Chat in ${room.name}`}
+      data-panel={membersOpen ? 'members' : 'chat'}
+      className={`ts-panel mx-4 flex min-h-0 flex-1 flex-col rounded-[14px] p-4 ${className}`}
+    >
+      {membersOpen ? <MemberList channelId={channel.id} /> : <ChatBody channel={channel} room={room} />}
+    </section>
+  )
+}
+
+/** The phone's header: the channel's mark (it opens the channels and rooms), then where you are. */
+function PhoneHeader({ channel, room, children }: { channel: MyChannel; room: Room; children: ReactNode }) {
+  const shell = useShell()
+  const { unreadChannels } = useUnreadChannels()
+  const otherUnread = [...unreadChannels].some((id) => id !== channel.id)
+  return (
+    <header className="flex h-14 shrink-0 items-center gap-3 px-4">
+      <ChannelMark
+        channel={channel}
+        current
+        unread={otherUnread}
+        label={`Channels and rooms${otherUnread ? ', another channel has unread messages' : ''}`}
+        onClick={shell.openNavigation}
+      />
+      <div className="flex min-w-0 flex-col">
+        <span className="truncate text-[13px] leading-4 text-(--ts-text-3)">{channel.name}</span>
+        <h1 className="flex min-w-0 items-center gap-1 text-[15px] leading-5 font-medium">
+          {!hasVoice(room) && <RoomHash />}
+          <span className="truncate">{room.name}</span>
+        </h1>
+      </div>
+      <span className="ml-auto flex shrink-0 items-center gap-1">{children}</span>
+    </header>
+  )
+}
+
+/** Phone, chat-only room: the header, then the chat down to the bottom. */
+function PhoneChatRoom({ channel, room }: { channel: MyChannel; room: Room }) {
+  return (
+    <>
+      <PhoneHeader channel={channel} room={room}>
+        <MembersToggle />
+        <RoomMenu channel={channel} room={room} />
+      </PhoneHeader>
+      <PhoneChat channel={channel} room={room} className="mb-4" />
     </>
   )
 }
@@ -33,42 +106,27 @@ export function RoomScreen({ channel, room }: { channel: MyChannel; room: Room }
  * are pinned to the bottom, in thumb reach.
  */
 function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
-  const shell = useShell()
   // Joining turns the stage behind the button's ring: until it has, the stage stays as it was.
   const turn = useTurn()
   const stage = useStage(channel, room, turn.turning)
   const fullscreen = useFullscreen<HTMLDivElement>()
   const bar = useStreamBar(fullscreen.element, fullscreen.active)
   const live = stage.mode === 'live' && !turn.turning
-  const { unreadChannels } = useUnreadChannels()
-  const otherUnread = [...unreadChannels].some((id) => id !== channel.id)
   return (
     <>
-      <header className="flex h-14 shrink-0 items-center gap-3 px-4">
-        <ChannelMark
-          channel={channel}
-          current
-          unread={otherUnread}
-          label={`Channels and rooms${otherUnread ? ', another channel has unread messages' : ''}`}
-          onClick={shell.openNavigation}
-        />
-        <div className="flex min-w-0 flex-col">
-          <span className="truncate text-[13px] leading-4 text-(--ts-text-3)">{channel.name}</span>
-          <h1 className="truncate text-[15px] leading-5 font-medium">{room.name}</h1>
-        </div>
-        {/* A phone's header has room for the room's name or for the stream's numbers, not both:
-            the tools take the place of the `1080p60` label a wide screen shows. */}
-        <span className="ml-auto flex shrink-0 items-center gap-1">
-          {live && (
-            <StreamTools
-              stage={stage}
-              compact
-              onFullscreen={fullscreen.supported ? fullscreen.toggle : undefined}
-            />
-          )}
-          <RoomMenu channel={channel} room={room} />
-        </span>
-      </header>
+      {/* A phone's header has room for the room's name or for the stream's numbers, not both:
+          the tools take the place of the `1080p60` label a wide screen shows. */}
+      <PhoneHeader channel={channel} room={room}>
+        {live && (
+          <StreamTools
+            stage={stage}
+            compact
+            onFullscreen={fullscreen.supported ? fullscreen.toggle : undefined}
+          />
+        )}
+        <MembersToggle />
+        <RoomMenu channel={channel} room={room} />
+      </PhoneHeader>
       {live && stage.hero ? (
         <>
           {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the button in the header does the same. */}
@@ -101,13 +159,7 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
           <RoomStage stage={stage} compact />
         </div>
       )}
-      <section
-        aria-label={`Chat in ${room.name}`}
-        data-panel="chat"
-        className="ts-panel mx-4 flex min-h-0 flex-1 flex-col rounded-[14px] p-4"
-      >
-        <ChatBody channel={channel} room={room} />
-      </section>
+      <PhoneChat channel={channel} room={room} className="" />
       <div className="flex min-h-[72px] shrink-0 flex-col items-center justify-center px-4 pt-2">
         <StageNotices stage={stage} />
         {stage.here && stage.mode !== 'connecting' && !turn.turning ? (

@@ -297,12 +297,19 @@ export function useMemberMutations(channelId: string) {
 export function useRoomMutations(channelId: string) {
   const client = useQueryClient()
   const create = useMutation({
-    mutationFn: (name: string) => api.createRoom(channelId, name),
+    mutationFn: (room: { name: string; voiceEnabled: boolean }) => api.createRoom(channelId, room),
     onSuccess: (room) => upsertRoom(client, room),
   })
   const update = useMutation({
-    mutationFn: ({ id, ...patch }: { id: string; name?: string; chatEnabled?: boolean }) =>
-      api.updateRoom(id, patch),
+    mutationFn: ({
+      id,
+      ...patch
+    }: {
+      id: string
+      name?: string
+      chatEnabled?: boolean
+      voiceEnabled?: boolean
+    }) => api.updateRoom(id, patch),
     onSuccess: (room) => upsertRoom(client, room),
   })
   const remove = useMutation({
@@ -322,3 +329,6 @@ export function useUpdateMe() {
 
 /** Owner and admin can manage rooms, invites and the channel's name. */
 export const canManage = (role: Role | undefined) => role === 'owner' || role === 'admin'
+
+/** A room with a call. Rooms from an API older than chat-only rooms have no flag, and all have voice. */
+export const hasVoice = (room: Room) => room.voiceEnabled !== false

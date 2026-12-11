@@ -80,10 +80,12 @@ export const api = {
   // Rooms
   rooms: async (channelId: string) =>
     (await request<{ rooms: Room[] }>('GET', `/channels/${channelId}/rooms`)).rooms,
-  createRoom: async (channelId: string, name: string) =>
-    (await request<{ room: Room }>('POST', `/channels/${channelId}/rooms`, { name })).room,
-  updateRoom: async (id: string, patch: { name?: string; chatEnabled?: boolean; position?: number }) =>
-    (await request<{ room: Room }>('PATCH', `/rooms/${id}`, patch)).room,
+  createRoom: async (channelId: string, room: { name: string; voiceEnabled: boolean }) =>
+    (await request<{ room: Room }>('POST', `/channels/${channelId}/rooms`, room)).room,
+  updateRoom: async (
+    id: string,
+    patch: { name?: string; chatEnabled?: boolean; voiceEnabled?: boolean; position?: number },
+  ) => (await request<{ room: Room }>('PATCH', `/rooms/${id}`, patch)).room,
   deleteRoom: (id: string) => request<{ ok: true }>('DELETE', `/rooms/${id}`),
 
   // Messages

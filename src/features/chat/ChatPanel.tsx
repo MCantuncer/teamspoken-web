@@ -1,17 +1,46 @@
-import { canManage, useMemberMap } from '@/api/queries'
+import { HashtagIcon } from '@hugeicons/core-free-icons'
+import { canManage, hasVoice, useMemberMap } from '@/api/queries'
 import type { MyChannel, Room } from '@/api/types'
+import { Icon } from '@/components/Icon'
 import { Panel } from '@/components/Panel'
+import { MembersToggle } from '@/features/members/MemberList'
 import { Composer, LockedNotice } from './Composer'
 import { MessageList } from './MessageList'
 import { RoomMenu } from './RoomMenu'
 
-/** The right column: the room's name, its history and the composer. Always open. */
-export function ChatPanel({ channel, room }: { channel: MyChannel; room: Room }) {
+/** A chat-only room's mark, before its name: Discord's #, quiet, the size of the text. */
+export function RoomHash({ size = 16 }: { size?: number }) {
   return (
-    <Panel label={`Chat in ${room.name}`} name="chat">
+    <span aria-hidden className="flex shrink-0 text-(--ts-text-3)">
+      <Icon icon={HashtagIcon} size={size} />
+    </span>
+  )
+}
+
+/**
+ * The right column: the room's name, its history and the composer. Always open. A chat-only
+ * room's chat is the whole room, so it also takes the stage's column (`className`).
+ */
+export function ChatPanel({
+  channel,
+  room,
+  className,
+}: {
+  channel: MyChannel
+  room: Room
+  className?: string
+}) {
+  return (
+    <Panel label={`Chat in ${room.name}`} name="chat" className={className}>
       <header className="flex h-10 shrink-0 items-center justify-between gap-2">
-        <h2 className="truncate text-[15px] font-medium">{room.name}</h2>
-        <RoomMenu channel={channel} room={room} />
+        <h2 className="flex min-w-0 items-center gap-1 text-[15px] font-medium">
+          {!hasVoice(room) && <RoomHash />}
+          <span className="truncate">{room.name}</span>
+        </h2>
+        <span className="-mr-3 flex shrink-0 items-center">
+          <MembersToggle />
+          <RoomMenu channel={channel} room={room} className="" />
+        </span>
       </header>
       <ChatBody channel={channel} room={room} />
     </Panel>
