@@ -549,46 +549,81 @@
   }
 }
 
-/* A special day's mark: a date line over one line of words, high on the stage, in the theme's light. */
+/* A special day's mark: one exact piece over a date line and the day's name, high on the stage. */
 .ts-day {
   position: absolute;
-  inset: 52px 24px auto;
-  display: grid;
-  justify-items: center;
-  gap: 10px;
+  top: 44px;
+  left: 24px;
+  width: calc(100% - 48px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   text-align: center;
   animation: ts-motif-in 1.6s var(--ts-ease) both;
 }
 .ts-day-eyebrow {
+  margin-top: 22px;
   font-family: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
   font-size: 11px;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: color-mix(in srgb, var(--ts-accent) 72%, transparent);
+  color: color-mix(in srgb, var(--ts-accent) 78%, transparent);
 }
 .ts-day-title {
-  font-size: 22px;
-  font-weight: 300;
-  letter-spacing: -0.015em;
-  color: rgb(255 255 255 / 0.78);
+  margin-top: 6px;
+  font-family: "Instrument Serif", ui-serif, Georgia, serif;
+  font-size: 34px;
+  line-height: 1.15;
+  letter-spacing: -0.005em;
+  color: rgb(255 255 255 / 0.88);
   text-wrap: balance;
-  max-width: 34ch;
+  max-width: 30ch;
+}
+.ts-mark-emblem {
+  width: 76px;
+  filter: drop-shadow(0 0 22px rgb(242 85 99 / 0.35));
+}
+.ts-mark-moon {
+  width: 84px;
+  margin-bottom: -14px;
+  filter: drop-shadow(0 0 16px rgb(246 214 154 / 0.45)) drop-shadow(0 0 48px rgb(246 214 154 / 0.18));
+}
+.ts-mark-clock {
+  width: 68px;
+  color: rgb(255 255 255 / 0.62);
 }
 .ts-day-year {
-  font-size: 112px;
-  font-weight: 200;
+  font-family: "Instrument Serif", ui-serif, Georgia, serif;
+  font-size: 132px;
   line-height: 0.9;
-  letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
-  background: linear-gradient(
-    to bottom,
-    rgb(255 255 255 / 0.5),
-    color-mix(in srgb, var(--ts-accent) 14%, transparent)
-  );
+  letter-spacing: -0.02em;
+  font-variant-numeric: lining-nums;
+  /* Foil: silver with the theme's tint, and a slow glint passing over it. */
+  background:
+    linear-gradient(100deg, transparent 40%, rgb(255 255 255 / 0.75) 50%, transparent 60%) -100% 0 / 250% 100%
+    no-repeat,
+    linear-gradient(to bottom, #f3f5ff, color-mix(in srgb, var(--ts-accent) 70%, #3a3f66));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  filter: drop-shadow(0 0 28px color-mix(in srgb, var(--ts-accent) 30%, transparent));
+  animation: ts-glint 7s var(--ts-ease) 1s infinite;
 }
-.ts-day-year + .ts-day-eyebrow {
-  margin-top: 4px;
+@keyframes ts-glint {
+  0% {
+    background-position:
+      160% 0,
+      0 0;
+  }
+  40%,
+  100% {
+    background-position:
+      -60% 0,
+      0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ts-day-year {
+    animation: none;
+  }
 }
