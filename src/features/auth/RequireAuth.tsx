@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react'
+import { Navigate, useLocation } from 'react-router'
 import { useMe } from '@/api/queries'
 import { GlassButton } from '@/components/liquid-glass'
 import { CenteredCard, primaryButton } from './CenteredCard'
 
 export function RequireAuth({ children }: { children: ReactNode }) {
   const me = useMe()
+  const location = useLocation()
   if (me.isPending) {
     return (
       <div className="ts grid place-items-center text-[13px] text-(--ts-text-3)" role="status">
@@ -22,12 +24,9 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     )
   }
   if (!me.data) {
-    return (
-      <CenteredCard
-        title="You’re not signed in"
-        description="Speik is invite-only: open the invite link a friend sent you to join. Already have an account here? Ask whoever runs this server for a sign-in link."
-      />
-    )
+    // Back to the room that was asked for, once logged in.
+    const here = location.pathname + location.search
+    return <Navigate to={here === '/' ? '/login' : `/login?next=${encodeURIComponent(here)}`} replace />
   }
   return children
 }
