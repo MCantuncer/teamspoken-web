@@ -87,9 +87,22 @@ shows the lines and has no pen. "Drawings on shared screens" in Settings turns t
 pen off for that device. The person sharing sees the lines in Speik, on their own stream; a web
 page cannot draw over the window or game they share.
 
-On a real call, `teamspoken.screenStats()` in the browser console prints how the share is
-going out: the codec, whether the encoder is hardware, each layer's size, rate and bitrate, and
-what limits it (`cpu`, `bandwidth` or `none`).
+On a real call, two commands in the browser console say where a choppy stream loses its frames
+(`src/features/voice/streamNumbers.ts`). Each reads the browser's counters twice, a second apart,
+so it takes a second and every rate is measured.
+
+- `teamspoken.screenStats()`, where the screen is shared: the frames a second the browser
+  captures, what the line can carry up, and a row per layer with its size, frames and kbit/s
+  sent, the encoder, whether it is hardware, the milliseconds it spends on a frame, and what
+  limits it (`cpu`, `bandwidth` or `none`).
+- `teamspoken.watchStats()`, where it is watched: a row per stream with the size, frames and
+  kbit/s that arrive, the decoder, frames thrown away on this device, packets lost on the way,
+  and freezes.
+
+Both end with a `reading`, a sentence naming the most likely cause: the capture falls short (a
+game that uses the whole graphics card), the encoder is too busy, the upload or the layer's own
+bitrate is too small, nobody takes the top layer, packets are lost, or the viewer's device does
+not keep up.
 
 ## Noise suppression
 

@@ -18,7 +18,8 @@ import './index.css'
 
 // Checks for a real call, typed in the browser console (production too: they only read this
 // tab's own call, and the launch-day tests run on the live server):
-//   teamspoken.screenStats()     how my share is being sent
+//   teamspoken.screenStats()     how my share is being sent, and what holds it back
+//   teamspoken.watchStats()      how the screens I watch arrive, and what is lost on this side
 //   teamspoken.noiseStats()      what is cleaning my mic and what it costs
 //   teamspoken.connection()      direct or through the relay, and the round trip
 //   teamspoken.relayOnly(true)   force the relay from the next join on; false turns it off
@@ -31,6 +32,12 @@ Object.assign(window, {
       const { layers, ...share } = stats
       console.table(layers)
       return share
+    },
+    watchStats: async () => {
+      const streams = await voice.watchStats()
+      if (!streams?.length) return 'Not watching a shared screen.'
+      console.table(streams.map(({ reading: _, ...numbers }) => numbers))
+      return Object.fromEntries(streams.map(({ from, reading }) => [from, reading]))
     },
     connection: async () => (await voice.connectionPath()) ?? 'Not in a call.',
     relayOnly: (on?: boolean) => {
