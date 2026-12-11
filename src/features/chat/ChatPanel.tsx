@@ -5,6 +5,7 @@ import { Icon } from '@/components/Icon'
 import { Panel } from '@/components/Panel'
 import { MembersToggle } from '@/features/members/MemberList'
 import { canModerate } from '@/features/members/roles'
+import { HideChat } from '@/features/shell/ChatToggle'
 import { Composer, LockedNotice } from './Composer'
 import { MessageList } from './MessageList'
 import { RoomMenu } from './RoomMenu'
@@ -41,6 +42,7 @@ export function ChatPanel({
         </h2>
         <span className="-mr-3 flex shrink-0 items-center">
           <MembersToggle />
+          {hasVoice(room) && <HideChat />}
           <RoomMenu channel={channel} room={room} className="" />
         </span>
       </header>

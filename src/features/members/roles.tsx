@@ -1,4 +1,4 @@
-import { Crown02Icon, GavelIcon, Shield01Icon } from '@hugeicons/core-free-icons'
+import { GavelIcon, Shield01Icon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import type { Role } from '@/api/types'
 import { Icon } from '@/components/Icon'
@@ -21,8 +21,25 @@ export const outranks = (role: Role | undefined, other: Role) => !!role && RANK[
 /** Managers and up keep a conversation civil: mute, time out, stop a share, move, kick. */
 export const canModerate = (role: Role | undefined) => !!role && RANK[role] >= RANK.manager
 
+/**
+ * The owner's crown: three sharp points on straight sides, mitred, with no base line. The kit's
+ * crowns have balls on their points and read as a jester's hat at 12 px.
+ */
+export const OwnerCrownIcon: IconSvgElement = [
+  [
+    'path',
+    {
+      d: 'M3 18L3 7.5L8 12L12 4.5L16 12L21 7.5L21 18Z',
+      stroke: 'currentColor',
+      strokeLinejoin: 'miter',
+      strokeWidth: '1.5',
+      key: '0',
+    },
+  ],
+]
+
 const ROLE_ICON: Partial<Record<Role, IconSvgElement>> = {
-  owner: Crown02Icon,
+  owner: OwnerCrownIcon,
   admin: Shield01Icon,
   manager: GavelIcon,
 }

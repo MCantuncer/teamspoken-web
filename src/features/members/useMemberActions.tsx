@@ -1,6 +1,5 @@
 import {
   ComputerRemoveIcon,
-  Crown02Icon,
   GavelIcon,
   HourglassIcon,
   HourglassOffIcon,
@@ -22,7 +21,7 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import type { MenuAction } from '@/components/Menu'
 import { useVoice } from '@/features/voice/useVoice'
 import { formatTime } from '@/lib/format'
-import { canModerate, outranks, roleName } from './roles'
+import { canModerate, OwnerCrownIcon, outranks, roleName } from './roles'
 
 const TIME_OUTS: { minutes: TimeOutMinutes; label: string }[] = [
   { minutes: 10, label: '10 minutes' },
@@ -126,7 +125,7 @@ export function useMemberActions(channel: MyChannel, meId: string | undefined) {
         })
       }
       if (myRole === 'owner') {
-        actions.push({ label: 'Make owner', icon: Crown02Icon, onSelect: () => void askOwner(member) })
+        actions.push({ label: 'Make owner', icon: OwnerCrownIcon, onSelect: () => void askOwner(member) })
       }
       actions.push(null)
     }
