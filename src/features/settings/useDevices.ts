@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-
-export type DeviceOption = { value: string; label: string }
+import { type DeviceOption, deviceOptions } from './deviceNames'
 
 async function listDevices(kind: MediaDeviceKind, askPermission: boolean) {
   if (askPermission && kind === 'audioinput') {
@@ -21,17 +20,13 @@ export function useDevices() {
   const [named, setNamed] = useState(true)
 
   const load = useCallback(async (askPermission: boolean) => {
-    const toOptions = (devices: MediaDeviceInfo[], noun: string) =>
-      devices
-        .filter((d) => d.deviceId)
-        .map((d, i) => ({ value: d.deviceId, label: d.label || `${noun} ${i + 1}` }))
     try {
       const [mics, speakers] = await Promise.all([
         listDevices('audioinput', askPermission),
         canPickOutput ? listDevices('audiooutput', false) : Promise.resolve([]),
       ])
-      setInputs(toOptions(mics, 'Microphone'))
-      setOutputs(toOptions(speakers, 'Speaker'))
+      setInputs(deviceOptions(mics, 'Microphone'))
+      setOutputs(deviceOptions(speakers, 'Speaker'))
       setNamed(mics.every((d) => d.label))
     } catch {
       setNamed(false)
