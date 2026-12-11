@@ -1,7 +1,8 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useMe, useMemberMap } from '@/api/queries'
 import type { MyChannel, Room } from '@/api/types'
 import { useRoomVoice } from '@/features/channel/useRoomVoice'
+import { useSettings } from '@/features/settings/settingsStore'
 import type { VoiceScreen } from '@/features/voice/session'
 import { useVoice } from '@/features/voice/useVoice'
 import { usePresenceWash } from '@/lib/wash'
@@ -30,6 +31,12 @@ export function useStage(channel: MyChannel, room: Room, joining = false) {
   const hero: VoiceScreen | undefined = screens.find((screen) => screen.identity === chosen) ?? screens[0]
   const [quality, setQualityState] = useState<StreamQuality | null>(null)
   const setQuality = useCallback((next: StreamQuality | null) => setQualityState(next), [])
+  // My pen for drawing on the screen on the stage. It is put down when that screen goes or changes.
+  const { drawings } = useSettings()
+  const [penOn, setPenOn] = useState(false)
+  const heroId = hero?.identity
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a change of screen is what puts it down.
+  useEffect(() => setPenOn(false), [heroId])
 
   const mode: StageMode = connecting
     ? 'connecting'
@@ -64,6 +71,11 @@ export function useStage(channel: MyChannel, room: Room, joining = false) {
     heroName,
     nameOf,
     colorOf: (userId: string) => members.get(userId)?.color,
+    /** A person's name, by their id. */
+    personName: (userId: string) => members.get(userId)?.nickname ?? '',
+    me: me?.id,
+    /** Drawing on the live screen: off for whoever turned drawings off in Settings. */
+    pen: drawings ? { on: penOn && !!hero, set: setPenOn } : null,
     choose: setChosen,
     setQuality,
     /** The page turn a first stream gets, for the action button (CallControls). */

@@ -116,6 +116,13 @@ const loadLiveKit = () => {
   return livekit
 }
 
+/** Lines drawn on a shared screen (ink.ts): loaded with the first call, like LiveKit itself. */
+let inkModule: Promise<typeof import('./ink')> | null = null
+const loadInk = () => {
+  inkModule ??= import('./ink')
+  return inkModule
+}
+
 const VOLUMES_KEY = 'teamspoken.volumes'
 const STREAM_VOLUMES_KEY = 'teamspoken.streamVolumes'
 /** How often the speaking rings read the audio levels, and how much they smooth them. */
@@ -338,6 +345,8 @@ class VoiceSession {
       void askH264().then((answer) => {
         this.screenCodec = chooseCodec(answer)
       })
+      // Ready before the first line someone draws.
+      void loadInk()
       this.startLevels()
       await this.applyMic()
       this.sync()
@@ -361,7 +370,19 @@ class VoiceSession {
     this.watchScreen(false)
     if (room) await room.disconnect()
     this.audioSink?.replaceChildren()
+    void inkModule?.then(({ ink }) => ink.clear())
     this.set(this.idle())
+  }
+
+  /**
+   * Sends small packets to everyone in the call, on a topic of their own. What I draw on a shared
+   * screen travels this way (ink.ts). `reliable` packets arrive in order and are sent again if
+   * lost; the others go once.
+   */
+  sendData(packets: Uint8Array<ArrayBuffer>[], topic: string, reliable: boolean) {
+    const local = this.room?.localParticipant
+    if (!local) return
+    for (const packet of packets) void local.publishData(packet, { reliable, topic }).catch(() => {})
   }
 
   private bind(room: Room, { RoomEvent, Track }: LiveKit) {
@@ -403,6 +424,14 @@ class VoiceSession {
       .on(RoomEvent.Reconnected, () => this.set({ status: 'connected' }))
       .on(RoomEvent.Disconnected, () => {
         if (this.room === room) void this.leave()
+      })
+      // What other people draw on a shared screen. Whoever turned drawings off takes none in.
+      .on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
+        if (!participant || !getSettings().drawings) return
+        const now = performance.now()
+        void loadInk().then(({ INK_TOPIC, ink }) => {
+          if (topic === INK_TOPIC && this.room === room) ink.receive(participant.identity, payload, now)
+        })
       })
     // The demo call has no mic to measure, so it reports a device too slow for the model itself
     // (`demoCall.slowDevice()`). A normal build drops this line.

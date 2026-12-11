@@ -12,7 +12,7 @@ import { useChatColumn } from '@/features/shell/chatColumn'
 import { useShell } from '@/features/shell/shellContext'
 import { CallControls, JoinVoice } from '@/features/stage/CallControls'
 import { PeopleStrip } from '@/features/stage/PeopleStrip'
-import { RoomStage, Stage, StageNotices, StreamBar } from '@/features/stage/Stage'
+import { RoomStage, Stage, StageInk, StageNotices, StreamBar } from '@/features/stage/Stage'
 import { StreamTools } from '@/features/stage/StreamTools'
 import { StreamView } from '@/features/stage/StreamView'
 import { useFullscreen, useStreamBar } from '@/features/stage/useFullscreen'
@@ -173,6 +173,7 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
               label={stage.heroName}
               onQuality={stage.setQuality}
             />
+            <StageInk stage={stage} />
             {fullscreen.active && (
               <StreamBar
                 stage={stage}
