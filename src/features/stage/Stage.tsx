@@ -21,10 +21,10 @@ import { useTurn } from './useTurn'
  * the controls sit centred at the bottom.
  */
 export function Stage({ channel, room }: { channel: MyChannel; room: Room }) {
-  const stage = useStage(channel, room)
-  const fullscreen = useFullscreen<HTMLDivElement>()
   // Joining turns the stage behind the button's ring: until it has, the stage stays as it was.
   const turn = useTurn()
+  const stage = useStage(channel, room, turn.turning)
+  const fullscreen = useFullscreen<HTMLDivElement>()
   const inCall = stage.here && stage.mode !== 'connecting' && !turn.turning
   return (
     // Top and bottom rows line up with the side panels: the header with theirs (border + 16 px),
@@ -72,7 +72,7 @@ export function Stage({ channel, room }: { channel: MyChannel; room: Room }) {
       <div data-stage-controls className="flex h-10 shrink-0 items-center justify-center">
         {inCall && (
           <div className="ts-arrive">
-            <CallControls />
+            <CallControls arrival={stage.arrival} />
           </div>
         )}
       </div>
