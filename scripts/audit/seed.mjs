@@ -3,6 +3,7 @@
 // second channel with the edge cases (a long room name, a long nickname, a long history, a message
 // with no spaces, a multi-line message).
 import { createHash, createHmac } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -35,6 +36,18 @@ export class Client {
     }
   }
 
+  /** Uploads a fixture file's bytes to a room (`POST /rooms/:id/files`), returning its id. */
+  async upload(roomId, fixture, type, query) {
+    const response = await fetch(`${this.api}/rooms/${roomId}/files?${new URLSearchParams(query)}`, {
+      method: 'POST',
+      headers: { 'content-type': type, cookie: this.cookie },
+      body: readFileSync(new URL(`./fixtures/${fixture}`, import.meta.url)),
+    })
+    const text = await response.text()
+    if (!response.ok) throw new Error(`upload ${fixture}: ${response.status} ${text}`)
+    return JSON.parse(text).file.id
+  }
+
   get = (path) => this.request('GET', path)
   post = (path, body = {}) => this.request('POST', path, body)
   patch = (path, body) => this.request('PATCH', path, body)
@@ -47,6 +60,9 @@ export class Client {
   }
 }
 
+/** Set by seed(): confirms a new account's email with the link the API logged. */
+let confirm = async () => {}
+
 async function join(api, code, nickname) {
   const client = new Client(api)
   const email = `${nickname.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@example.com`
@@ -58,6 +74,7 @@ async function join(api, code, nickname) {
   })
   client.user = user
   client.channel = channel
+  await confirm(client, email)
   return client
 }
 
@@ -98,7 +115,10 @@ export async function voiceEvent(api, { key, secret }, event, roomId, userId) {
   if (!response.ok) throw new Error(`webhook ${event}: ${response.status} ${await response.text()}`)
 }
 
-export async function seed({ api, ownerInviteCode, webhook }) {
+export async function seed({ api, ownerInviteCode, webhook, emailToken }) {
+  confirm = async (client, email) => {
+    await client.post('/auth/verify-email', { token: await emailToken(email) })
+  }
   // Alex is "you" and owns Friday crew.
   const alex = await join(api, ownerInviteCode, 'Alex')
   const friday = alex.channel.id
@@ -135,6 +155,13 @@ export async function seed({ api, ownerInviteCode, webhook }) {
   await alex.patch(`/rooms/${movies.id}`, { chatEnabled: false })
   await alex.post(`/rooms/${news.id}/messages`, { body: 'Game night moves to Saturday this week.' })
   await maya.post(`/rooms/${news.id}/messages`, { body: 'Noted, I will bring the extra controller.' })
+  // An image and a voice message, when the API keeps files (the audit runs it with FILES_STORE=memory).
+  if ((await alex.get('/features')).files) {
+    const board = await alex.upload(news.id, 'board.webp', 'image/webp', { width: 960, height: 600 })
+    await alex.post(`/rooms/${news.id}/messages`, { body: 'The bracket for Saturday.', fileId: board })
+    const voice = await maya.upload(news.id, 'voice.webm', 'audio/webm', { durationMs: 4000 })
+    await maya.post(`/rooms/${news.id}/messages`, { fileId: voice })
+  }
 
   // Who is in each call (the brief: Game night 3 before you join, Lounge 2, Study 1, Movies empty).
   for (const [room, people] of [
@@ -197,12 +224,23 @@ export async function seed({ api, ownerInviteCode, webhook }) {
   // Jo is only in Friday crew, to be removed from it (the "kicked" state).
   const jo = await join(api, fridayCode, 'Jo')
 
+  // Robin signed up without an invite and has not confirmed the email: no channel, none to create.
+  const robin = new Client(api)
+  robin.user = (
+    await robin.post('/auth/sign-up', {
+      nickname: 'Robin',
+      email: 'robin@example.com',
+      password: 'a strong password',
+    })
+  ).user
+
   return {
     alex,
     maya,
     leo,
     sam,
     jo,
+    robin,
     jon,
     priya,
     bart,

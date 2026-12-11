@@ -6,6 +6,7 @@ import { LoginPage } from '@/features/auth/LoginPage'
 import { RequireAuth } from '@/features/auth/RequireAuth'
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
 import { SignInPage } from '@/features/auth/SignInPage'
+import { SignUpPage } from '@/features/auth/SignUpPage'
 import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage'
 import { ChannelIndex, ChannelLayout, HomeRedirect, RoomRoute } from '@/features/room/routes'
 import { AppShell } from '@/features/shell/AppShell'
@@ -14,6 +15,7 @@ export const router = createBrowserRouter([
   { path: '/invite/:code', element: <InvitePage /> },
   { path: '/sign-in/:token', element: <SignInPage /> },
   { path: '/login', element: <LoginPage /> },
+  { path: '/sign-up', element: <SignUpPage /> },
   { path: '/forgot-password', element: <ForgotPasswordPage /> },
   { path: '/reset-password/:token', element: <ResetPasswordPage /> },
   { path: '/verify-email/:token', element: <VerifyEmailPage /> },

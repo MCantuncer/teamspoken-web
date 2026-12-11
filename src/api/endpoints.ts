@@ -1,8 +1,10 @@
-import { request } from './client'
+import { request, upload } from './client'
 import type {
   Account,
   AdminUser,
   CreatedInvite,
+  Features,
+  FileInfo,
   Invite,
   InviteCheck,
   Me,
@@ -26,6 +28,9 @@ export const api = {
   checkInvite: (invite: string) => request<InviteCheck>('GET', `/invites/${code(invite)}`),
   join: (invite: string, body: { nickname: string; email: string; password: string }) =>
     request<{ user: User; channel: MyChannel }>('POST', '/auth/join', { code: invite, ...body }),
+  /** An account with no invite: it starts in no channel. */
+  signUp: async (body: { nickname: string; email: string; password: string }) =>
+    (await request<{ user: User }>('POST', '/auth/sign-up', body)).user,
   login: async (email: string, password: string) =>
     (await request<{ user: User }>('POST', '/auth/login', { email, password })).user,
   /** Mails a reset link if the email has an account; answers the same either way. */
@@ -113,8 +118,24 @@ export const api = {
     if (before) query.set('before', before)
     return request<MessagePage>('GET', `/rooms/${roomId}/messages?${query}`)
   },
-  sendMessage: async (roomId: string, body: string) =>
-    (await request<{ message: Message }>('POST', `/rooms/${roomId}/messages`, { body })).message,
+  sendMessage: async (roomId: string, message: { body: string; fileId?: string }) =>
+    (await request<{ message: Message }>('POST', `/rooms/${roomId}/messages`, message)).message,
+
+  // Images and voice messages
+  features: () => request<Features>('GET', '/features'),
+  /** Uploads one file to a room; it shows up for the others once a message carries it. */
+  uploadFile: async (
+    roomId: string,
+    blob: Blob,
+    type: string,
+    size: { width?: number; height?: number; durationMs?: number },
+    signal?: AbortSignal,
+  ) => {
+    const query = new URLSearchParams()
+    for (const [key, value] of Object.entries(size)) if (value) query.set(key, String(Math.round(value)))
+    const suffix = query.size ? `?${query}` : ''
+    return (await upload<{ file: FileInfo }>(`/rooms/${roomId}/files${suffix}`, blob, type, signal)).file
+  },
   /** "Is typing" for the others in the channel. */
   typing: (roomId: string) => request<null>('POST', `/rooms/${roomId}/typing`),
 

@@ -432,3 +432,68 @@
     animation: none;
   }
 }
+
+/* A voice message's bar: a thin line, played part in the text colour, a small round thumb. */
+.ts-seek {
+  appearance: none;
+  height: 32px;
+  background: transparent;
+  cursor: pointer;
+  --ts-seek-track: linear-gradient(
+    to right,
+    var(--ts-text) 0 var(--ts-seek, 0%),
+    var(--ts-line-lit) var(--ts-seek, 0%) 100%
+  );
+}
+.ts-seek:disabled {
+  cursor: default;
+}
+.ts-seek::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ts-seek-track);
+}
+.ts-seek::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ts-seek-track);
+}
+.ts-seek::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: var(--ts-text);
+}
+.ts-seek::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ts-text);
+}
+.ts-seek:focus-visible {
+  outline: none;
+}
+.ts-seek:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px var(--ts-accent);
+}
+.ts-seek:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 3px var(--ts-accent);
+}
+
+/* The recording light breathes while the microphone is on. Steady under reduced motion. */
+.ts-rec-dot {
+  animation: ts-rec 1.4s ease-in-out infinite;
+}
+@keyframes ts-rec {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ts-rec-dot {
+    animation: none;
+  }
+}

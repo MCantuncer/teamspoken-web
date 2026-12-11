@@ -1,6 +1,6 @@
 # Speik web
 
-The browser app for Speik (this repository keeps its first name, `teamspoken-web`): a private, invite-only place for small groups of friends.
+The browser app for Speik (this repository keeps its first name, `teamspoken-web`): a place for small groups of friends.
 You join channels (one per group, listed in the dock on the left); a channel holds rooms, and
 every room is always on, with its own chat history and its own voice call (LiveKit).
 API contract: `teamspoken-api/docs/ARCHITECTURE.md`.

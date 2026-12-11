@@ -63,9 +63,26 @@ export async function startStack({
         LIVEKIT_API_SECRET: 'secret',
         COOKIE_SECURE: 'false',
         LOG_LEVEL: 'info',
+        // Images and voice messages, kept in the API's memory for the run.
+        FILES_STORE: 'memory',
       },
     })
     children.push(api)
+    // With no RESEND_API_KEY the API writes each email to its log, one JSON line per email.
+    let apiLog = ''
+    api.stdout.on('data', (chunk) => (apiLog += chunk))
+    /** The token of the last "confirm your email" link mailed to `to`, waiting for it a moment. */
+    const emailToken = async (to) => {
+      for (let tries = 0; tries < 50; tries++) {
+        const line = apiLog
+          .split('\n')
+          .findLast((each) => each.includes(`"to":"${to}"`) && each.includes('/verify-email/'))
+        const token = line && /\/verify-email\/([A-Za-z0-9_-]+)/.exec(line)?.[1]
+        if (token) return token
+        await new Promise((done) => setTimeout(done, 100))
+      }
+      throw new Error(`no confirmation email for ${to}`)
+    }
     const [, invitePath] = await waitFor(api, /Owner invite[^"]*?(\/invite\/[A-Za-z0-9_-]+)/, 'API')
 
     // The production build, served by `vite preview` (same proxy as the dev server): it is what
@@ -101,6 +118,7 @@ export async function startStack({
       api: `${apiOrigin}/api`,
       ownerInviteCode: invitePath.split('/').pop(),
       webhook: { key: 'devkey', secret: 'secret' },
+      emailToken,
       stop,
     }
   } catch (error) {

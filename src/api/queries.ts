@@ -31,6 +31,7 @@ export const keys = {
   rooms: (channelId: string) => ['rooms', channelId] as const,
   members: (channelId: string) => ['members', channelId] as const,
   messages: (roomId: string) => ['messages', roomId] as const,
+  features: ['features'] as const,
   adminUsers: ['admin', 'users'] as const,
 }
 
@@ -57,6 +58,11 @@ export function useMe() {
 }
 
 /** My channels, in my dock order. */
+/** What the server has switched on (images and voice messages need a storage bucket). */
+export function useFeatures() {
+  return useQuery({ queryKey: keys.features, queryFn: api.features, staleTime: 10 * 60_000 })
+}
+
 export function useChannels() {
   return useQuery({ queryKey: keys.channels, queryFn: api.channels, staleTime: 60_000 })
 }
@@ -248,7 +254,7 @@ export function patchMessage(client: QueryClient, roomId: string, id: string, ne
 export function useSendMessage(roomId: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (body: string) => api.sendMessage(roomId, body),
+    mutationFn: (message: { body: string; fileId?: string }) => api.sendMessage(roomId, message),
     onSuccess: (message) => addMessage(client, message),
   })
 }

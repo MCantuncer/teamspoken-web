@@ -80,7 +80,25 @@ export type Message = {
   body: string
   createdAt: string
   editedAt: string | null
+  /** An image or a voice message sent with it; the body may then be empty. */
+  file: FileInfo | null
 }
+
+/** An image or a voice message, served at `/api/files/:id` to the room's members. */
+export type FileInfo = {
+  id: string
+  kind: 'image' | 'audio'
+  mime: string
+  size: number
+  /** Images: their size in pixels, when the sender's browser read it. */
+  width: number | null
+  height: number | null
+  /** Voice messages: their length, when known. */
+  durationMs: number | null
+}
+
+/** What this server has switched on. */
+export type Features = { files: boolean; maxBytes: { image: number; audio: number } }
 
 /** One page of `GET /api/rooms/:id/messages`, newest first. */
 export type MessagePage = { messages: Message[]; hasMore: boolean }

@@ -1,8 +1,9 @@
-import { PlusSignIcon } from '@hugeicons/core-free-icons'
+import { PlusSignIcon, Search01Icon } from '@hugeicons/core-free-icons'
 import { type DragEvent, type KeyboardEvent, useState } from 'react'
 import { useChannelMutations, useChannels, useMe } from '@/api/queries'
 import { Icon } from '@/components/Icon'
 import { useShell } from '@/features/shell/shellContext'
+import { isMac } from '@/features/switcher/useNavigationKeys'
 import { useVoice } from '@/features/voice/useVoice'
 import { ChannelMark, markFocus } from './ChannelMark'
 import { ProfileButton } from './ProfileButton'
@@ -125,6 +126,18 @@ export function ChannelDock({ currentId }: { currentId?: string }) {
       >
         <Icon icon={PlusSignIcon} />
       </button>
+      {channels.length > 0 && (
+        <button
+          type="button"
+          aria-label="Go to a room"
+          aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}
+          title={`Go to a room (${isMac ? '⌘K' : 'Ctrl+K'})`}
+          onClick={shell.openSwitcher}
+          className={`mt-3 grid size-10 place-items-center rounded-[10px] border border-white/[0.07] text-(--ts-text-3) transition-colors duration-150 hover:bg-[#1C1C1F] hover:text-(--ts-text) ${markFocus}`}
+        >
+          <Icon icon={Search01Icon} />
+        </button>
+      )}
       {me && <ProfileButton me={me} />}
     </nav>
   )
