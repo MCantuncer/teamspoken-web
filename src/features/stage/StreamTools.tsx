@@ -1,4 +1,5 @@
 import {
+  Edit02Icon,
   FullScreenIcon,
   MinimizeScreenIcon,
   VolumeHighIcon,
@@ -18,7 +19,7 @@ const tool =
 /**
  * What you can do with the stream on the stage, beside its title: over your own screen, how it
  * is sent; over someone else's, how much of it you take and how loud its sound is for you (when it
- * has any); and full screen.
+ * has any); a pen to draw on it, for everyone to see; and full screen.
  * In full screen they are in the bar over the picture (`within` is that screen, for their popups).
  */
 export function StreamTools({
@@ -42,6 +43,8 @@ export function StreamTools({
       {/* A phone has no room for either word; held upright it is sent the lighter picture anyway. */}
       {!compact && (hero.isLocal ? <ScreenModeMenu within={within} /> : <WatchQualityMenu within={within} />)}
       <span className="flex items-center gap-1 empty:hidden">
+        {/* A phone shows what others draw and has no pen of its own. */}
+        {stage.pen && !compact && <PenToggle pen={stage.pen} size={size} />}
         {!hero.isLocal && hero.audio && (
           <VolumePopover
             // A new stream starts from its own remembered volume.
@@ -71,5 +74,24 @@ export function StreamTools({
         )}
       </span>
     </>
+  )
+}
+
+/** My pen for the screen on the stage: pressed while the pointer draws. Escape puts it down too. */
+function PenToggle({ pen, size }: { pen: NonNullable<Stage['pen']>; size: string }) {
+  const label = pen.on ? 'Stop drawing' : 'Draw on the screen'
+  return (
+    <button
+      type="button"
+      aria-pressed={pen.on}
+      aria-label={label}
+      title={label}
+      onClick={() => pen.set(!pen.on)}
+      className={`${tool} ${size} outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent) ${
+        pen.on ? 'bg-(--ts-raised) !text-(--ts-accent)' : ''
+      }`}
+    >
+      <Icon icon={Edit02Icon} />
+    </button>
   )
 }

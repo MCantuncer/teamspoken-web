@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { api } from '@/api/endpoints'
+import { encodeInk, INK_TOPIC, Ink, inkPackets } from '@/features/voice/ink'
 import { SCREEN_CAPTURE, senderEncodings } from '@/features/voice/screenShare'
 import { StreamScene } from './StreamScene'
 
@@ -17,7 +18,8 @@ import { StreamScene } from './StreamScene'
  * fallback layer too (the same picture at 720p30), so watching in Light reads off the label.
  *
  * In the console, `demoCall.share()`, `demoCall.stopShare()`, `demoCall.speak('Maya')` and
- * `demoCall.speak(null)` (back to turns) drive it by hand, and `demoCall.slowDevice()` reports
+ * `demoCall.speak(null)` (back to turns) drive it by hand, `demoCall.draw('Maya', 'ring', [0.8, 0.4])`
+ * has someone draw on the live screen, and `demoCall.slowDevice()` reports
  * what a device too slow for the noise filter reports. `localStorage['teamspoken.demo']` changes
  * the script: `'talk'` keeps the first one from sharing on their own, `'down'` makes the voice
  * server unreachable.
@@ -42,6 +44,7 @@ export const RoomEvent = {
   Reconnecting: 'reconnecting',
   Reconnected: 'reconnected',
   Disconnected: 'disconnected',
+  DataReceived: 'dataReceived',
 } as const
 
 export const Track = {
@@ -249,6 +252,11 @@ class DemoParticipant {
 
   setVolume() {}
 
+  /** Nobody is on the other end: what would have been sent is counted (`demoCall.sent()`). */
+  async publishData(data: Uint8Array, options: { reliable?: boolean; topic?: string } = {}) {
+    this.room.sent.push({ bytes: data.byteLength, reliable: options.reliable === true, topic: options.topic })
+  }
+
   async setMicrophoneEnabled(open: boolean) {
     this.isMicrophoneEnabled = open
   }
@@ -285,6 +293,8 @@ export class Room {
   /** Set by `demoCall.speak(name)`: no more turns until `demoCall.speak(null)`. */
   private pinned = false
   private turnEnds = 0
+  /** The data packets I published in this call. */
+  sent: { bytes: number; reliable: boolean; topic?: string }[] = []
 
   on(event: string, listener: Listener) {
     const set = this.listeners.get(event) ?? new Set()
@@ -355,6 +365,34 @@ export class Room {
     for (const participant of this.everyone()) await participant.setScreenShareEnabled(false)
   }
 
+  /**
+   * `who` draws on the screen that is live: a ring around `at` (a point of the picture, 0 to 1
+   * across and down), an underline from it, or a tick. The line arrives as a real one does, in
+   * packets while the pen moves, and takes `ms` to draw.
+   */
+  async draw(who?: string, shape: DemoShape = 'ring', at: [number, number] = [0.5, 0.5], ms = 900) {
+    const drawer = this.find(who)
+    const screen = this.everyone().find((participant) => participant.isScreenShareEnabled)
+    if (!drawer || !screen || drawer.isLocal) return
+    const path = SHAPES[shape](at)
+    const pen = new Ink()
+    const line = pen.begin(drawer.identity, screen.identity, 0)
+    const started = performance.now()
+    let sent = 0
+    while (sent < path.length) {
+      await delay(40)
+      const reached = Math.min(path.length, Math.ceil(((performance.now() - started) / ms) * path.length))
+      for (let index = line.points.length / 2; index < reached; index++) {
+        const [x, y] = path[index] as [number, number]
+        pen.extend(line, x, y, 0)
+      }
+      const last = reached === path.length
+      for (const packet of inkPackets(line, sent, last))
+        this.emit(RoomEvent.DataReceived, encodeInk(packet), drawer, last ? 0 : 1, INK_TOPIC)
+      sent = reached
+    }
+  }
+
   /** `who` speaks until told otherwise; `null` goes back to taking turns. */
   speak(who: string | null) {
     this.pinned = who !== null
@@ -389,6 +427,33 @@ export class Room {
 
 let current: Room | null = null
 
+type DemoShape = 'ring' | 'underline' | 'tick'
+
+/** A hand's line is never exact: a slow wobble, the same each time so that pictures of it match. */
+const wobble = (t: number, amount: number) => Math.sin(t * 9.4) * amount + Math.sin(t * 23.1) * amount * 0.4
+const SHAPES: Record<DemoShape, (at: [number, number]) => [number, number][]> = {
+  // One and a bit turns, so the ends overlap as they do when someone circles a thing.
+  ring: ([x, y]) =>
+    Array.from({ length: 72 }, (_, index) => {
+      const t = index / 71
+      const angle = -Math.PI * 0.6 + t * Math.PI * 2.25
+      const r = 1 + wobble(t, 0.035)
+      return [x + Math.cos(angle) * 0.062 * r, y + Math.sin(angle) * 0.1 * r]
+    }),
+  underline: ([x, y]) =>
+    Array.from({ length: 40 }, (_, index) => {
+      const t = index / 39
+      return [x + t * 0.16, y + wobble(t, 0.004) - t * 0.006]
+    }),
+  tick: ([x, y]) =>
+    Array.from({ length: 36 }, (_, index) => {
+      const t = index / 35
+      return t < 0.35
+        ? [x + (t / 0.35) * 0.02, y + (t / 0.35) * 0.04]
+        : [x + 0.02 + ((t - 0.35) / 0.65) * 0.05, y + 0.04 - ((t - 0.35) / 0.65) * 0.11]
+    }),
+}
+
 /** No microphone is open here, so nothing can measure the noise filter: the demo says it instead. */
 const SLOW_DEVICE = 'demo:slow-device'
 
@@ -399,6 +464,9 @@ declare global {
       stopShare: () => Promise<void>
       speak: (who: string | null) => void
       slowDevice: () => void
+      draw: (who?: string, shape?: DemoShape, at?: [number, number], ms?: number) => Promise<void>
+      /** The data packets I have published in this call. */
+      sent: () => { bytes: number; reliable: boolean; topic?: string }[]
     }
   }
 }
@@ -408,6 +476,8 @@ window.demoCall = {
   stopShare: async () => current?.stopShare(),
   speak: (who) => current?.speak(who),
   slowDevice: () => current?.emit(SLOW_DEVICE),
+  draw: async (who, shape, at, ms) => current?.draw(who, shape, at, ms),
+  sent: () => current?.sent ?? [],
 }
 
 /** The identity, name and room in a LiveKit token (a JWT; its signature is the server's business). */

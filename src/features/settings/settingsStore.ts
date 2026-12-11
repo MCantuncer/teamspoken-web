@@ -18,6 +18,8 @@ export type Settings = {
   screenMode: ScreenMode
   /** How other people's screens are received: Full, or Light for a slow line. */
   watchQuality: WatchQuality
+  /** What people draw on a shared screen: shown, with a pen of my own, or neither. */
+  drawings: boolean
 }
 
 const KEY = 'teamspoken.settings'
@@ -29,6 +31,7 @@ const DEFAULTS: Settings = {
   noiseSuppression: true,
   screenMode: 'smooth',
   watchQuality: 'full',
+  drawings: true,
 }
 
 function read(): Settings {
@@ -41,6 +44,7 @@ function read(): Settings {
     // A choice this build does not know (an older or newer one wrote it) falls back to the default.
     if (!isScreenMode(settings.screenMode)) settings.screenMode = DEFAULTS.screenMode
     if (!isWatchQuality(settings.watchQuality)) settings.watchQuality = DEFAULTS.watchQuality
+    if (typeof settings.drawings !== 'boolean') settings.drawings = DEFAULTS.drawings
     return settings
   } catch {
     return DEFAULTS

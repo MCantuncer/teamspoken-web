@@ -7,7 +7,7 @@
 export function measurePage(options) {
   const { scale, minInset, minTarget } = options
   const rules = new Set(
-    options.rules ?? ['inset', 'gaps', 'overflow', 'targets', 'icons', 'rows', 'touching'],
+    options.rules ?? ['inset', 'gaps', 'overflow', 'targets', 'icons', 'rows', 'touching', 'wrap'],
   )
   const root = options.scope ? document.querySelector(options.scope) : document.body
   const problems = []
@@ -439,6 +439,45 @@ export function measurePage(options) {
           where: describe(control),
           detail: `${name(first)} and ${name(second)} are ${r1(gap)} px apart, pieces of a label need 4`,
         })
+      }
+    }
+  }
+
+  // 8. Wrap: a one-line control (a button, a picker, an option, a menu item) keeps its label on
+  //    one line. A name that comes from outside (a device, a person, a room) can be any length:
+  //    it ends in an ellipsis, it does not wrap inside a capsule made for one line. Kit controls
+  //    are checked too: what is inside them is ours.
+  if (rules.has('wrap')) {
+    for (const control of root.querySelectorAll('*')) {
+      if (!interactive(control) || !visible(control) || !seen(control)) continue
+      const box = control.getBoundingClientRect()
+      const walker = document.createTreeWalker(control, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const parent = node.parentElement
+        if (!node.textContent.trim() || !parent || !seen(parent) || parent.closest('svg, .sr-only')) continue
+        // A control inside a control answers for its own label.
+        let owner = parent
+        while (owner !== control && !interactive(owner)) owner = owner.parentElement
+        if (owner !== control) continue
+        const style = getComputedStyle(parent)
+        const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.25
+        // A tall control (a card that is a button) may hold a paragraph.
+        if (box.height >= lineHeight * 2.5) continue
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        const tops = [...range.getClientRects()]
+          .filter((rect) => rect.width > 0.5)
+          .map((rect) => rect.top)
+          .sort((a, b) => a - b)
+        const lines = tops.filter(
+          (top, index) => index === 0 || top - tops[index - 1] > lineHeight / 2,
+        ).length
+        if (lines > 1)
+          problems.push({
+            rule: 'wrap',
+            where: describe(control),
+            detail: `"${node.textContent.trim().slice(0, 30)}" wraps onto ${lines} lines in a ${r1(box.height)} px control`,
+          })
       }
     }
   }

@@ -8,6 +8,7 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { RoomSidebar } from '@/features/channel/RoomSidebar'
 import { AddChannelDialog } from '@/features/dock/AddChannelDialog'
 import { ChannelDock } from '@/features/dock/ChannelDock'
+import { useModeration } from '@/features/members/useModeration'
 import { SettingsDialog } from '@/features/settings/SettingsDialog'
 import { QuickSwitcher } from '@/features/switcher/QuickSwitcher'
 import { useNavigationKeys } from '@/features/switcher/useNavigationKeys'
@@ -50,7 +51,8 @@ export function AppShell() {
     },
     [client, channelId, navigate],
   )
-  useRealtime(!!me, { onChannelGone })
+  const moderation = useModeration()
+  useRealtime(!!me, { onChannelGone, ...moderation })
 
   const shell = useMemo<Shell>(
     () => ({

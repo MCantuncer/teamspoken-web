@@ -65,6 +65,11 @@ export type VoiceSnapshot = {
   roomId: string | null
   /** The user's own choice; push-to-talk and deafen can still keep the mic closed. */
   muted: boolean
+  /**
+   * A manager's hold on me in this call's channel: `muted` closes my mic, `timed-out` lets me only
+   * listen. The server enforces it; this keeps my side from trying what it would refuse.
+   */
+  held: VoiceHold
   deafened: boolean
   /** The user's choice: clean my mic. What does the cleaning is `noiseEngine`. */
   noiseSuppression: boolean
@@ -92,6 +97,8 @@ export type VoiceSnapshot = {
 
 export type NoiseEngine = 'model' | 'browser' | 'off'
 
+export type VoiceHold = 'muted' | 'timed-out' | null
+
 /**
  * Something the call has to tell the person that no press of theirs explains: the noise filter
  * gave way to the browser's own suppression, because this device is too slow for it (`slow`) or
@@ -114,6 +121,13 @@ const loadLiveKit = () => {
     ? (import('@/dev/demoCall') as unknown as Promise<LiveKit>)
     : import('livekit-client')
   return livekit
+}
+
+/** Lines drawn on a shared screen (ink.ts): loaded with the first call, like LiveKit itself. */
+let inkModule: Promise<typeof import('./ink')> | null = null
+const loadInk = () => {
+  inkModule ??= import('./ink')
+  return inkModule
 }
 
 const VOLUMES_KEY = 'teamspoken.volumes'
@@ -177,6 +191,7 @@ const IDLE: VoiceSnapshot = {
   channelId: null,
   roomId: null,
   muted: false,
+  held: null,
   deafened: false,
   noiseSuppression: true,
   noiseEngine: 'off',
@@ -338,6 +353,8 @@ class VoiceSession {
       void askH264().then((answer) => {
         this.screenCodec = chooseCodec(answer)
       })
+      // Ready before the first line someone draws.
+      void loadInk()
       this.startLevels()
       await this.applyMic()
       this.sync()
@@ -361,7 +378,19 @@ class VoiceSession {
     this.watchScreen(false)
     if (room) await room.disconnect()
     this.audioSink?.replaceChildren()
+    void inkModule?.then(({ ink }) => ink.clear())
     this.set(this.idle())
+  }
+
+  /**
+   * Sends small packets to everyone in the call, on a topic of their own. What I draw on a shared
+   * screen travels this way (ink.ts). `reliable` packets arrive in order and are sent again if
+   * lost; the others go once.
+   */
+  sendData(packets: Uint8Array<ArrayBuffer>[], topic: string, reliable: boolean) {
+    const local = this.room?.localParticipant
+    if (!local) return
+    for (const packet of packets) void local.publishData(packet, { reliable, topic }).catch(() => {})
   }
 
   private bind(room: Room, { RoomEvent, Track }: LiveKit) {
@@ -403,6 +432,14 @@ class VoiceSession {
       .on(RoomEvent.Reconnected, () => this.set({ status: 'connected' }))
       .on(RoomEvent.Disconnected, () => {
         if (this.room === room) void this.leave()
+      })
+      // What other people draw on a shared screen. Whoever turned drawings off takes none in.
+      .on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
+        if (!participant || !getSettings().drawings) return
+        const now = performance.now()
+        void loadInk().then(({ INK_TOPIC, ink }) => {
+          if (topic === INK_TOPIC && this.room === room) ink.receive(participant.identity, payload, now)
+        })
       })
     // The demo call has no mic to measure, so it reports a device too slow for the model itself
     // (`demoCall.slowDevice()`). A normal build drops this line.
@@ -465,8 +502,8 @@ class VoiceSession {
   private async applyMic() {
     const room = this.room
     if (!room || this.snapshot.status === 'idle' || this.snapshot.status === 'connecting') return
-    const { muted, deafened } = this.snapshot
-    const open = !muted && !deafened && (!getSettings().pushToTalk || this.pttHeld)
+    const { muted, deafened, held } = this.snapshot
+    const open = !held && !muted && !deafened && (!getSettings().pushToTalk || this.pttHeld)
     if (room.localParticipant.isMicrophoneEnabled !== open) {
       try {
         await room.localParticipant.setMicrophoneEnabled(open)
@@ -475,6 +512,17 @@ class VoiceSession {
       }
     }
     this.sync()
+  }
+
+  /**
+   * A manager muted me or timed me out in this channel, or let me go again. A time-out ends my
+   * screen share too. Lifting it opens the mic again as I had it.
+   */
+  setHeld(held: VoiceHold) {
+    if (held === this.snapshot.held) return
+    this.set({ held })
+    if (held === 'timed-out' && this.snapshot.screen) void this.setScreen(false).catch(() => {})
+    void this.applyMic()
   }
 
   setMuted(muted: boolean) {
