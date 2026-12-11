@@ -120,6 +120,7 @@ export type WsEvent =
   | { type: 'message.created'; data: Message }
   | { type: 'message.updated'; data: Message }
   | { type: 'message.deleted'; data: { id: string; roomId: string } }
+  | { type: 'typing.started'; data: { roomId: string; userId: string } }
   | { type: 'voice.joined'; data: VoiceEvent }
   | { type: 'voice.left'; data: VoiceEvent }
   /** To me only: a manager moved me to another room's call. */

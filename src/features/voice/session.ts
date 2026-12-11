@@ -36,6 +36,7 @@ import {
   senderEncodings,
   sentScreen,
   snapFps,
+  type WatchQuality,
 } from './screenShare'
 
 export type VoiceStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting'
@@ -83,6 +84,8 @@ export type VoiceSnapshot = {
   screenMode: ScreenMode
   /** What of my screen is leaving this device right now, measured; null while nothing is. */
   sent: SentScreen | null
+  /** How other people's screens are received here: Full, or Light for a slow line. */
+  watchQuality: WatchQuality
   /** The browser blocked playback until the next click. */
   audioBlocked: boolean
   error: string | null
@@ -127,6 +130,8 @@ const LEVEL_TICK_MS = 50
 const LEVEL_SMOOTHING_MS = 80
 /** How often my own share is measured, and its mode re-applied if the shared window changed size. */
 const SCREEN_TICK_MS = 1000
+/** Larger than any screen: as a requested size it limits nothing (see `applyWatchQuality`). */
+const NO_CEILING = { width: 7680, height: 4320 }
 /**
  * How long a call that has just connected keeps the noise filter's model waiting. Joining turns
  * the page (the ring from Join voice), and the model's start is heavy: its files are read and
@@ -186,6 +191,7 @@ const IDLE: VoiceSnapshot = {
   screen: false,
   screenMode: 'smooth',
   sent: null,
+  watchQuality: 'full',
   audioBlocked: false,
   error: null,
   people: [],
@@ -203,6 +209,7 @@ class VoiceSession {
     ...IDLE,
     noiseSuppression: getSettings().noiseSuppression,
     screenMode: getSettings().screenMode,
+    watchQuality: getSettings().watchQuality,
   }
   private listeners = new Set<() => void>()
   private volumes = readVolumes(VOLUMES_KEY)
@@ -257,8 +264,8 @@ class VoiceSession {
 
   /** The state a call returns to when it ends: my own choices stay. */
   private idle(): VoiceSnapshot {
-    const { muted, deafened, noiseSuppression, screenMode } = this.snapshot
-    return { ...IDLE, muted, deafened, noiseSuppression, screenMode }
+    const { muted, deafened, noiseSuppression, screenMode, watchQuality } = this.snapshot
+    return { ...IDLE, muted, deafened, noiseSuppression, screenMode, watchQuality }
   }
 
   /** Re-reads what LiveKit knows: people, their mics and the screens being shared. */
@@ -372,9 +379,13 @@ class VoiceSession {
         this.sync()
       })
       .on(RoomEvent.ParticipantDisconnected, this.sync)
-      .on(RoomEvent.TrackSubscribed, (track, _publication, participant) => {
+      .on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
         if (track.kind === Track.Kind.Audio) this.attachAudio(track)
         this.applyVolume(participant)
+        // A screen that has just arrived is received the way this device watches screens. Full is
+        // how LiveKit starts, so only Light has anything to say.
+        if (publication.source === Track.Source.ScreenShare && this.snapshot.watchQuality === 'light')
+          this.applyWatchQuality()
         this.sync()
       })
       .on(RoomEvent.TrackUnsubscribed, (track) => {
@@ -709,6 +720,34 @@ class VoiceSession {
     await room.localParticipant.setScreenShareEnabled(true, capture, publish)
     await this.applyScreenMode()
     this.sync()
+  }
+
+  /** Full or Light: remembered on this device, and applied to the screens being watched now. */
+  setWatchQuality(quality: WatchQuality) {
+    if (quality === this.snapshot.watchQuality) return
+    updateSettings({ watchQuality: quality })
+    this.set({ watchQuality: quality })
+    this.applyWatchQuality()
+  }
+
+  /**
+   * Tells LiveKit the most each shared screen may be for this viewer. Light: the fallback layer
+   * and nothing above it. Once nobody watches the larger layer, the sharer's browser stops
+   * encoding it (dynacast). Full: no ceiling, so adaptive stream's own request (the size of the
+   * picture on this screen) stands again. LiveKit has no call that takes a ceiling back, and
+   * asking for its highest quality by name would send the largest layer to a small picture too;
+   * a size no screen reaches does it, because the smaller of the two requests is the one sent.
+   */
+  private applyWatchQuality() {
+    const room = this.room
+    const lk = this.lk
+    if (!room || !lk) return
+    const light = this.snapshot.watchQuality === 'light'
+    for (const participant of room.remoteParticipants.values()) {
+      const share = participant.getTrackPublication(lk.Track.Source.ScreenShare)
+      if (light) share?.setVideoQuality(lk.VideoQuality.LOW)
+      else share?.setVideoDimensions(NO_CEILING)
+    }
   }
 
   /** Smooth or Crisp: remembered on this device, and applied to a share that is already live. */

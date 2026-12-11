@@ -115,6 +115,8 @@ export const api = {
   },
   sendMessage: async (roomId: string, body: string) =>
     (await request<{ message: Message }>('POST', `/rooms/${roomId}/messages`, { body })).message,
+  /** "Is typing" for the others in the channel. */
+  typing: (roomId: string) => request<null>('POST', `/rooms/${roomId}/typing`),
 
   deleteMessage: (id: string) => request<{ ok: true }>('DELETE', `/messages/${id}`),
 

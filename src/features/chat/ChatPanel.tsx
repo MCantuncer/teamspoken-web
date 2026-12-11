@@ -8,6 +8,7 @@ import { canModerate } from '@/features/members/roles'
 import { Composer, LockedNotice } from './Composer'
 import { MessageList } from './MessageList'
 import { RoomMenu } from './RoomMenu'
+import { TypingLine } from './TypingLine'
 
 /** A chat-only room's mark, before its name: Discord's #, quiet, the size of the text. */
 export function RoomHash({ size = 16 }: { size?: number }) {
@@ -56,6 +57,7 @@ export function ChatBody({ channel, room }: { channel: MyChannel; room: Room }) 
   return (
     <>
       <MessageList room={room} members={members} myRole={channel.role} meId={meId} />
+      <TypingLine roomId={room.id} members={members} />
       {timedOutUntil ? (
         <LockedNotice until={timedOutUntil} />
       ) : room.chatEnabled || canModerate(channel.role) ? (

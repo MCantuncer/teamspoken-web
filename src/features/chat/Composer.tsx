@@ -5,6 +5,7 @@ import { useSendMessage } from '@/api/queries'
 import { Icon } from '@/components/Icon'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { formatTime } from '@/lib/format'
+import { resetTyping, sendTyping } from '@/realtime/typing'
 import { EmojiSuggestions, optionId } from './emoji/EmojiSuggestions'
 import { exactEmoji, findQuery, type Match, searchEmoji } from './emoji/search'
 import { useEmojiList } from './emoji/useEmojiList'
@@ -88,6 +89,8 @@ export function Composer({
   }
 
   const onChange = (value: string, at: number, typed: string | null) => {
+    // Writing (not emptying the field) tells the others, a beat every few seconds.
+    if (value.trim() && value !== body) sendTyping(roomId)
     setDismissed((start) => (start !== null && findQuery(value, at)?.start === start ? start : null))
     // A closing colon on a known code turns it into its emoji, as Discord does.
     if (typed === ':' && emoji && value[at - 1] === ':') {
@@ -107,6 +110,7 @@ export function Composer({
     event?.preventDefault()
     const text = body.trim()
     if (!text || text.length > MAX) return
+    resetTyping()
     setBody('')
     requestAnimationFrame(fit)
     send.mutate(text, {
