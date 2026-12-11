@@ -26,6 +26,9 @@ export const api = {
   checkInvite: (invite: string) => request<InviteCheck>('GET', `/invites/${code(invite)}`),
   join: (invite: string, body: { nickname: string; email: string; password: string }) =>
     request<{ user: User; channel: MyChannel }>('POST', '/auth/join', { code: invite, ...body }),
+  /** An account with no invite: it starts in no channel. */
+  signUp: async (body: { nickname: string; email: string; password: string }) =>
+    (await request<{ user: User }>('POST', '/auth/sign-up', body)).user,
   login: async (email: string, password: string) =>
     (await request<{ user: User }>('POST', '/auth/login', { email, password })).user,
   /** Mails a reset link if the email has an account; answers the same either way. */

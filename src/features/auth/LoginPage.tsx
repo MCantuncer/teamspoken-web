@@ -6,7 +6,7 @@ import { api } from '@/api/endpoints'
 import { keys, useMe } from '@/api/queries'
 import { fieldClass } from '@/components/Dialog'
 import { GlassButton } from '@/components/liquid-glass'
-import { CenteredCard, FormProblem, primaryButton, textAction } from './CenteredCard'
+import { CenteredCard, FormProblem, inlineLink, primaryButton, textAction } from './CenteredCard'
 import { describeAuthError } from './errors'
 import { PasswordInput } from './PasswordInput'
 
@@ -14,7 +14,7 @@ import { PasswordInput } from './PasswordInput'
 export const safeNext = (next: string | null) =>
   next?.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : '/'
 
-/** `/login`: email and password, from any device. Accounts are made only through an invite. */
+/** `/login`: email and password, from any device. New people sign up, or join with an invite. */
 export function LoginPage() {
   const navigate = useNavigate()
   const client = useQueryClient()
@@ -57,6 +57,7 @@ export function LoginPage() {
             ? 'Wrong email or password.'
             : describeAuthError(login.error)
           : null
+  const signUp = `/sign-up${next === '/' ? '' : `?next=${encodeURIComponent(next)}`}`
   const forgot = `/forgot-password${email.trim() ? `?email=${encodeURIComponent(email.trim())}` : ''}`
 
   return (
@@ -107,7 +108,12 @@ export function LoginPage() {
         <Link to={forgot} className={textAction}>
           Forgot password?
         </Link>
-        <span className="text-(--ts-text-3)">New? Use your invite link.</span>
+        <span className="text-(--ts-text-3)">
+          New to Speik?{' '}
+          <Link to={signUp} className={inlineLink} data-inline-link>
+            Create an account
+          </Link>
+        </span>
       </div>
     </CenteredCard>
   )

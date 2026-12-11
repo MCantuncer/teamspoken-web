@@ -268,7 +268,7 @@ async function main() {
   try {
     console.log('Seeding…')
     const data = await seed(stack)
-    const { alex, sam, jo, jon, maya, friday, weekend, rooms } = data
+    const { alex, sam, jo, robin, jon, maya, friday, weekend, rooms } = data
     const browser = await chromium.launch()
     const url = (path) => `${stack.web}${path}`
 
@@ -390,6 +390,39 @@ async function main() {
           // Off the button: the glass swells under the pointer, which is not the layout.
           await page.mouse.move(0, 0)
           await settle(page, 900)
+        },
+      })
+      // Open sign-up, with no invite: the form, a server error, and where the new account lands.
+      await screen('sign up', viewport, { path: '/sign-up' })
+      await screen('sign up (nickname taken)', viewport, {
+        path: '/sign-up',
+        setup: async (page) => {
+          await page.getByPlaceholder('Your nickname').fill('Alex')
+          await page.getByPlaceholder('Email').fill('someone.new@example.com')
+          await page.getByPlaceholder(/^Password/).fill('a strong password')
+          await page.getByRole('button', { name: 'Show password' }).click()
+          await page.getByRole('button', { name: 'Create account' }).click()
+          await page.getByText('That nickname is taken. Try another.').waitFor({ timeout: 5000 })
+          // Off the button: the glass swells under the pointer, which is not the layout.
+          await page.mouse.move(0, 0)
+          await settle(page, 900)
+        },
+      })
+      await screen('not in a channel (new account)', viewport, {
+        who: robin,
+        path: '/',
+        setup: async (page) => {
+          await page.getByText('You’re not in a channel').waitFor({ timeout: 10000 })
+        },
+      })
+      await screen('add channel dialog (email not confirmed)', viewport, {
+        who: robin,
+        path: '/',
+        setup: async (page) => {
+          await page.getByRole('button', { name: 'Add a channel' }).click()
+          await page.getByText('Confirm your email first.', { exact: false }).waitFor({ timeout: 5000 })
+          await settle(page)
+          return '[role=dialog]:not([aria-label="Channels and rooms"])'
         },
       })
       await screen('forgot password', viewport, { path: '/forgot-password?email=alex%40example.com' })
