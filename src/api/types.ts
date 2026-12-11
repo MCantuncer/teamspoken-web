@@ -3,7 +3,8 @@
  * ("Payload details"). Times are ISO 8601 strings, colours `#rrggbb`.
  */
 
-export type Role = 'owner' | 'admin' | 'member'
+/** Channel roles, highest first: each moderates only the roles below it. */
+export type Role = 'owner' | 'admin' | 'manager' | 'member'
 
 export type User = {
   id: string
@@ -13,7 +14,13 @@ export type User = {
 }
 
 /** My login. Accounts made before emails have no email nor password until they add them. */
-export type Account = { email: string | null; emailVerified: boolean; hasPassword: boolean }
+export type Account = {
+  email: string | null
+  emailVerified: boolean
+  hasPassword: boolean
+  /** Runs the whole site: the Admin page. */
+  siteAdmin: boolean
+}
 
 /** The signed-in user; `account` is unknown (left out) right after a login, until `/me` is read again. */
 export type Me = User & { account?: Account }
@@ -31,7 +38,26 @@ export type Channel = {
 /** A channel I am in, with my role there. */
 export type MyChannel = Channel & { role: Role }
 
-export type Member = User & { role: Role; joinedAt: string; online: boolean }
+/**
+ * `voiceMuted`: a manager closed their mic in the channel's calls. `timedOutUntil`: they may only
+ * read and listen until then; null when no time-out is running.
+ */
+export type Member = User & {
+  role: Role
+  joinedAt: string
+  online: boolean
+  voiceMuted: boolean
+  timedOutUntil: string | null
+}
+
+/** An account as the Admin page lists it. */
+export type AdminUser = User & {
+  email: string | null
+  emailVerified: boolean
+  siteAdmin: boolean
+  channels: number
+  online: boolean
+}
 
 export type Room = {
   id: string
@@ -96,6 +122,11 @@ export type WsEvent =
   | { type: 'message.deleted'; data: { id: string; roomId: string } }
   | { type: 'voice.joined'; data: VoiceEvent }
   | { type: 'voice.left'; data: VoiceEvent }
+  /** To me only: a manager moved me to another room's call. */
+  | { type: 'voice.moved'; data: { channelId: string; roomId: string; by: string } }
+  /** To me only: a manager stopped my screen share. */
+  | { type: 'share.stopped'; data: { channelId: string; roomId: string; by: string } }
   | { type: 'user.updated'; data: User }
+  | { type: 'account.updated'; data: { siteAdmin: boolean } }
   | { type: 'presence.online'; data: { userId: string } }
   | { type: 'presence.offline'; data: { userId: string } }

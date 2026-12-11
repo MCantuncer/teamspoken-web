@@ -1,6 +1,7 @@
 import { request } from './client'
 import type {
   Account,
+  AdminUser,
   CreatedInvite,
   Invite,
   InviteCheck,
@@ -16,6 +17,8 @@ import type {
 } from './types'
 
 const code = (value: string) => encodeURIComponent(value)
+
+export type TimeOutMinutes = 10 | 60 | 1440
 
 /** Every route of the API v1 the app uses, typed. */
 export const api = {
@@ -71,6 +74,22 @@ export const api = {
   removeMember: (channelId: string, userId: string) =>
     request<{ ok: true }>('DELETE', `/channels/${channelId}/members/${userId}`),
 
+  // Moderation (managers and up, on people ranked below them)
+  muteMember: async (channelId: string, userId: string, muted: boolean) =>
+    (await request<{ member: Member }>('POST', `/channels/${channelId}/members/${userId}/mute`, { muted }))
+      .member,
+  /** 10, 60 or 1440 minutes; null ends a time-out early. */
+  timeOutMember: async (channelId: string, userId: string, minutes: TimeOutMinutes | null) =>
+    (
+      await request<{ member: Member }>('POST', `/channels/${channelId}/members/${userId}/time-out`, {
+        minutes,
+      })
+    ).member,
+  stopShare: (channelId: string, userId: string) =>
+    request<{ ok: true }>('POST', `/channels/${channelId}/members/${userId}/stop-share`),
+  moveMember: (channelId: string, userId: string, roomId: string) =>
+    request<{ ok: true }>('POST', `/channels/${channelId}/members/${userId}/move`, { roomId }),
+
   // Invites
   createInvite: (channelId: string, options: { maxUses?: number; expiresInHours?: number } = {}) =>
     request<CreatedInvite>('POST', `/channels/${channelId}/invites`, options),
@@ -96,6 +115,16 @@ export const api = {
   },
   sendMessage: async (roomId: string, body: string) =>
     (await request<{ message: Message }>('POST', `/rooms/${roomId}/messages`, { body })).message,
+
+  deleteMessage: (id: string) => request<{ ok: true }>('DELETE', `/messages/${id}`),
+
+  // Site admin
+  adminUsers: async () => (await request<{ users: AdminUser[] }>('GET', '/admin/users')).users,
+  setSiteAdmin: async (userId: string, siteAdmin: boolean) =>
+    (await request<{ user: AdminUser }>('PATCH', `/admin/users/${userId}`, { siteAdmin })).user,
+  signInLink: (userId: string) =>
+    request<{ url: string; expiresAt: string }>('POST', `/admin/users/${userId}/sign-in-link`),
+  removeAccount: (userId: string) => request<{ ok: true }>('DELETE', `/admin/users/${userId}`),
 
   // Voice
   voiceToken: (roomId: string) => request<VoiceToken>('POST', `/rooms/${roomId}/voice-token`),

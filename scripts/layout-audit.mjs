@@ -208,7 +208,7 @@ async function main() {
   try {
     console.log('Seeding…')
     const data = await seed(stack)
-    const { alex, sam, jo, maya, friday, weekend, rooms } = data
+    const { alex, sam, jo, jon, maya, friday, weekend, rooms } = data
     const browser = await chromium.launch()
     const url = (path) => `${stack.web}${path}`
 
@@ -505,6 +505,100 @@ async function main() {
           await page.getByRole('menuitem', { name: 'Members' }).click()
           await settle(page)
           await page.getByRole('button', { name: 'Options for Leo' }).click()
+          await settle(page, 400)
+          return '[role=menu]'
+        },
+      })
+      // Roles and moderation. Sam is a manager, Priya muted, Jon timed out; Alex is the site admin.
+      const openMembers = async (page) => {
+        if (phone) {
+          await page.getByRole('button', { name: /Channels and rooms/ }).click()
+          await settle(page, 400)
+        }
+        await page.getByRole('button', { name: 'Channel options' }).click()
+        await page.getByRole('menuitem', { name: 'Members' }).click()
+        await settle(page)
+      }
+      await screen('mod: member options (manager)', viewport, {
+        who: sam,
+        path: roomPath(friday, rooms.gameNight),
+        check: { hover: [menuItems] },
+        setup: async (page) => {
+          await openMembers(page)
+          await page.getByRole('button', { name: 'Options for Leo' }).click()
+          await settle(page, 400)
+          return '[role=menu]'
+        },
+      })
+      for (const [label, item] of [
+        ['mod: time out dialog', 'Time out'],
+        ['mod: move dialog', 'Move to'],
+      ]) {
+        await screen(label, viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          setup: async (page) => {
+            await openMembers(page)
+            await page.getByRole('button', { name: 'Options for Leo' }).click()
+            await settle(page, 400)
+            await page.getByRole('menuitem', { name: item }).click()
+            await settle(page)
+            return '[data-choice]'
+          },
+        })
+      }
+      await screen('mod: timed out (chat)', viewport, {
+        who: jon,
+        path: roomPath(friday, rooms.lounge),
+        check: { headers },
+      })
+      await screen('mod: member list hover', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.news),
+        check: { headers, hover: ['[aria-label="Options for Leo"]'] },
+        setup: async (page) => {
+          await page.getByRole('button', { name: 'Show members' }).first().click()
+          await page.getByRole('heading', { name: /Online/ }).waitFor({ timeout: 5000 })
+          await page.getByText('Leo', { exact: true }).last().hover()
+          await settle(page, 300)
+        },
+      })
+      await screen('mod: delete message hover', viewport, {
+        who: sam,
+        path: roomPath(friday, rooms.gameNight),
+        check: { headers },
+        setup: async (page) => {
+          if (phone) return
+          await page.getByText('got it').hover()
+          await settle(page, 300)
+        },
+      })
+      await screen('mod: profile menu', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { hover: [menuItems] },
+        setup: async (page) => {
+          if (phone) {
+            await page.getByRole('button', { name: /Channels and rooms/ }).click()
+            await settle(page, 400)
+          }
+          await page.getByRole('button', { name: /profile menu/ }).click()
+          await settle(page, 400)
+          return '[role=menu]'
+        },
+      })
+      await screen('mod: admin page', viewport, {
+        who: alex,
+        path: '/admin',
+        check: { headers },
+        shot: phone ? 'admin-phone.png' : 'admin.png',
+      })
+      await screen('mod: admin options', viewport, {
+        who: alex,
+        path: '/admin',
+        check: { hover: [menuItems] },
+        setup: async (page) => {
+          await page.getByRole('button', { name: 'Options for Maya' }).click()
           await settle(page, 400)
           return '[role=menu]'
         },
