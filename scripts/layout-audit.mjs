@@ -357,7 +357,7 @@ async function main() {
       await screen('long names and messages', viewport, {
         who: alex,
         path: roomPath(weekend, rooms.longRoom),
-        check: { headers, hover: phone ? [] : [sidebarRows] },
+        check: { headers, hover: phone ? [] : [sidebarRows, '[role=log] a[href]'] },
       })
       await screen('channel with no rooms', viewport, {
         who: data.leo,
@@ -391,6 +391,20 @@ async function main() {
           await page.getByRole('button', { name: 'Channel options' }).click()
           await settle(page, 400)
           return '[role=menu]'
+        },
+      })
+      await screen('emoji suggestions', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { hover: phone ? [] : ['[role=option]'] },
+        setup: async (page) => {
+          const field = page.getByRole('combobox', { name: /^Message / })
+          await field.click()
+          await field.pressSequentially('nice :smi')
+          await page.getByRole('listbox', { name: 'Emoji' }).waitFor({ timeout: 5000 })
+          await field.press('ArrowDown')
+          await settle(page, 300)
+          return '.ts-suggest'
         },
       })
       await screen('room menu', viewport, {

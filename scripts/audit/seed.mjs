@@ -160,6 +160,9 @@ export async function seed({ api, ownerInviteCode, webhook }) {
   await maya.post(`/rooms/${longRoom.id}/messages`, { body: longBodies[1] })
   await bart.post(`/rooms/${longRoom.id}/messages`, { body: longBodies[2] })
   await leo.post(`/rooms/${longRoom.id}/messages`, { body: longBodies[3] })
+  await maya.post(`/rooms/${longRoom.id}/messages`, {
+    body: 'Rules are at https://example.com/rules (read them before Saturday).',
+  })
   await voiceEvent(api, webhook, 'participant_joined', longRoom.id, bart.user.id)
   await voiceEvent(api, webhook, 'participant_joined', longRoom.id, maya.user.id)
 
