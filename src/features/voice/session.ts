@@ -40,6 +40,8 @@ import {
   senderEncodings,
   sentScreen,
   snapFps,
+  softwareCpuBound,
+  topFramerate,
   type WatchQuality,
   watchRequest,
 } from './screenShare'
@@ -152,6 +154,8 @@ const STREAM_FADE_TICK_MS = 40
 const STREAM_FADE_WAIT_MS = 3000
 /** How often my own share is measured, and its mode re-applied if the shared window changed size. */
 const SCREEN_TICK_MS = 1000
+/** Ticks in a row a software encoder must be short of CPU before Smooth is held to 30 frames. */
+const SLOW_ENCODER_TICKS = 3
 /** Larger than any screen: as a requested size it limits nothing (see `applyWatchQuality`). */
 const NO_CEILING = { width: 7680, height: 4320 }
 /** How far apart a stream's counters are read for the console's numbers (see streamNumbers.ts). */
@@ -276,7 +280,10 @@ class VoiceSession {
   private h264: EncoderAnswer = null
   private screenTimer: ReturnType<typeof setInterval> | undefined
   /** The mode and source height the sender's parameters were last set for. */
-  private screenApplied: { mode: ScreenMode; width: number; height: number } | null = null
+  private screenApplied: { mode: ScreenMode; width: number; height: number; slow: boolean } | null = null
+  /** The share's encoder is software and ran out of CPU: Smooth is held to 30 until it ends. */
+  private slowEncoder = false
+  private slowEncoderTicks = 0
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
@@ -906,12 +913,18 @@ class VoiceSession {
       const sender = track.sender
       if (!sender) return
       const parameters = sender.getParameters()
-      const next = senderEncodings(mode, { width, height }, parameters.encodings.length)
+      const slow = this.slowEncoder
+      const next = senderEncodings(
+        mode,
+        { width, height },
+        parameters.encodings.length,
+        topFramerate(mode, slow),
+      )
       parameters.encodings.forEach((encoding, index) => {
         Object.assign(encoding, next[index])
       })
       await sender.setParameters(parameters)
-      this.screenApplied = { mode, width, height }
+      this.screenApplied = { mode, width, height, slow }
     } catch {
       // The sender was busy with a change of LiveKit's own: the next tick tries again.
     }
@@ -927,6 +940,8 @@ class VoiceSession {
       clearInterval(this.screenTimer)
       this.screenTimer = undefined
       this.screenApplied = null
+      this.slowEncoder = false
+      this.slowEncoderTicks = 0
       return
     }
     if (this.screenTimer !== undefined) return
@@ -938,7 +953,12 @@ class VoiceSession {
     if (!track) return
     const { width = 0, height = 0 } = track.mediaStreamTrack.getSettings()
     const applied = this.screenApplied
-    if (applied?.mode !== this.snapshot.screenMode || applied.width !== width || applied.height !== height)
+    if (
+      applied?.mode !== this.snapshot.screenMode ||
+      applied.width !== width ||
+      applied.height !== height ||
+      applied.slow !== this.slowEncoder
+    )
       await this.applyScreenMode()
     const reports: OutboundVideo[] = []
     try {
@@ -950,11 +970,25 @@ class VoiceSession {
       return
     }
     if (this.screenTrack() !== track) return
+    this.noteSlowEncoder(reports)
     const sent = sentScreen(reports)
     const next = sent && { ...sent, fps: sent.fps ? snapFps(sent.fps) : null }
     const previous = this.snapshot.sent
     if (previous?.width !== next?.width || previous?.height !== next?.height || previous?.fps !== next?.fps)
       this.set({ sent: next })
+  }
+
+  /**
+   * Holds Smooth to 30 frames once the encoder has been software and short of CPU for a few
+   * seconds in a row, so the picture keeps its full size (`topFramerate`). It stays so until the
+   * share ends: let back up to 60, the same CPU would run out again and the size would drop.
+   */
+  private noteSlowEncoder(reports: OutboundVideo[]) {
+    if (this.slowEncoder) return
+    this.slowEncoderTicks = softwareCpuBound(reports) ? this.slowEncoderTicks + 1 : 0
+    if (this.slowEncoderTicks < SLOW_ENCODER_TICKS) return
+    this.slowEncoder = true
+    void this.applyScreenMode()
   }
 
   /**
@@ -979,8 +1013,9 @@ class VoiceSession {
       h264OnThisDevice: describeEncoder(this.h264),
       hint: track.mediaStreamTrack.contentHint,
       capture: `${width ?? 0}x${height ?? 0}, up to ${Math.round(frameRate ?? 0)} fps`,
+      topFps: topFramerate(mode, this.slowEncoder),
       ...share,
-      reading: readShare({ layers, ...share }, SCREEN_PROFILES[mode].top.maxFramerate),
+      reading: readShare({ layers, ...share }, topFramerate(mode, this.slowEncoder)),
       layers,
     }
   }
