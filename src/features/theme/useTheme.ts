@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { getSettings, updateSettings, useSettings } from '@/features/settings/settingsStore'
-import { dayOf } from './calendar'
+import { dayOf, type Occasion, occasionOn } from './calendar'
 import { THEMES, type Theme, type ThemeId } from './themes'
 
 /**
@@ -13,6 +13,13 @@ export function useTheme(): Theme {
   const today = useToday()
   if (dayTheme && today <= dayTheme.until) return THEMES[dayTheme.theme]
   return THEMES[theme]
+}
+
+/** Today's special day, while its own theme is the one in use. */
+export function useDayOccasion(theme: Theme): Occasion | null {
+  const today = useToday()
+  const occasion = occasionOn(new Date(`${today}T12:00`))
+  return occasion && occasion.theme === theme.id ? occasion : null
 }
 
 /** Picks a theme in Settings. It also ends a special day's theme taken for the day. */
