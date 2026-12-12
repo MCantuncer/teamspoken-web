@@ -1147,9 +1147,10 @@ async function main() {
         await page.evaluate(() => window.demoCall.speak('Maya'))
         await settle(page, 1500)
       }
-      // Joining: the droplet's ring copies the page into a picture while it turns. Every letter on
-      // a portrait must keep the page's font there (an SVG letter fell back to a serif in that
-      // copy), so letters are HTML text in Geist, and the frame mid-turn is kept in the gallery.
+      // Joining: the droplet's ring copies the page into a picture while it turns, and shows it
+      // until the call has joined. A portrait must look the same in that copy: its letter is a
+      // picture (copied text loses its font or its glass) and its corners are in px (the copy
+      // reads a % corner as px). The frame mid-turn is kept in the gallery.
       await screen('joining a call', viewport, {
         who: alex,
         path: roomPath(friday, rooms.gameNight),
@@ -1163,10 +1164,11 @@ async function main() {
           const wrong = await page.evaluate(() => {
             const tiles = [...document.querySelectorAll('.ts-tile')]
             if (tiles.some((tile) => tile.querySelector('svg text'))) return 'a portrait letter is SVG text'
-            const letter = tiles.map((tile) => tile.querySelector('.ts-letter')).find(Boolean)
-            if (!letter) return 'no portrait letter on the page'
-            const family = getComputedStyle(letter).fontFamily
-            return /Geist/.test(family) ? null : `a portrait letter is set in ${family}`
+            // The letter is a picture (copied as it is); text only until that is drawn, in Geist.
+            if (!tiles.length) return 'no portrait on the page'
+            if (tiles.some((tile) => !tile.querySelector('.ts-letter-image'))) return 'a portrait letter is not a picture'
+            const corner = getComputedStyle(tiles[0]).borderTopLeftRadius
+            return corner.endsWith('px') ? null : `a portrait's corner is ${corner}, not px (the page copy reads px)`
           })
           if (wrong) throw new Error(wrong)
           await page.getByRole('button', { name: 'Leave call' }).waitFor({ timeout: 15000 })
