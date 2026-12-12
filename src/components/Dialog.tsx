@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react'
+import { Children, type ComponentProps, type ReactNode } from 'react'
 import {
   type createConfirm,
   GlassDialog,
@@ -50,9 +50,18 @@ export function DialogContent(props: ComponentProps<typeof GlassDialogContent>) 
   )
 }
 
-/** The answers' row: 8 px further from the content than the content's own 16 px gaps. */
+/**
+ * The answers' row: 8 px further from the content than the content's own 16 px gaps. Two answers
+ * share the row; one alone (Done, Close) stands centred at its own width, never stretched across.
+ */
 export function DialogFooter(props: ComponentProps<typeof GlassDialogFooter>) {
-  return <GlassDialogFooter {...props} className={`!mt-2 ${props.className ?? ''}`} />
+  const alone = Children.toArray(props.children).length === 1
+  return (
+    <GlassDialogFooter
+      {...props}
+      className={`!mt-2 ${alone ? 'justify-center [&>*]:!grow-0 [&>*]:!basis-auto [&>*]:min-w-32 [&>*]:!px-8' : ''} ${props.className ?? ''}`}
+    />
+  )
 }
 
 const answer = '!h-10 !text-[13px] !font-medium'
@@ -65,6 +74,13 @@ export function DialogMain(props: ComponentProps<typeof GlassDialogClose>) {
 export function DialogCancel(props: ComponentProps<typeof GlassDialogClose>) {
   return <GlassDialogClose {...props} className={`${answer} ${props.className ?? ''}`} />
 }
+
+/**
+ * A button inside a dialog's list (Change key, Show names): solid and quiet, the account fields'
+ * Save. Not the kit's glass, which bends whatever is behind the dialog into its face.
+ */
+export const listButton =
+  'h-10 shrink-0 cursor-pointer rounded-full bg-white/10 px-4 text-[13px] font-medium text-(--ts-text) outline-none transition-[background-color,scale] duration-150 hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-(--ts-accent) active:scale-[0.97]'
 
 /** A one-line field: a 40 px capsule, the shape of the buttons it always sits with. */
 export const fieldClass =

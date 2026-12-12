@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react'
-import { DialogContent, DialogDescription, DialogFooter, DialogMain, DialogTitle } from '@/components/Dialog'
+import {
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogMain,
+  DialogTitle,
+  listButton,
+} from '@/components/Dialog'
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassDialog } from '@/components/liquid-glass/glass-dialog'
 import { useShell } from '@/features/shell/shellContext'
@@ -41,9 +48,9 @@ export function ShortcutsSetting() {
           Keys for your mic, deafen and shared screens.
         </span>
       </span>
-      <GlassButton className="shrink-0 !text-[13px] !font-medium" onClick={openShortcuts}>
+      <button type="button" className={listButton} onClick={openShortcuts}>
         Change keys
-      </GlassButton>
+      </button>
     </div>
   )
 }

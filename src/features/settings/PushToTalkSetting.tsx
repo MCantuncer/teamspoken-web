@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { GlassButton } from '@/components/liquid-glass'
+import { listButton } from '@/components/Dialog'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { useTheme } from '@/features/theme/useTheme'
 import { keyLabel, updateSettings, useSettings } from './settingsStore'
@@ -50,13 +50,14 @@ export function PushToTalkSetting() {
               {keyLabel(pushToTalkKey)}
             </kbd>
           </span>
-          <GlassButton
+          <button
+            type="button"
             aria-describedby="ptt-key"
-            className="!text-[13px] !font-medium"
+            className={listButton}
             onClick={() => setListening(true)}
           >
             {listening ? 'Press a key…' : 'Change key'}
-          </GlassButton>
+          </button>
         </div>
       )}
     </div>
