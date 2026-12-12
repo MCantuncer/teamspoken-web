@@ -1,5 +1,6 @@
 import {
   Cancel01Icon,
+  Clock01Icon,
   HourglassIcon,
   ImageAdd01Icon,
   Mic01Icon,
@@ -10,13 +11,14 @@ import {
   type ClipboardEvent,
   type FormEvent,
   type KeyboardEvent,
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react'
-import { errorCode } from '@/api/client'
+import { ApiError, errorCode } from '@/api/client'
 import { api } from '@/api/endpoints'
 import { useFeatures, useSendMessage } from '@/api/queries'
 import { Icon } from '@/components/Icon'
@@ -59,11 +61,14 @@ export function Composer({
   roomId,
   roomName,
   adminOnly,
+  slowMode = 0,
   dropping = false,
 }: {
   roomId: string
   roomName: string
   adminOnly: boolean
+  /** The channel's slow mode in seconds, for me (0: off, or I am a manager or up). */
+  slowMode?: number
   /** Files are being dragged over the chat: the field says where they go. */
   dropping?: boolean
 }) {
@@ -81,8 +86,10 @@ export function Composer({
         durationMs: recording.durationMs,
       })
       await send.mutateAsync({ body: '', fileId: file.id })
+      slow.sent()
     } catch (error) {
-      toast.error('Voice message not sent', { description: uploadError(error) })
+      slow.refused(error)
+      toast.error('Voice message not sent', { description: sendError(error) })
     } finally {
       setSendingVoice(false)
       viewOf(field.current).requestAnimationFrame(() => field.current?.focus())
@@ -94,6 +101,7 @@ export function Composer({
   /** Why the last message was not sent, in the chat's own window (the app's toasts do not reach it). */
   const [failed, setFailed] = useState<string | null>(null)
   const send = useSendMessage(roomId)
+  const slow = useSlowMode(roomId, slowMode)
   const [caret, setCaret] = useState(0)
   const [focused, setFocused] = useState(false)
   /** The highlighted suggestion, for the query it was moved in; a new query starts at the top. */
@@ -170,6 +178,8 @@ export function Composer({
     if (pending?.status === 'uploading') return
     const file = readyFile(roomId)
     if ((!text && !file) || text.length > MAX) return
+    // Slow mode: the words stay in the field until the wait is over.
+    if (slow.left > 0) return
     // A second Enter while the image is on its way would send it twice.
     if (file && send.isPending) return
     resetTyping()
@@ -180,22 +190,16 @@ export function Composer({
       { body: text, fileId: file?.id },
       {
         onSuccess: () => {
+          slow.sent()
           if (file && readyFile(roomId)?.id === file.id) sentPending(roomId)
         },
         onError: (error) => {
           // Give the words back so nothing is lost.
           setBody((current) => current || text)
           viewOf(field.current).requestAnimationFrame(fit)
-          const reason =
-            errorCode(error) === 'chat_disabled'
-              ? 'Chat is off in this room.'
-              : errorCode(error) === 'timed_out'
-                ? 'You’re timed out for now.'
-                : errorCode(error) === 'on_hold'
-                  ? 'Your account is on hold while a report is reviewed.'
-                  : errorCode(error) === 'new_account_slow_down'
-                    ? 'New accounts can send 10 messages a minute. Try again in a moment.'
-                    : uploadError(error)
+          // Slow mode's wait shows over the field; no toast for it.
+          if (slow.refused(error)) return
+          const reason = sendError(error)
           if (viewOf(field.current) === window) toast.error('Message not sent', { description: reason })
           else setFailed(reason)
         },
@@ -259,6 +263,19 @@ export function Composer({
 
   return (
     <form className="relative mt-2 shrink-0" onSubmit={submit}>
+      {slow.left > 0 && !recording && (
+        <p
+          data-slow-mode
+          className="mb-2 flex h-5 items-center gap-1.5 text-[13px] leading-5 text-(--ts-text-2)"
+        >
+          <Icon icon={Clock01Icon} size={14} />
+          <span>
+            Slow mode<span aria-hidden> · </span>
+            <span className="sr-only">, </span>
+            <span className="tabular-nums">{waitLabel(slow.left)}</span>
+          </span>
+        </p>
+      )}
       {pending && !recording && <PendingImage pending={pending} onRemove={() => removePending(roomId)} />}
       {recording ? (
         <RecordingBar
@@ -509,4 +526,58 @@ function RecordingBar({
       </button>
     </div>
   )
+}
+
+/** Why a message did not go, in words. */
+function sendError(error: unknown) {
+  switch (errorCode(error)) {
+    case 'chat_disabled':
+      return 'Chat is off in this room.'
+    case 'timed_out':
+      return 'You’re timed out for now.'
+    case 'on_hold':
+      return 'Your account is on hold while a report is reviewed.'
+    case 'new_account_slow_down':
+      return 'New accounts can send 10 messages a minute. Try again in a moment.'
+    default:
+      return uploadError(error)
+  }
+}
+
+/** "24 s", "1:05". */
+const waitLabel = (seconds: number) =>
+  seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+
+/** When each room's wait ends (ms), kept across a room switch so leaving and coming back does not skip it. */
+const waits = new Map<string, number>()
+
+/**
+ * Slow mode for the composer: after each message, `left` counts the seconds down to the next one.
+ * A refusal from the server (another tab sent first) starts the count from what it says.
+ */
+function useSlowMode(roomId: string, seconds: number) {
+  const [now, setNow] = useState(() => Date.now())
+  const until = seconds > 0 ? (waits.get(roomId) ?? 0) : 0
+  const left = Math.max(0, Math.ceil((until - now) / 1000))
+  useEffect(() => {
+    if (left <= 0) return
+    const timer = setInterval(() => setNow(Date.now()), 250)
+    return () => clearInterval(timer)
+  }, [left])
+  return {
+    left,
+    sent: () => {
+      if (seconds <= 0) return
+      waits.set(roomId, Date.now() + seconds * 1000)
+      setNow(Date.now())
+    },
+    /** True when the server refused for slow mode (the wait is then shown). */
+    refused: (error: unknown) => {
+      if (errorCode(error) !== 'slow_mode') return false
+      const after = error instanceof ApiError && error.retryAfter ? error.retryAfter : seconds
+      waits.set(roomId, Date.now() + after * 1000)
+      setNow(Date.now())
+      return true
+    },
+  }
 }

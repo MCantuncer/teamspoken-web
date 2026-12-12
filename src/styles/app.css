@@ -712,3 +712,13 @@
   margin: 2px 2px 0 0;
   vertical-align: bottom;
 }
+
+/* A channel's initials over its tile: two or three letters, set smaller than a person's one. */
+.ts-letter.ts-letters-2 {
+  font-size: 34cqw;
+  letter-spacing: -0.01em;
+}
+.ts-letter.ts-letters-3 {
+  font-size: 27cqw;
+  letter-spacing: -0.02em;
+}

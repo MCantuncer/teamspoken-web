@@ -3,8 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, errorCode } from '@/api/client'
 import { api } from '@/api/endpoints'
 import { keys, upsertChannel, useMe } from '@/api/queries'
+import { ChannelTile } from '@/components/ChannelTile'
 import { GlassButton } from '@/components/liquid-glass'
-import { markClass } from '@/features/dock/ChannelMark'
 import { CenteredCard, inlineLink, primaryButton } from './CenteredCard'
 import { type NewAccount, NewAccountForm } from './NewAccountForm'
 
@@ -71,9 +71,7 @@ export function InvitePage() {
   const channel = invite.data.channel
   const lead = (
     <div className="flex items-center gap-3">
-      <span aria-hidden className={markClass(true)}>
-        {channel.initials}
-      </span>
+      <ChannelTile channel={{ ...channel, id: channel.id ?? code }} size={40} />
       <span className="text-[13px] text-(--ts-text-2)">You’re invited</span>
     </div>
   )

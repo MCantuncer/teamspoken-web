@@ -104,7 +104,13 @@ export function ChatContents({ channel, room }: { channel: MyChannel; room: Room
       ) : timedOutUntil ? (
         <LockedNotice until={timedOutUntil} />
       ) : canWrite ? (
-        <Composer roomId={room.id} roomName={room.name} adminOnly={!room.chatEnabled} dropping={dropping} />
+        <Composer
+          roomId={room.id}
+          roomName={room.name}
+          adminOnly={!room.chatEnabled}
+          slowMode={canModerate(channel.role) ? 0 : channel.slowModeSeconds}
+          dropping={dropping}
+        />
       ) : (
         <LockedNotice />
       )}

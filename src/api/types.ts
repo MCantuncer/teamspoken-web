@@ -34,8 +34,16 @@ export type Channel = {
   initials: string
   customInitials: boolean
   color: string
+  /** The channel's own icon; null shows its colour tile. Changes with every upload. */
+  iconUrl: string | null
+  /** Who may make invite links: admins and the owner, or every member. */
+  invitePolicy: InvitePolicy
+  /** Seconds a member waits between messages in a room; 0 is off. Managers and up never wait. */
+  slowModeSeconds: number
   createdAt: string
 }
+
+export type InvitePolicy = 'admins' | 'everyone'
 
 /** A channel I am in, with my role there. */
 export type MyChannel = Channel & { role: Role }
@@ -134,7 +142,7 @@ export type Features = { files: boolean; maxBytes: { image: number; audio: numbe
 export type MessagePage = { messages: Message[]; hasMore: boolean }
 
 export type InviteCheck =
-  | { valid: true; channel: Pick<Channel, 'name' | 'initials' | 'color'> }
+  | { valid: true; channel: Pick<Channel, 'name' | 'initials' | 'color' | 'iconUrl'> & { id?: string } }
   | { valid: false; channel: null }
 
 export type Invite = {

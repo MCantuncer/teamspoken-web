@@ -3,12 +3,13 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import type { KeyboardEvent, MouseEvent } from 'react'
 import { Link } from 'react-router'
 import type { Channel } from '@/api/types'
+import { ChannelTile } from '@/components/ChannelTile'
 
 export const markFocus =
   'outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent) focus-visible:ring-offset-2 focus-visible:ring-offset-(--ts-bg)'
 
 type Props = {
-  channel: Pick<Channel, 'id' | 'name' | 'initials'>
+  channel: Pick<Channel, 'id' | 'name' | 'initials' | 'color'> & { iconUrl?: string | null }
   current?: boolean
   inCall?: boolean
   unread?: boolean
@@ -28,8 +29,9 @@ export function markClass(current: boolean) {
 }
 
 /**
- * One channel's mark: a 40 px rounded square with its initials, monochrome. Current: lighter.
- * Unread: the accent dot, the one accent here. In a call there: a small speaker badge.
+ * One channel's mark: its 40 px tile (its icon, or its own light with its initials). The current
+ * channel is lit; the others rest dimmed and light up under the pointer. Unread: the accent dot.
+ * In a call there: a small speaker badge.
  */
 export function ChannelMark({
   channel,
@@ -42,10 +44,16 @@ export function ChannelMark({
 }: Props) {
   const name =
     label ?? `${channel.name}${unread ? ', unread messages' : ''}${inCall ? ', you are in voice' : ''}`
-  const className = `${markClass(current)} ${markFocus}`
+  const className = `group relative block size-10 shrink-0 rounded-[30%] ${markFocus}`
   const content = (
     <>
-      {channel.initials}
+      <ChannelTile
+        channel={channel}
+        size={40}
+        className={`transition-[opacity,filter] duration-150 ${
+          current ? '' : 'opacity-75 saturate-[0.8] group-hover:opacity-100 group-hover:saturate-100'
+        }`}
+      />
       {unread && (
         <span
           aria-hidden
