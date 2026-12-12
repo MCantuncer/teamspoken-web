@@ -6,7 +6,7 @@ import {
   VoiceIdIcon,
 } from '@hugeicons/core-free-icons'
 import { useEffect, useId, useRef, useState } from 'react'
-import { HangUpIcon, Icon, NudgeArrow } from '@/components/Icon'
+import { Icon, LeaveIcon, NudgeArrow } from '@/components/Icon'
 import {
   GlassActionButton,
   GlassButton,
@@ -266,7 +266,7 @@ export function CallControls({ compact = false, arrival }: { compact?: boolean; 
         className="w-10 !px-0 [--glass-tint:#ffffff]"
         onClick={() => void voice.leave()}
       >
-        <HangUpIcon />
+        <LeaveIcon />
       </GlassButton>
     </div>
   )
