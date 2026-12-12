@@ -1,5 +1,6 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
+import { wholeMessage } from '@/api/endpoints'
 import {
   addMessage,
   dropChannel,
@@ -18,7 +19,8 @@ import {
   upsertMember,
   upsertRoom,
 } from '@/api/queries'
-import type { Member, User, WsEvent } from '@/api/types'
+import type { Member, Message, MyChannel, Room, User, WsEvent } from '@/api/types'
+import { messageArrived, voiceChanged } from '@/features/alerts/alerts'
 import { connectSocket, type SocketStatus } from './socket'
 import { noteTyping, stopTyping } from './typing'
 import { noteMessage } from './unread'
@@ -32,6 +34,8 @@ export type RealtimeHandlers = {
   onMoved?: (channelId: string, roomId: string, by: string) => void
   /** A manager stopped my screen share. */
   onShareStopped?: (channelId: string, by: string) => void
+  /** A notification was pressed: show its room. */
+  onOpenRoom?: (channelId: string, roomId: string) => void
 }
 
 function myId(client: QueryClient) {
@@ -92,15 +96,18 @@ export function applyEvent(client: QueryClient, event: WsEvent, handlers: Realti
       dropRoom(client, event.data.channelId, event.data.id)
       break
     case 'message.created':
-      addMessage(client, event.data)
+      addMessage(client, wholeMessage(event.data))
       stopTyping(event.data.roomId, event.data.authorId)
-      if (event.data.authorId !== myId(client)) noteMessage(event.data.roomId)
+      if (event.data.authorId !== myId(client)) {
+        const message = wholeMessage(event.data)
+        announce(client, message, noteMessage(message.roomId), handlers)
+      }
       break
     case 'typing.started':
       if (event.data.userId !== myId(client)) noteTyping(event.data.roomId, event.data.userId)
       break
     case 'message.updated':
-      patchMessage(client, event.data.roomId, event.data.id, event.data)
+      patchMessage(client, event.data.roomId, event.data.id, wholeMessage(event.data))
       break
     case 'message.deleted':
       patchMessage(client, event.data.roomId, event.data.id, null)
@@ -109,6 +116,7 @@ export function applyEvent(client: QueryClient, event: WsEvent, handlers: Realti
     case 'voice.left': {
       const { channelId, roomId, userId } = event.data
       setVoice(client, channelId, roomId, userId, event.type === 'voice.joined')
+      voiceChanged(roomId, userId, myId(client), event.type === 'voice.joined')
       break
     }
     case 'voice.moved':
@@ -134,6 +142,35 @@ export function applyEvent(client: QueryClient, event: WsEvent, handlers: Realti
   }
 }
 
+/** Sounds and notifies for a message from someone else (alerts.ts decides which, if any). */
+function announce(
+  client: QueryClient,
+  message: Message,
+  seen: { unseen: boolean; firstUnread: boolean },
+  handlers: RealtimeHandlers,
+) {
+  const meId = myId(client)
+  if (!meId || !seen.unseen) return
+  const room = client
+    .getQueriesData<Room[]>({ queryKey: ['rooms'] })
+    .flatMap(([, rooms]) => rooms ?? [])
+    .find((each) => each.id === message.roomId)
+  if (!room) return
+  const channel = client.getQueryData<MyChannel[]>(keys.channels)?.find((each) => each.id === room.channelId)
+  const members = new Map(
+    (client.getQueryData<Member[]>(keys.members(room.channelId)) ?? []).map((member) => [member.id, member]),
+  )
+  messageArrived({
+    message,
+    meId,
+    ...seen,
+    author: members.get(message.authorId),
+    members,
+    place: channel ? `${channel.name} · ${room.name}` : room.name,
+    open: () => handlers.onOpenRoom?.(room.channelId, room.id),
+  })
+}
+
 /** Opens the app's WebSocket while signed in and feeds its events into the query cache. */
 export function useRealtime(enabled: boolean, handlers: RealtimeHandlers) {
   const client = useQueryClient()
@@ -150,6 +187,7 @@ export function useRealtime(enabled: boolean, handlers: RealtimeHandlers) {
           onModerated: (...args) => latest.current.onModerated?.(...args),
           onMoved: (...args) => latest.current.onMoved?.(...args),
           onShareStopped: (...args) => latest.current.onShareStopped?.(...args),
+          onOpenRoom: (...args) => latest.current.onOpenRoom?.(...args),
         }),
       onStatus: setStatus,
       onReconnect: () => {

@@ -34,6 +34,17 @@ export type ChannelPatch = {
 }
 
 /** Every route of the API v1 the app uses, typed. */
+/**
+ * A message as the app expects it. A server one release behind sends no reply, mentions or
+ * reactions: they read as none, so the chat still draws while the server catches up.
+ */
+export const wholeMessage = (message: Message): Message => ({
+  ...message,
+  replyTo: message.replyTo ?? null,
+  mentions: message.mentions ?? [],
+  reactions: message.reactions ?? [],
+})
+
 export const api = {
   // Auth and invites
   checkInvite: (invite: string) => request<InviteCheck>('GET', `/invites/${code(invite)}`),
@@ -134,13 +145,24 @@ export const api = {
   deleteRoom: (id: string) => request<{ ok: true }>('DELETE', `/rooms/${id}`),
 
   // Messages
-  messages: (roomId: string, before: string | undefined, limit: number) => {
+  messages: async (roomId: string, before: string | undefined, limit: number): Promise<MessagePage> => {
     const query = new URLSearchParams({ limit: String(limit) })
     if (before) query.set('before', before)
-    return request<MessagePage>('GET', `/rooms/${roomId}/messages?${query}`)
+    const page = await request<MessagePage>('GET', `/rooms/${roomId}/messages?${query}`)
+    return { ...page, messages: page.messages.map(wholeMessage) }
   },
-  sendMessage: async (roomId: string, message: { body: string; fileId?: string }) =>
-    (await request<{ message: Message }>('POST', `/rooms/${roomId}/messages`, message)).message,
+  sendMessage: async (roomId: string, message: { body: string; fileId?: string; replyToId?: string }) =>
+    wholeMessage((await request<{ message: Message }>('POST', `/rooms/${roomId}/messages`, message)).message),
+  editMessage: async (id: string, body: string) =>
+    (await request<{ message: Message }>('PATCH', `/messages/${id}`, { body })).message,
+  /** Puts my emoji on a message (`on`), or takes it off. */
+  react: async (id: string, emoji: string, on: boolean) =>
+    (
+      await request<{ message: Message }>(
+        on ? 'PUT' : 'DELETE',
+        `/messages/${id}/reactions/${encodeURIComponent(emoji)}`,
+      )
+    ).message,
 
   // Images and voice messages
   features: () => request<Features>('GET', '/features'),

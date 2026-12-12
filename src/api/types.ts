@@ -125,7 +125,19 @@ export type Message = {
   editedAt: string | null
   /** An image or a voice message sent with it; the body may then be empty. */
   file: FileInfo | null
+  /** The message this one answers; null when it is not a reply or that message was deleted. */
+  replyTo: ReplyPreview | null
+  /** Ids of the channel members the body names as `<@id>`. */
+  mentions: string[]
+  /** In the order each emoji was first used. */
+  reactions: Reaction[]
 }
+
+/** The message a reply answers: the start of its text, and what it carried besides text. */
+export type ReplyPreview = { id: string; authorId: string; body: string; fileKind: FileInfo['kind'] | null }
+
+/** One emoji on a message and who put it there, in the order they did. */
+export type Reaction = { emoji: string; userIds: string[] }
 
 /** An image or a voice message, served at `/api/files/:id` to the room's members. */
 export type FileInfo = {

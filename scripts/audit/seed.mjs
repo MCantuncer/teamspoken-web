@@ -61,6 +61,7 @@ export class Client {
   get = (path) => this.request('GET', path)
   post = (path, body = {}) => this.request('POST', path, body)
   patch = (path, body) => this.request('PATCH', path, body)
+  put = (path, body = {}) => this.request('PUT', path, body)
   del = (path) => this.request('DELETE', path)
 
   /** The session cookie, for a Playwright context. */
@@ -163,8 +164,21 @@ export async function seed({ api, ownerInviteCode, webhook, emailToken }) {
   for (const [who, body] of chat) await who.post(`/rooms/${gameNight.id}/messages`, { body })
   await maya.post(`/rooms/${lounge.id}/messages`, { body: 'who is around tonight?' })
   await alex.patch(`/rooms/${movies.id}`, { chatEnabled: false })
-  await alex.post(`/rooms/${news.id}/messages`, { body: 'Game night moves to Saturday this week.' })
-  await maya.post(`/rooms/${news.id}/messages`, { body: 'Noted, I will bring the extra controller.' })
+  // Announcements: a message with reactions (one of them mine), a reply to it, a message that
+  // names me, and one I edited.
+  const moved = (
+    await alex.post(`/rooms/${news.id}/messages`, { body: 'Game night moves to Saturday this week.' })
+  ).message
+  const react = (who, emoji) => who.put(`/messages/${moved.id}/reactions/${encodeURIComponent(emoji)}`)
+  for (const who of [maya, leo, alex]) await react(who, '👍')
+  await react(sam, '🎉')
+  await maya.post(`/rooms/${news.id}/messages`, {
+    body: 'Noted, I will bring the extra controller.',
+    replyToId: moved.id,
+  })
+  await leo.post(`/rooms/${news.id}/messages`, { body: `<@${alex.user.id}> can we start at nine?` })
+  const nine = (await alex.post(`/rooms/${news.id}/messages`, { body: 'Nine works' })).message
+  await alex.patch(`/messages/${nine.id}`, { body: `Nine works for me, <@${leo.user.id}>.` })
   // An image and a voice message, when the API keeps files (the audit runs it with FILES_STORE=memory).
   if ((await alex.get('/features')).files) {
     const board = await alex.upload(news.id, 'board.webp', 'image/webp', { width: 960, height: 600 })

@@ -1,9 +1,11 @@
 import {
+  ArrowTurnBackwardIcon,
   Cancel01Icon,
   Clock01Icon,
   HourglassIcon,
   ImageAdd01Icon,
   Mic01Icon,
+  PencilEdit02Icon,
   SentIcon,
   SquareLock01Icon,
 } from '@hugeicons/core-free-icons'
@@ -20,7 +22,8 @@ import {
 } from 'react'
 import { ApiError, errorCode } from '@/api/client'
 import { api } from '@/api/endpoints'
-import { useFeatures, useSendMessage } from '@/api/queries'
+import { useEditMessage, useFeatures, useSendMessage } from '@/api/queries'
+import type { Member, Message } from '@/api/types'
 import { Icon } from '@/components/Icon'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { formatTime } from '@/lib/format'
@@ -31,6 +34,8 @@ import { useEmojiList } from './emoji/useEmojiList'
 import { uploadError } from './files/errors'
 import { attachImage, type Pending, readyFile, removePending, sentPending, usePending } from './files/pending'
 import { canRecord, formatDuration, MAX_RECORDING_MS, type Recording, useRecorder } from './files/recorder'
+import { MentionSuggestions } from './MentionSuggestions'
+import { findMention, type Named, searchMembers, toField, toWire } from './mentions'
 
 /** The first image among pasted or dropped files. */
 export const firstImage = (files: FileList | null | undefined) =>
@@ -55,14 +60,25 @@ function suggestionRows(view: Window) {
 
 /**
  * Enter sends, Shift+Enter starts a new line. The field grows with its text. Typing ":" and two
- * letters suggests emoji (":smi" → 😄 :smile:), and a finished ":smile:" becomes 😄.
+ * letters suggests emoji (":smi" → 😄 :smile:), and a finished ":smile:" becomes 😄. Typing "@"
+ * suggests the channel's people. While a message is being answered or edited a line over the
+ * field says so; Escape leaves it. The up arrow in an empty field edits my last message.
  */
+
+/** What the field is doing besides writing a new message. */
+export type Draft = { reply?: Message | undefined; edit?: Message | undefined }
+
 export function Composer({
   roomId,
   roomName,
   adminOnly,
   slowMode = 0,
   dropping = false,
+  members,
+  meId,
+  draft = {},
+  onDraftDone,
+  onEditLast,
 }: {
   roomId: string
   roomName: string
@@ -71,8 +87,21 @@ export function Composer({
   slowMode?: number
   /** Files are being dragged over the chat: the field says where they go. */
   dropping?: boolean
+  /** The channel's people, for @ suggestions and the names in a message being edited. */
+  members: Map<string, Member>
+  meId: string | undefined
+  draft?: Draft
+  /** The reply was sent, the edit saved, or either was left. */
+  onDraftDone?: () => void
+  /** The up arrow in an empty field: edit my last message, if there is one. */
+  onEditLast?: () => void
 }) {
   const [body, setBody] = useState('')
+  /** The people picked from the @ list, so their `@Nickname` goes out as their id. */
+  const [named, setNamed] = useState<Named[]>([])
+  const editing = draft.edit
+  const replying = editing ? undefined : draft.reply
+  const edit = useEditMessage(roomId)
   const features = useFeatures().data
   const filesOn = features?.files === true
   const pending = usePending(roomId)
@@ -118,6 +147,19 @@ export function Composer({
   )
   const open = query !== null && matches.length > 0 && dismissed !== query.start
   const active = open && pick.query === query.text ? Math.min(pick.index, matches.length - 1) : 0
+  // The @ list: the same place and keys as the emoji list, which wins when both could open.
+  const at = focused && !open ? findMention(body, caret) : null
+  const atText = at?.text
+  const people = useMemo(
+    () =>
+      atText === undefined
+        ? []
+        : searchMembers(members.values(), atText, suggestionRows(viewOf(field.current)), meId),
+    [members, atText, meId],
+  )
+  const atOpen = at !== null && people.length > 0 && dismissed !== at.start
+  const atKey = `@${at?.text ?? ''}`
+  const atActive = atOpen && pick.query === atKey ? Math.min(pick.index, people.length - 1) : 0
 
   /** Grows the field with its text, up to MAX_HEIGHT, then it scrolls. */
   const fit = () => {
@@ -152,10 +194,46 @@ export function Composer({
     write(body.slice(0, query.start) + match.char + space + after, query.start + match.char.length + 1)
   }
 
+  const choosePerson = (member: Member) => {
+    if (!at) return
+    const after = body.slice(at.end)
+    const space = after.startsWith(' ') ? '' : ' '
+    const name = `@${member.nickname}`
+    setNamed((list) => [
+      ...list.filter((entry) => entry.name !== member.nickname),
+      { id: member.id, name: member.nickname },
+    ])
+    write(body.slice(0, at.start) + name + space + after, at.start + name.length + 1)
+  }
+
+  // A message to edit fills the field with its words; leaving the edit empties it again.
+  const editId = editing?.id
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the edited message changes, not when its words do.
+  useEffect(() => {
+    if (!editing) return
+    const { text, named: people } = toField(editing.body, members)
+    setNamed(people)
+    write(text, text.length)
+    field.current?.focus()
+    return () => {
+      setBody('')
+      setNamed([])
+      viewOf(field.current).requestAnimationFrame(fit)
+    }
+  }, [editId])
+  const replyId = replying?.id
+  useEffect(() => {
+    if (replyId) field.current?.focus()
+  }, [replyId])
+
   const onChange = (value: string, at: number, typed: string | null) => {
     // Writing (not emptying the field) tells the others, a beat every few seconds.
-    if (value.trim() && value !== body) sendTyping(roomId)
-    setDismissed((start) => (start !== null && findQuery(value, at)?.start === start ? start : null))
+    if (value.trim() && value !== body && !editing) sendTyping(roomId)
+    setDismissed((start) =>
+      start !== null && (findQuery(value, at)?.start === start || findMention(value, at)?.start === start)
+        ? start
+        : null,
+    )
     setFailed(null)
     // A closing colon on a known code turns it into its emoji, as Discord does.
     if (typed === ':' && emoji && value[at - 1] === ':') {
@@ -173,7 +251,8 @@ export function Composer({
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault()
-    const text = body.trim()
+    const text = toWire(body.trim(), named)
+    if (editing) return saveEdit(text)
     // An image still on its way holds the message until it has arrived.
     if (pending?.status === 'uploading') return
     const file = readyFile(roomId)
@@ -183,19 +262,22 @@ export function Composer({
     // A second Enter while the image is on its way would send it twice.
     if (file && send.isPending) return
     resetTyping()
+    const typed = body
     setBody('')
     setFailed(null)
     viewOf(field.current).requestAnimationFrame(fit)
     send.mutate(
-      { body: text, fileId: file?.id },
+      { body: text, fileId: file?.id, replyToId: replying?.id },
       {
         onSuccess: () => {
           slow.sent()
+          setNamed([])
+          if (replying) onDraftDone?.()
           if (file && readyFile(roomId)?.id === file.id) sentPending(roomId)
         },
         onError: (error) => {
           // Give the words back so nothing is lost.
-          setBody((current) => current || text)
+          setBody((current) => current || typed)
           viewOf(field.current).requestAnimationFrame(fit)
           // Slow mode's wait shows over the field; no toast for it.
           if (slow.refused(error)) return
@@ -207,8 +289,44 @@ export function Composer({
     )
   }
 
+  /** Saves the edit. Words that did not change, or an emptied field, just leave it. */
+  const saveEdit = (text: string) => {
+    if (!editing || edit.isPending || text.length > MAX) return
+    if (!text || text === editing.body) return onDraftDone?.()
+    setFailed(null)
+    edit.mutate(
+      { id: editing.id, body: text },
+      {
+        onSuccess: () => onDraftDone?.(),
+        onError: (error) => {
+          const reason = sendError(error)
+          if (viewOf(field.current) === window) toast.error('Message not changed', { description: reason })
+          else setFailed(reason)
+        },
+      },
+    )
+  }
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return
+    if (atOpen) {
+      const move = (step: number) => {
+        event.preventDefault()
+        setPick({ query: atKey, index: (atActive + step + people.length) % people.length })
+      }
+      if (event.key === 'ArrowDown') return move(1)
+      if (event.key === 'ArrowUp') return move(-1)
+      if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
+        event.preventDefault()
+        const person = people[atActive]
+        return person && choosePerson(person)
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        return setDismissed(at.start)
+      }
+    }
     if (open) {
       const move = (step: number) => {
         event.preventDefault()
@@ -225,6 +343,15 @@ export function Composer({
         event.stopPropagation()
         return setDismissed(query.start)
       }
+    }
+    if (event.key === 'Escape' && (editing || replying)) {
+      event.preventDefault()
+      event.stopPropagation()
+      return onDraftDone?.()
+    }
+    if (event.key === 'ArrowUp' && !body && !editing && onEditLast) {
+      event.preventDefault()
+      return onEditLast()
     }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
@@ -256,7 +383,8 @@ export function Composer({
   const suffix = adminOnly ? ' (chat off)' : ''
   // A placeholder cannot end in an ellipsis in a textarea: a long room name gives a shorter line.
   // The image and mic buttons take 56 px of the field, about six characters.
-  const fits = filesOn ? 26 : 32
+  const tools = filesOn && !editing
+  const fits = tools ? 26 : 32
   const placeholder =
     [`Message ${roomName}${suffix}`, `Message the room${suffix}`].find((line) => line.length <= fits) ??
     `Message${suffix}`
@@ -276,7 +404,19 @@ export function Composer({
           </span>
         </p>
       )}
-      {pending && !recording && <PendingImage pending={pending} onRemove={() => removePending(roomId)} />}
+      {(editing || replying) && !recording && (
+        <DraftLine
+          editing={!!editing}
+          name={replying ? (members.get(replying.authorId)?.nickname ?? 'Former member') : ''}
+          onLeave={() => {
+            onDraftDone?.()
+            field.current?.focus()
+          }}
+        />
+      )}
+      {pending && !recording && !editing && (
+        <PendingImage pending={pending} onRemove={() => removePending(roomId)} />
+      )}
       {recording ? (
         <RecordingBar
           sending={sendingVoice}
@@ -300,6 +440,16 @@ export function Composer({
               onPick={choose}
             />
           )}
+          {atOpen && (
+            <MentionSuggestions
+              id={listId}
+              query={at.text}
+              people={people}
+              active={atActive}
+              onActive={(index) => setPick({ query: atKey, index })}
+              onPick={choosePerson}
+            />
+          )}
           <textarea
             ref={field}
             rows={1}
@@ -319,18 +469,20 @@ export function Composer({
             onPaste={onPaste}
             role="combobox"
             aria-autocomplete="list"
-            aria-expanded={open}
-            aria-controls={open ? listId : undefined}
-            aria-activedescendant={open ? optionId(listId, active) : undefined}
+            aria-expanded={open || atOpen}
+            aria-controls={open || atOpen ? listId : undefined}
+            aria-activedescendant={
+              open ? optionId(listId, active) : atOpen ? optionId(listId, atActive) : undefined
+            }
             aria-label={`Message ${roomName}`}
-            placeholder={dropping ? 'Drop the image to add it' : placeholder}
+            placeholder={dropping && !editing ? 'Drop the image to add it' : placeholder}
             aria-invalid={tooLong || undefined}
             enterKeyHint="send"
             className={`ts-input block min-h-10 w-full resize-none rounded-lg border bg-(--ts-raised) py-[9px] text-[15px] leading-5 text-(--ts-text) shadow-[inset_0_1px_2px_rgb(0_0_0/0.3)] placeholder:text-(--ts-text-3) ${
-              filesOn ? 'px-10' : 'px-3'
+              tools ? 'px-10' : 'px-3'
             } ${dropping ? 'border-(--ts-accent)' : 'border-(--ts-line)'}`}
           />
-          {filesOn && features && (
+          {tools && features && (
             <>
               <input
                 ref={picker}
@@ -393,6 +545,34 @@ export function LockedNotice({ until, onHold = false }: { until?: string | null;
         : until
           ? `You’re timed out until ${formatTime(until)}`
           : 'Only admins and managers can write here'}
+    </p>
+  )
+}
+
+/**
+ * The line over the field while a message is being answered or edited: what is happening, and a
+ * way out of it. The size of the slow mode line, so the field moves the same 28 px for either.
+ */
+function DraftLine({ editing, name, onLeave }: { editing: boolean; name: string; onLeave: () => void }) {
+  return (
+    <p data-draft className="mb-2 flex h-5 items-center gap-1.5 text-[13px] leading-5 text-(--ts-text-2)">
+      <Icon icon={editing ? PencilEdit02Icon : ArrowTurnBackwardIcon} size={14} />
+      {editing ? (
+        <span className="min-w-0 flex-1 truncate">Editing message</span>
+      ) : (
+        <span className="min-w-0 flex-1 truncate">
+          Replying to <span className="font-medium text-(--ts-text)">{name}</span>
+        </span>
+      )}
+      <button
+        type="button"
+        aria-label={editing ? 'Stop editing' : 'Stop replying'}
+        title={editing ? 'Stop editing (Esc)' : 'Stop replying (Esc)'}
+        onClick={onLeave}
+        className="ts-row -my-1.5 -mr-2 grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-(--ts-text-2) outline-none hover:bg-(--ts-raised) hover:text-(--ts-text) focus-visible:ring-2 focus-visible:ring-(--ts-accent) focus-visible:ring-inset"
+      >
+        <Icon icon={Cancel01Icon} size={14} />
+      </button>
     </p>
   )
 }

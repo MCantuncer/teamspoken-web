@@ -1,7 +1,13 @@
-import { Delete02Icon, Flag01Icon } from '@hugeicons/core-free-icons'
+import {
+  ArrowTurnBackwardIcon,
+  Delete02Icon,
+  Flag01Icon,
+  PencilEdit02Icon,
+  SmileIcon,
+} from '@hugeicons/core-free-icons'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { hasVoice, useDeleteMessage, useMessages } from '@/api/queries'
-import type { FileInfo, Member, Message, Role, Room } from '@/api/types'
+import { hasVoice, useDeleteMessage, useMessages, useReact } from '@/api/queries'
+import type { FileInfo, Member, Message, Reaction, Role, Room } from '@/api/types'
 import { ConfirmDialog } from '@/components/Dialog'
 import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
@@ -11,11 +17,12 @@ import { canModerate, NameWithRole, outranks } from '@/features/members/roles'
 import { useReport } from '@/features/safety/useReport'
 import { formatDay, formatFull, formatTime } from '@/lib/format'
 import { useArrivals } from '@/lib/useArrivals'
-import { EmojiText } from './emoji/FluentEmoji'
+import { Emoji, EmojiText } from './emoji/FluentEmoji'
 import { onlyEmoji, splitEmoji, useFluent } from './emoji/fluent'
 import { Attachment, ImageViewer } from './files/Attachment'
 import { groupMessages, type MessageGroup } from './groupMessages'
 import { linkify } from './linkify'
+import { plainBody, splitMentions } from './mentions'
 
 /**
  * A room's history, oldest at the top. The scroller is `flex-col-reverse`, so it opens at the
@@ -27,11 +34,21 @@ export function MessageList({
   members,
   myRole,
   meId,
+  canWrite,
+  marked,
+  onReply,
+  onEdit,
 }: {
   room: Room
   members: Map<string, Member>
   myRole: Role
   meId: string | undefined
+  /** Whether I may write here: replying, reacting and editing follow it. */
+  canWrite: boolean
+  /** The message being answered or edited in the field: it stays lit meanwhile. */
+  marked: string | undefined
+  onReply: (message: Message) => void
+  onEdit: (message: Message) => void
 }) {
   const messages = useMessages(room.id)
   const remove = useDeleteMessage(room.id)
@@ -46,6 +63,23 @@ export function MessageList({
       onError: (error) => toast.error('Message not deleted', { description: error.message }),
     })
   }
+  const react = useReact(room.id, meId)
+  const toggleReaction = (message: Message, emoji: string) => {
+    if (!meId) return
+    const mine = message.reactions.some((r) => r.emoji === emoji && r.userIds.includes(meId))
+    react.mutate(
+      { message, emoji, on: !mine },
+      { onError: (error) => toast.error('Reaction not added', { description: error.message }) },
+    )
+  }
+  /** Touch screens have no hover: a tap on a message shows its tools, another tap puts them away. */
+  const [tapped, setTapped] = useState<string | null>(null)
+  /**
+   * The message under the pointer or holding the focus. Only it (and a tapped one) has its tools
+   * drawn: a set of buttons on every message of a long history slows everything that reads the
+   * page, the glass kit's page copy first.
+   */
+  const [hot, setHot] = useState<string | null>(null)
   const { reportMessage, reportDialog } = useReport()
   /** Anyone else's message can be reported; only Speik's admins see reports. */
   const canReport = (message: Message) => message.authorId !== meId
@@ -60,6 +94,15 @@ export function MessageList({
   )
   const sentinel = useRef<HTMLLIElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
+  /** Brings the answered message into view and lights it for a moment, when it is loaded. */
+  const showMessage = (id: string) => {
+    const target = scroller.current?.querySelector<HTMLElement>(`[data-message="${CSS.escape(id)}"]`)
+    if (!target) return
+    target.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    target.classList.remove('ts-flash')
+    void target.offsetWidth
+    target.classList.add('ts-flash')
+  }
 
   const flat = useMemo(() => messages.data?.pages.flatMap((page) => page.messages) ?? [], [messages.data])
   // Oldest first, as they read.
@@ -129,6 +172,17 @@ export function MessageList({
               key={group.key}
               group={group}
               author={members.get(group.authorId)}
+              members={members}
+              meId={meId}
+              marked={marked}
+              tapped={tapped}
+              hot={hot}
+              onHot={setHot}
+              onTap={(id) => setTapped((current) => (current === id ? null : id))}
+              onReply={canWrite ? onReply : undefined}
+              onEdit={canWrite ? onEdit : undefined}
+              onReact={canWrite ? toggleReaction : undefined}
+              onShow={showMessage}
               arrivals={arrivals}
               showDay={group.newDay && (index > 0 || !hasNextPage)}
               canDelete={canDelete}
@@ -157,6 +211,17 @@ export function MessageList({
 function Group({
   group,
   author,
+  members,
+  meId,
+  marked,
+  tapped,
+  hot,
+  onHot,
+  onTap,
+  onReply,
+  onEdit,
+  onReact,
+  onShow,
   arrivals,
   showDay,
   canDelete,
@@ -167,6 +232,17 @@ function Group({
 }: {
   group: MessageGroup
   author: Member | undefined
+  members: Map<string, Member>
+  meId: string | undefined
+  marked: string | undefined
+  tapped: string | null
+  hot: string | null
+  onHot: (id: string) => void
+  onTap: (id: string) => void
+  onReply: ((message: Message) => void) | undefined
+  onEdit: ((message: Message) => void) | undefined
+  onReact: ((message: Message, emoji: string) => void) | undefined
+  onShow: (id: string) => void
   arrivals: ReadonlySet<string>
   showDay: boolean
   canDelete: (message: Message) => boolean
@@ -199,19 +275,65 @@ function Group({
             </time>
           </div>
           {group.messages.map((message) => (
-            <div key={message.id} className="group/message relative">
+            // biome-ignore lint/a11y/noStaticElementInteractions: a tap shows the tools on touch screens; with a keyboard they are reached by Tab.
+            // biome-ignore lint/a11y/useKeyWithClickEvents: as above.
+            <div
+              key={message.id}
+              data-message={message.id}
+              data-open={tapped === message.id || undefined}
+              data-marked={marked === message.id || undefined}
+              data-mentioned={(!!meId && message.mentions.includes(meId)) || undefined}
+              className="ts-message group/message relative"
+              onMouseEnter={() => onHot(message.id)}
+              onFocus={() => onHot(message.id)}
+              onClick={(event) => {
+                if (!matchMedia('(hover: none)').matches) return
+                if ((event.target as Element).closest('a, button, img, audio, [data-tools]')) return
+                onTap(message.id)
+              }}
+            >
               <div className={message.id !== first.id && arrivals.has(message.id) ? 'ts-arrive' : undefined}>
+                {message.replyTo && (
+                  <Quote
+                    name={members.get(message.replyTo.authorId)?.nickname ?? 'Former member'}
+                    text={quoteText(message.replyTo, members)}
+                    onShow={() => onShow(message.replyTo?.id ?? '')}
+                  />
+                )}
                 {message.body && (
                   <p className="mt-1 text-[15px] leading-[22px] break-words whitespace-pre-wrap text-(--ts-text)">
-                    <MessageBody body={message.body} />
+                    <MessageBody body={message.body} members={members} meId={meId} />
+                    {message.editedAt && (
+                      <span
+                        title={`Edited ${formatFull(message.editedAt)}`}
+                        className="ml-1.5 text-[12px] text-(--ts-text-3) select-none"
+                      >
+                        edited
+                      </span>
+                    )}
                   </p>
                 )}
                 {message.file && <Attachment file={message.file} from={name} onOpenImage={onOpenImage} />}
+                {message.reactions.length > 0 && (
+                  <Reactions
+                    reactions={message.reactions}
+                    members={members}
+                    meId={meId}
+                    onToggle={onReact ? (emoji) => onReact(message, emoji) : undefined}
+                  />
+                )}
               </div>
-              <MessageTools
-                onDelete={canDelete(message) ? () => onDelete(message) : undefined}
-                onReport={canReport(message) ? () => onReport(message) : undefined}
-              />
+              {(hot === message.id || tapped === message.id) && (
+                <MessageTools
+                  onReact={onReact ? (emoji) => onReact(message, emoji) : undefined}
+                  onReply={onReply ? () => onReply(message) : undefined}
+                  onEdit={
+                    onEdit && message.authorId === meId && message.body ? () => onEdit(message) : undefined
+                  }
+                  onDelete={canDelete(message) ? () => onDelete(message) : undefined}
+                  onReport={canReport(message) ? () => onReport(message) : undefined}
+                />
+              )}
             </div>
           ))}
         </div>
@@ -223,36 +345,162 @@ function Group({
 const toolButton =
   'ts-row grid size-8 cursor-pointer place-items-center rounded-lg text-(--ts-text-2) outline-none hover:bg-(--ts-raised) focus-visible:ring-2 focus-visible:ring-(--ts-accent) focus-visible:ring-inset'
 
+/** The emoji one press away. Any other emoji can be typed as a message. */
+export const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🎉', '🔥', '👀']
+
 /**
- * A message's tools, shown on hover at its top right: report (anyone else's message) and delete
- * (my own, or one a manager may remove). Touch screens get neither yet.
+ * A message's tools, shown on hover at its top right (on a touch screen, in a row under the
+ * message after a tap on it): react, reply, edit (my own), report (anyone else's) and delete (my own, or one a
+ * manager may remove). React swaps the tools for a row of emoji, in place.
  */
-function MessageTools({ onDelete, onReport }: { onDelete?: () => void; onReport?: () => void }) {
-  if (!onDelete && !onReport) return null
+function MessageTools({
+  onReact,
+  onReply,
+  onEdit,
+  onDelete,
+  onReport,
+}: {
+  onReact?: ((emoji: string) => void) | undefined
+  onReply?: (() => void) | undefined
+  onEdit?: (() => void) | undefined
+  onDelete?: (() => void) | undefined
+  onReport?: (() => void) | undefined
+}) {
+  const [picking, setPicking] = useState(false)
+  if (!onReact && !onReply && !onEdit && !onDelete && !onReport) return null
   return (
-    <div className="absolute -top-1 right-0 flex rounded-lg bg-(--ts-surface-solid) opacity-0 group-hover/message:opacity-100 focus-within:opacity-100 [@media(hover:none)]:hidden">
-      {onReport && (
-        <button
-          type="button"
-          aria-label="Report message"
-          title="Report message"
-          onClick={onReport}
-          className={`${toolButton} hover:text-(--ts-text)`}
-        >
-          <Icon icon={Flag01Icon} size={14} />
-        </button>
+    // biome-ignore lint/a11y/noStaticElementInteractions: leaving the tools puts the emoji row away.
+    <div
+      data-tools
+      onMouseLeave={() => setPicking(false)}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && picking) {
+          event.stopPropagation()
+          setPicking(false)
+        }
+      }}
+      className="ts-tools absolute -top-6 right-0 flex rounded-lg bg-(--ts-surface-solid) opacity-0 group-hover/message:opacity-100 focus-within:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:mt-1 [@media(hover:none)]:-ml-2 [@media(hover:none)]:hidden [@media(hover:none)]:bg-transparent group-data-open/message:[@media(hover:none)]:flex group-data-open/message:[@media(hover:none)]:opacity-100"
+    >
+      {picking && onReact ? (
+        QUICK_REACTIONS.map((emoji, index) => (
+          <button
+            key={emoji}
+            type="button"
+            // biome-ignore lint/a11y/noAutofocus: the row replaces the button that opened it; focus follows.
+            autoFocus={index === 0}
+            aria-label={`React with ${emoji}`}
+            onClick={() => {
+              onReact(emoji)
+              setPicking(false)
+            }}
+            className={`${toolButton} text-[16px] leading-none`}
+          >
+            <Emoji char={emoji} className="size-[18px]" />
+          </button>
+        ))
+      ) : (
+        <>
+          {onReact && <ToolButton label="Add reaction" icon={SmileIcon} onClick={() => setPicking(true)} />}
+          {onReply && <ToolButton label="Reply" icon={ArrowTurnBackwardIcon} onClick={onReply} />}
+          {onEdit && <ToolButton label="Edit message" icon={PencilEdit02Icon} onClick={onEdit} />}
+          {onReport && <ToolButton label="Report message" icon={Flag01Icon} onClick={onReport} />}
+          {onDelete && <ToolButton label="Delete message" icon={Delete02Icon} onClick={onDelete} danger />}
+        </>
       )}
-      {onDelete && (
-        <button
-          type="button"
-          aria-label="Delete message"
-          title="Delete message"
-          onClick={onDelete}
-          className={`${toolButton} hover:text-(--ts-danger)`}
-        >
-          <Icon icon={Delete02Icon} size={14} />
-        </button>
-      )}
+    </div>
+  )
+}
+
+function ToolButton({
+  label,
+  icon,
+  onClick,
+  danger = false,
+}: {
+  label: string
+  icon: Parameters<typeof Icon>[0]['icon']
+  onClick: () => void
+  danger?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={`${toolButton} ${danger ? 'hover:text-(--ts-danger)' : 'hover:text-(--ts-text)'}`}
+    >
+      <Icon icon={icon} size={14} />
+    </button>
+  )
+}
+
+/** What a quote says: the answered message's words, or what it was when it had none. */
+function quoteText(reply: NonNullable<Message['replyTo']>, members: Map<string, Member>) {
+  const words = plainBody(reply.body, members).replace(/\s+/g, ' ').trim()
+  if (words) return words
+  return reply.fileKind === 'audio' ? 'Voice message' : reply.fileKind === 'image' ? 'Image' : 'Message'
+}
+
+/** The message a reply answers, as one quiet line over it. A press brings that message into view. */
+function Quote({ name, text, onShow }: { name: string; text: string; onShow: () => void }) {
+  return (
+    <button
+      type="button"
+      data-quote
+      onClick={onShow}
+      title="Show the message"
+      className="-mb-1.5 -ml-2 flex h-8 max-w-[calc(100%+8px)] cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-[13px] leading-5 text-(--ts-text-3) outline-none hover:text-(--ts-text-2) focus-visible:ring-2 focus-visible:ring-(--ts-accent) focus-visible:ring-inset"
+    >
+      <span aria-hidden className="h-3.5 w-0.5 shrink-0 rounded-full bg-(--ts-line-lit)" />
+      <span className="shrink-0 font-medium text-(--ts-text-2)">{name}</span>
+      <span className="truncate">{text}</span>
+    </button>
+  )
+}
+
+/**
+ * The emoji on a message, each with how many people put it there. Mine wear the accent; a press
+ * adds mine or takes it back. The names are in the title.
+ */
+function Reactions({
+  reactions,
+  members,
+  meId,
+  onToggle,
+}: {
+  reactions: Reaction[]
+  members: Map<string, Member>
+  meId: string | undefined
+  onToggle: ((emoji: string) => void) | undefined
+}) {
+  return (
+    <div data-reactions className="flex flex-wrap gap-1">
+      {reactions.map((reaction) => {
+        const mine = !!meId && reaction.userIds.includes(meId)
+        const names = reaction.userIds.map((id) =>
+          id === meId ? 'You' : (members.get(id)?.nickname ?? 'Former member'),
+        )
+        return (
+          <button
+            key={reaction.emoji}
+            type="button"
+            disabled={!onToggle}
+            aria-pressed={mine}
+            aria-label={`${reaction.emoji} ${reaction.userIds.length}, ${names.join(', ')}`}
+            title={names.join(', ')}
+            onClick={() => onToggle?.(reaction.emoji)}
+            className="group/chip flex h-8 cursor-pointer items-center rounded-full outline-none disabled:cursor-default"
+          >
+            <span className="ts-reaction ts-row flex h-6 items-center gap-1 rounded-full border border-(--ts-line) bg-(--ts-raised) px-2 text-[12px] leading-none text-(--ts-text-2) group-hover/chip:border-(--ts-line-lit) group-focus-visible/chip:ring-2 group-focus-visible/chip:ring-(--ts-accent)">
+              <span aria-hidden className="flex text-[14px] leading-none">
+                <Emoji char={reaction.emoji} className="size-4" />
+              </span>
+              <span className="tabular-nums">{reaction.userIds.length}</span>
+            </span>
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -270,13 +518,37 @@ function startNote(room: Room) {
  * A message's text with its web addresses as links. They open in a new tab, with no opener and no
  * referrer, so the page cannot reach back into the app or learn which room it came from.
  */
-function MessageBody({ body }: { body: string }) {
-  const parts = useMemo(() => linkify(body), [body])
+function MessageBody({
+  body,
+  members,
+  meId,
+}: {
+  body: string
+  members: Map<string, Member>
+  meId: string | undefined
+}) {
+  const parts = useMemo(
+    () =>
+      splitMentions(body).flatMap((part): { text: string; mention?: string; href?: string }[] =>
+        part.mention ? [part] : linkify(part.text),
+      ),
+    [body],
+  )
   const has = useFluent()
   // A message of only a few emoji draws them large, as Discord does.
   const big = useMemo(() => onlyEmoji(splitEmoji(body, has)), [body, has])
   return parts.map((part, index) =>
-    part.href ? (
+    part.mention ? (
+      <span
+        // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one message never move.
+        key={index}
+        data-mention
+        data-me={part.mention === meId || undefined}
+        className="ts-mention"
+      >
+        @{members.get(part.mention)?.nickname ?? 'Former member'}
+      </span>
+    ) : part.href ? (
       <a
         // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one message never move.
         key={index}

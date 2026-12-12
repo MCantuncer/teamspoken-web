@@ -6,6 +6,7 @@ import { GlassDialog } from '@/components/liquid-glass/glass-dialog'
 import { voice } from '@/features/voice/session'
 import type { DialogController } from '@/lib/dialog'
 import { AccountSettings } from './AccountSettings'
+import { AlertsSetting } from './AlertsSetting'
 import { AudioDevices } from './AudioDevices'
 import { DrawingsSetting } from './DrawingsSetting'
 import { NicknameField } from './NicknameField'
@@ -41,6 +42,7 @@ export function SettingsDialog({ controller }: Props) {
           <PushToTalkSetting />
           <ShortcutsSetting />
           <DrawingsSetting />
+          <AlertsSetting />
           <AudioDevices />
           <LogOut onLogOut={() => void signOut()} />
         </div>
