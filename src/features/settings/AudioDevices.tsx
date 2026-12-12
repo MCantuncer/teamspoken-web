@@ -1,4 +1,4 @@
-import { GlassButton } from '@/components/liquid-glass'
+import { listButton } from '@/components/Dialog'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { voice } from '@/features/voice/session'
 import type { DeviceOption } from './deviceNames'
@@ -76,9 +76,9 @@ export function AudioDevices() {
           <span className="text-[13px] text-(--ts-text-2)">
             Device names are hidden until you allow the mic.
           </span>
-          <GlassButton size="lg" className="!text-[13px] !font-medium" onClick={() => void reveal()}>
+          <button type="button" className={listButton} onClick={() => void reveal()}>
             Show names
-          </GlassButton>
+          </button>
         </div>
       )}
     </div>

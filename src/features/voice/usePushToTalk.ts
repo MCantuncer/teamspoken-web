@@ -1,13 +1,7 @@
 import { useEffect } from 'react'
 import { useSettings } from '@/features/settings/settingsStore'
+import { isTyping } from '@/features/shortcuts/keys'
 import { voice } from './session'
-
-const isTyping = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable ||
-    target.tagName === 'INPUT' ||
-    target.tagName === 'TEXTAREA' ||
-    target.tagName === 'SELECT')
 
 /** Holds the mic open while the push-to-talk key is held and the tab has focus. */
 export function usePushToTalk() {

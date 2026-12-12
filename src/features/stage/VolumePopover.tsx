@@ -2,6 +2,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from '@ui-sdk/react/slider'
 import { type ReactNode, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react'
 import { Icon } from '@/components/Icon'
+import { useShortcutHint } from '@/features/shortcuts/useShortcuts'
 import { useVolume, volumeIcon } from './volume'
 
 type Props = {
@@ -55,6 +56,7 @@ export function VolumePopover({
   overFace = false,
 }: Props) {
   const { volume, set, toggle } = useVolume(userId, stream)
+  const hint = useShortcutHint('streamSound')
   const [open, setOpen] = useState(false)
   const capsule = useRef<HTMLDivElement>(null)
   // The stream's capsule goes when the mouse has left it, also after something in it was pressed
@@ -162,7 +164,7 @@ export function VolumePopover({
     >
       <PopoverTrigger
         aria-label={`Volume ${whose}, ${volume}%`}
-        title={stream ? 'Stream volume' : undefined}
+        title={stream ? `Stream volume${hint}` : undefined}
         onPointerDown={press}
         className={`${shape} outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent) ${className}`}
       >
