@@ -140,7 +140,7 @@ function Section({
         {members.map((member) => (
           <li key={member.id} className="group flex h-10 items-center gap-3">
             <span className={`relative shrink-0 ${online ? '' : 'opacity-50'}`}>
-              <Face userId={member.id} color={member.color} size={28} />
+              <Face userId={member.id} name={member.nickname} size={28} />
               <StatusDot online={online} />
             </span>
             <NameWithRole

@@ -53,7 +53,7 @@ export function Reports() {
           return (
             <li key={person.user.id} className="border-b border-(--ts-line) py-3 last:border-b-0">
               <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2">
-                <Face userId={person.user.id} color={person.user.color} size={32} />
+                <Face userId={person.user.id} name={person.user.nickname} size={32} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="flex min-w-0 items-start text-[15px] leading-5">
                     <span className="truncate">{person.user.nickname}</span>

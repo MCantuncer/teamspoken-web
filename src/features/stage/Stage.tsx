@@ -139,7 +139,7 @@ function StreamHeader({
     <header data-stage-header className="flex h-10 items-center justify-between gap-3">
       {/* On a phone the title takes what the tools leave, so the two are never an odd gap apart. */}
       <h2 className={`flex min-w-0 items-center gap-3 text-[15px] font-medium ${compact ? 'flex-1' : ''}`}>
-        <Face userId={hero.identity} color={stage.colorOf(hero.identity)} size={24} />
+        <Face userId={hero.identity} name={stage.personName(hero.identity) || hero.name} size={24} />
         <span className="truncate">{stage.heroName}</span>
         <span className="flex items-center gap-2 text-[13px] font-normal text-(--ts-text-2)">
           <LiveDot />
@@ -249,7 +249,11 @@ export function ScreenSwitcher({ stage }: { stage: StageModel }) {
               current ? 'bg-(--ts-raised)' : 'opacity-60 hover:opacity-100'
             }`}
           >
-            <Face userId={screen.identity} color={stage.colorOf(screen.identity)} size={20} />
+            <Face
+              userId={screen.identity}
+              name={stage.personName(screen.identity) || screen.name}
+              size={20}
+            />
           </button>
         )
       })}

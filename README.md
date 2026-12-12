@@ -241,7 +241,7 @@ src/features/stage/   the room's people, live screen share, its tools and pen, v
 src/features/chat/    history with paging, composer, chat lock, room menu, the chat's own window
 src/features/voice/   the LiveKit session, push-to-talk, the noise filter, lines drawn on a screen
 src/components/       Face (portraits), dialogs, menu, icons; liquid-glass/ (vendored)
-src/lib/              portraits (DiceBear Lorelei, CC0), the canvas's light, formatting
+src/lib/              portraits (Aurora tiles, drawn locally), the canvas's light, formatting
 src/dev/              the demo call (only in `--mode demo`)
 ```
 
