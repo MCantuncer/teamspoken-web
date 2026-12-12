@@ -1,6 +1,8 @@
+import { ArrowDown01Icon } from '@hugeicons/core-free-icons'
 import { type ReactNode, useEffect } from 'react'
 import { hasVoice } from '@/api/queries'
 import type { MyChannel, Room } from '@/api/types'
+import { Icon } from '@/components/Icon'
 import { ChatBody, ChatPanel, RoomHash } from '@/features/chat/ChatPanel'
 import { RoomMenu } from '@/features/chat/RoomMenu'
 import { ChannelMark } from '@/features/dock/ChannelMark'
@@ -112,13 +114,24 @@ function PhoneHeader({ channel, room, children }: { channel: MyChannel; room: Ro
         label={`Channels and rooms${otherUnread ? ', another channel has unread messages' : ''}`}
         onClick={shell.openNavigation}
       />
-      <div className="flex min-w-0 flex-col">
-        <span className="truncate text-[13px] leading-4 text-(--ts-text-3)">{channel.name}</span>
-        <h1 className="flex min-w-0 items-center gap-1 text-[15px] leading-5 font-medium">
-          {!hasVoice(room) && <RoomHash />}
-          <span className="truncate">{room.name}</span>
-        </h1>
-      </div>
+      {/* Where you are opens the channels and rooms too: the mark alone was hard to find. */}
+      <h1 className="min-w-0 flex-1">
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={shell.openNavigation}
+          className="-mx-2 inline-flex max-w-[calc(100%+16px)] min-w-0 flex-col items-start rounded-lg px-2 py-1 text-left outline-none transition-[background-color,scale] duration-150 hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-(--ts-accent) active:scale-[0.98] motion-reduce:active:scale-100"
+        >
+          <span className="max-w-full truncate text-[13px] leading-4 text-(--ts-text-3)">{channel.name}</span>
+          <span className="flex max-w-full min-w-0 items-center gap-1 text-[15px] leading-5 font-medium">
+            {!hasVoice(room) && <RoomHash />}
+            <span className="truncate">{room.name}</span>
+            <span className="grid shrink-0 text-(--ts-text-3)">
+              <Icon icon={ArrowDown01Icon} size={14} />
+            </span>
+          </span>
+        </button>
+      </h1>
       <span className="ml-auto flex shrink-0 items-center gap-1">{children}</span>
     </header>
   )
