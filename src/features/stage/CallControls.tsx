@@ -30,11 +30,14 @@ const action = 'bg-(--ts-accent) !text-[13px] !font-medium text-[#0B0B0C]'
  * call (`turn` holds the stage still until then, see useTurn.ts).
  */
 export function JoinVoice({
+  id,
   channelId,
   roomId,
   roomName,
   turn,
 }: {
+  /** From useJoinOnArrival: a click on the room's row in the sidebar presses this button. */
+  id?: string
   channelId: string
   roomId: string
   roomName: string
@@ -43,6 +46,7 @@ export function JoinVoice({
   const { ring } = useTheme()
   return (
     <GlassActionButton
+      id={id}
       material="tinted"
       className={action}
       pendingLabel="Joining"
