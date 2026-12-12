@@ -38,7 +38,10 @@ export function useApplyTheme(theme: Theme) {
     // Plain colours, worked out here: the glass kit's page copy reads computed colours and knows
     // only the plain forms.
     const tint = tintOf(theme)
-    root.setProperty('--ts-bg', tint([11, 11, 12], 3))
+    const bg = tint([11, 11, 12], 3)
+    root.setProperty('--ts-bg', bg)
+    // The browser's own bar (a phone's top bar, an installed app's title bar) takes it too.
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg)
     root.setProperty('--ts-surface', tint([19, 19, 22], 5, 0.8))
     root.setProperty('--ts-surface-solid', tint([19, 19, 22], 5))
     root.setProperty('--ts-raised', tint([27, 27, 31], 6))

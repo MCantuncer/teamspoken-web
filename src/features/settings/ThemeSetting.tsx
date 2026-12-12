@@ -76,7 +76,7 @@ function ThemeTile({ theme, checked }: { theme: Theme; checked: boolean }) {
   const tint = tintOf(theme)
   return (
     <label
-      className={`relative flex h-14 cursor-pointer items-end overflow-hidden rounded-xl border px-2.5 pb-2 transition-[border-color] duration-150 has-focus-visible:ring-2 has-focus-visible:ring-(--ts-accent) ${
+      className={`relative flex h-12 cursor-pointer items-end overflow-hidden rounded-xl border px-2.5 pb-1.5 transition-[border-color] duration-150 has-focus-visible:ring-2 has-focus-visible:ring-(--ts-accent) ${
         checked ? 'border-(--ts-text)' : 'border-(--ts-line) hover:border-(--ts-line-lit)'
       }`}
       style={{
@@ -93,7 +93,7 @@ function ThemeTile({ theme, checked }: { theme: Theme; checked: boolean }) {
       />
       <span
         aria-hidden
-        className="absolute top-2.5 right-2.5 size-2.5 rounded-full"
+        className="absolute top-2 right-2 size-2 rounded-full"
         style={{ background: theme.accent, boxShadow: `0 0 10px ${theme.accent}80` }}
       />
       <span aria-hidden className="truncate text-[12px] leading-4 text-(--ts-text)">
