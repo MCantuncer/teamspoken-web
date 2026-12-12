@@ -1,7 +1,6 @@
 import { type FormEvent, useState } from 'react'
 import { useMe, useUpdateMe } from '@/api/queries'
 import { fieldClass } from '@/components/Dialog'
-import { Face } from '@/components/Face'
 import { toast } from '@/components/liquid-glass/glass-toast'
 
 export function NicknameField() {
@@ -29,7 +28,6 @@ export function NicknameField() {
         Nickname
       </label>
       <div className="flex items-center gap-3">
-        {me && <Face userId={me.id} name={nickname || me.nickname} size={32} />}
         <input
           id="settings-nickname"
           className={fieldClass}

@@ -392,7 +392,18 @@ export function useAdminMutations() {
     },
   })
   const ban = useMutation({ mutationFn: api.banAccount, onSuccess: (_, userId) => dropUser(userId) })
-  return { setSiteAdmin, signInLink, remove, hold, dismiss, ban }
+  const removePhoto = useMutation({
+    mutationFn: api.removeUserAvatar,
+    onSuccess: (user) => {
+      patchUser(user)
+      client.setQueryData<ReportedPerson[]>(keys.adminReports, (people) =>
+        people?.map((each) =>
+          each.user.id === user.id ? { ...each, user: { ...each.user, avatarUrl: null } } : each,
+        ),
+      )
+    },
+  })
+  return { setSiteAdmin, signInLink, remove, hold, dismiss, ban, removePhoto }
 }
 
 /** Open reports, for site admins. Kept fresh by the `reports.updated` event. */
