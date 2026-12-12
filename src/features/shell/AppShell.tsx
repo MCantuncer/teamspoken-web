@@ -24,6 +24,7 @@ import { voice } from '@/features/voice/session'
 import { usePushToTalk } from '@/features/voice/usePushToTalk'
 import { useVoiceNotices } from '@/features/voice/useVoiceNotices'
 import { useIsPhone } from '@/lib/media'
+import { useVisibleViewport } from '@/lib/visibleViewport'
 import { useWash } from '@/lib/wash'
 import { useRealtime } from '@/realtime/useRealtime'
 import { CHAT_RESERVE, CHAT_WIDTH, useChatColumn } from './chatColumn'
@@ -46,6 +47,8 @@ export function AppShell() {
   const [switcher] = useState(() => createDialogController())
   const [shortcuts] = useState(() => createDialogController())
   const [navOpen, setNavOpen] = useState(false)
+  const [root, setRoot] = useState<HTMLDivElement | null>(null)
+  useVisibleViewport(root)
 
   usePushToTalk()
   useShortcutKeys()
@@ -108,6 +111,7 @@ export function AppShell() {
     <ShellContext.Provider value={shell}>
       {isPhone ? (
         <div
+          ref={setRoot}
           className="ts flex flex-col"
           style={
             {
@@ -126,6 +130,7 @@ export function AppShell() {
         </div>
       ) : (
         <div
+          ref={setRoot}
           className="ts grid grid-cols-[64px_240px_minmax(0,1fr)_var(--ts-chat-w)] gap-3 py-3 pr-3"
           style={style}
         >

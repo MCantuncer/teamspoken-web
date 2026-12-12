@@ -56,7 +56,8 @@ const VIEWPORTS = [
   { name: '1440x900', width: 1440, height: 900 },
   { name: '1280x720', width: 1280, height: 720 },
   { name: '1920x1080', width: 1920, height: 1080 },
-  { name: '390x844', width: 390, height: 844, phone: true },
+  // A phone as Safari and Chrome on one are: touch, and a layout viewport that grows with the page.
+  { name: '390x844', width: 390, height: 844, phone: true, mobile: true },
 ]
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
@@ -157,8 +158,38 @@ function report(screen, viewport, problems) {
 }
 
 /** Every check that runs on a screen; `scope` limits them to a dialog or a menu. */
-async function audit(page, { scope, hover = [], headers = false, focus = true } = {}) {
+async function audit(page, { scope, hover = [], headers = false, focus = true, phone = false } = {}) {
   const problems = await page.evaluate(measurePage, { ...RULES, scope })
+
+  // A phone: nothing runs past the screen's edges (the browser would let the page pan and
+  // shrink), and no field is under 16 px (Safari on iOS zooms in on it and stays zoomed).
+  if (phone)
+    problems.push(
+      ...(await page.evaluate(() => {
+        const out = []
+        const page = document.documentElement
+        if (page.scrollWidth > window.innerWidth || page.scrollHeight > window.innerHeight)
+          out.push({
+            rule: 'phone',
+            where: 'page',
+            detail: `${page.scrollWidth}×${page.scrollHeight}, wider or taller than the ${window.innerWidth}×${window.innerHeight} screen`,
+          })
+        if (visualViewport && Math.abs(visualViewport.scale - 1) > 0.01)
+          out.push({ rule: 'phone', where: 'page', detail: `zoomed to ${visualViewport.scale}` })
+        for (const field of document.querySelectorAll('input, textarea, select')) {
+          if (!field.getClientRects().length || /^(checkbox|radio|range|color|file|hidden)$/.test(field.type))
+            continue
+          const size = Number.parseFloat(getComputedStyle(field).fontSize)
+          if (size < 16)
+            out.push({
+              rule: 'phone',
+              where: field.getAttribute('aria-label') || field.name || field.type,
+              detail: `field text is ${size} px; under 16 px Safari zooms in on it`,
+            })
+        }
+        return out
+      })),
+    )
 
   // Hover states: each row's highlight, measured while the pointer is on it.
   for (const selector of hover) {
@@ -288,6 +319,8 @@ async function main() {
       const context = await browser.newContext({
         viewport: { width: viewport.width, height: viewport.height },
         deviceScaleFactor: scale,
+        isMobile: !!viewport.mobile,
+        hasTouch: !!viewport.mobile,
         reducedMotion: 'no-preference',
       })
       if (who) await context.addCookies([who.cookieFor(stack.web)])
@@ -353,7 +386,7 @@ async function main() {
           const slug = name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()
           await target.screenshot({ path: join(galleryDir, `${viewport.name}-${slug}.png`) })
         }
-        const problems = await audit(target, { scope, ...check })
+        const problems = await audit(target, { scope, ...check, phone: viewport.phone })
         report(name, viewport.name, problems)
       } catch (error) {
         report(name, viewport.name, [{ rule: 'error', where: name, detail: error.message.split('\n')[0] }])
@@ -1376,6 +1409,91 @@ async function main() {
           await settle(page, 500)
         },
       })
+      // Photos in the chat of a call: each in its box (at most 240 × 180 on a phone), inside the
+      // chat's card.
+      await screen('photos in a call', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.study),
+        check: { headers },
+        setup: async (page) => {
+          await page.getByRole('button', { name: /Join voice/ }).click()
+          await page.getByRole('button', { name: 'Leave call' }).waitFor({ timeout: 15000 })
+          await rest(page)
+          await page.locator('[data-attachment=image] img').last().waitFor({ timeout: 5000 })
+          await settle(page, 1500)
+          const out = await page.evaluate(() => {
+            const card = document.querySelector('[role=log]')?.getBoundingClientRect()
+            return [...document.querySelectorAll('[data-attachment=image]')]
+              .map((photo) => photo.getBoundingClientRect())
+              .filter((box) => card && (box.right > card.right + 0.5 || box.left < card.left - 0.5))
+              .map((box) => `${Math.round(box.left)}..${Math.round(box.right)}`)
+          })
+          if (out.length) throw new Error(`a photo runs out of the chat: ${out.join(', ')}`)
+        },
+      })
+      // A phone's keyboard, up while I type in a call: the app keeps to what is visible above it
+      // and the chat takes the room's place; with the keyboard gone, the room and its controls
+      // are back. (A browser here has no keyboard: a stand-in visual viewport plays it, 336 px.)
+      const keyboard = () => {
+        const real = window.visualViewport
+        const fake = new EventTarget()
+        let up = false
+        for (const key of ['width', 'offsetLeft', 'pageLeft', 'pageTop', 'scale'])
+          Object.defineProperty(fake, key, { get: () => real[key] })
+        Object.defineProperty(fake, 'offsetTop', { get: () => 0 })
+        Object.defineProperty(fake, 'height', { get: () => (up ? window.innerHeight - 336 : real.height) })
+        Object.defineProperty(window, 'visualViewport', { get: () => fake })
+        window.__keyboard = (on) => {
+          up = on
+          fake.dispatchEvent(new Event('resize'))
+        }
+      }
+      const typeInCall = async (page) => {
+        await joinCall(page)
+        await page.getByRole('combobox', { name: /^Message / }).focus()
+        await page.evaluate(() => window.__keyboard(true))
+        await page.locator('.ts[data-keyboard]').waitFor({ timeout: 5000 })
+        await settle(page, 300)
+      }
+      if (phone)
+        await screen('typing in a call', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          init: keyboard,
+          check: { focus: false },
+          setup: async (page) => {
+            await typeInCall(page)
+            const wrong = await page.evaluate(() => {
+              const app = document.querySelector('.ts').getBoundingClientRect()
+              const field = document.querySelector('textarea').getBoundingClientRect()
+              if (Math.round(app.height) !== window.innerHeight - 336) return `the app is ${app.height} px tall`
+              if (field.bottom > app.bottom) return 'the message field is under the keyboard'
+              if (document.querySelector('[aria-label="Leave call"]')?.getClientRects().length)
+                return 'the call controls are still shown'
+              return null
+            })
+            if (wrong) throw new Error(wrong)
+          },
+        })
+      if (phone)
+        await screen('in a call after typing', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          init: keyboard,
+          check: { headers },
+          setup: async (page) => {
+            await typeInCall(page)
+            await page.evaluate(() => {
+              document.activeElement.blur()
+              window.__keyboard(false)
+            })
+            await page.locator('.ts[data-keyboard]').waitFor({ state: 'detached', timeout: 5000 })
+            await page.getByRole('button', { name: 'Leave call' }).waitFor({ timeout: 5000 })
+            await settle(page, 400)
+            const app = await page.evaluate(() => document.querySelector('.ts').getBoundingClientRect().height)
+            if (Math.round(app) !== 844) throw new Error(`the app is ${app} px tall after the keyboard`)
+          },
+        })
       await screen('alone in a call', viewport, {
         who: alex,
         path: roomPath(friday, rooms.movies),

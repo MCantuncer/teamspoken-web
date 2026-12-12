@@ -141,7 +141,8 @@ function PhoneChatRoom({ channel, room }: { channel: MyChannel; room: Room }) {
  * Phone: the dock folds into the channel's own mark, top left; tapping it opens the channels and
  * rooms. Its dot says another channel has unread messages. The room runs across the top (the
  * stream 16:9 with the people under it, or the people's portraits alone), then chat; the controls
- * are pinned to the bottom, in thumb reach.
+ * are pinned to the bottom, in thumb reach. While the keyboard is up the chat takes all of it but
+ * the header (`data-phone-band`, see visibleViewport.ts).
  */
 function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
   // Joining turns the stage behind the button's ring: until it has, the stage stays as it was.
@@ -167,7 +168,7 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
         <RoomMenu channel={channel} room={room} />
       </PhoneHeader>
       {live && stage.hero ? (
-        <>
+        <div data-phone-band className="contents">
           {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the button in the header does the same. */}
           <div
             ref={fullscreen.ref}
@@ -193,14 +194,17 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
             )}
           </div>
           <PeopleStrip people={stage.people} adjustable={stage.here} compact />
-        </>
+        </div>
       ) : (
-        <div className="shrink-0 pt-2 pb-4">
+        <div data-phone-band className="shrink-0 pt-2 pb-4">
           <RoomStage stage={stage} compact />
         </div>
       )}
       <PhoneChat channel={channel} room={room} className="" />
-      <div className="flex min-h-[72px] shrink-0 flex-col items-center justify-center px-4 pt-2">
+      <div
+        data-phone-band
+        className="flex min-h-[72px] shrink-0 flex-col items-center justify-center px-4 pt-2"
+      >
         <StageNotices stage={stage} />
         {stage.here && stage.mode !== 'connecting' && !turn.turning ? (
           <CallControls compact arrival={stage.arrival} />

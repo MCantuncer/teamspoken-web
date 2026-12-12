@@ -186,7 +186,14 @@ export function measurePage(options) {
       if (field.placeholder && !field.value) {
         const context = document.createElement('canvas').getContext('2d')
         context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
-        const room = field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+        // Its laid-out width less borders and padding (a phone's browser can report a password
+        // field's clientWidth short by its padding).
+        const room =
+          field.offsetWidth -
+          parseFloat(style.borderLeftWidth) -
+          parseFloat(style.borderRightWidth) -
+          parseFloat(style.paddingLeft) -
+          parseFloat(style.paddingRight)
         const width = context.measureText(field.placeholder).width
         if (width > room + 0.5)
           problems.push({

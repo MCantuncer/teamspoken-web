@@ -161,6 +161,14 @@ export async function seed({ api, ownerInviteCode, webhook, emailToken }) {
     await alex.post(`/rooms/${news.id}/messages`, { body: 'The bracket for Saturday.', fileId: board })
     const voice = await maya.upload(news.id, 'voice.webm', 'audio/webm', { durationMs: 4000 })
     await maya.post(`/rooms/${news.id}/messages`, { fileId: voice })
+    // Study's chat: two photos with no words, one near square and one wide (a phone's call).
+    for (const size of [
+      { width: 600, height: 560 },
+      { width: 1600, height: 1060 },
+    ]) {
+      const photo = await alex.upload(study.id, 'board.webp', 'image/webp', size)
+      await alex.post(`/rooms/${study.id}/messages`, { fileId: photo })
+    }
   }
 
   // Who is in each call (the brief: Game night 3 before you join, Lounge 2, Study 1, Movies empty).
