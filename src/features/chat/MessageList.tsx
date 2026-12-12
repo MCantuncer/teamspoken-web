@@ -11,6 +11,8 @@ import { canModerate, NameWithRole, outranks } from '@/features/members/roles'
 import { useReport } from '@/features/safety/useReport'
 import { formatDay, formatFull, formatTime } from '@/lib/format'
 import { useArrivals } from '@/lib/useArrivals'
+import { EmojiText } from './emoji/FluentEmoji'
+import { onlyEmoji, splitEmoji, useFluent } from './emoji/fluent'
 import { Attachment, ImageViewer } from './files/Attachment'
 import { groupMessages, type MessageGroup } from './groupMessages'
 import { linkify } from './linkify'
@@ -270,6 +272,9 @@ function startNote(room: Room) {
  */
 function MessageBody({ body }: { body: string }) {
   const parts = useMemo(() => linkify(body), [body])
+  const has = useFluent()
+  // A message of only a few emoji draws them large, as Discord does.
+  const big = useMemo(() => onlyEmoji(splitEmoji(body, has)), [body, has])
   return parts.map((part, index) =>
     part.href ? (
       <a
@@ -284,7 +289,8 @@ function MessageBody({ body }: { body: string }) {
         {part.text}
       </a>
     ) : (
-      part.text
+      // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one message never move.
+      <EmojiText key={index} text={part.text} big={big} />
     ),
   )
 }
