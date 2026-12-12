@@ -11,6 +11,7 @@ import { RoomPeople } from './RoomPeople'
 import { CallToggles, StreamTools } from './StreamTools'
 import { StreamView } from './StreamView'
 import { useFullscreen, useStreamBar } from './useFullscreen'
+import { useJoinOnArrival } from './useJoinOnArrival'
 import { type Stage as StageModel, stageCopy, useStage } from './useStage'
 import { useTurn } from './useTurn'
 import { toggleVolume } from './volume'
@@ -32,6 +33,7 @@ export function Stage({ channel, room, wide = false }: { channel: MyChannel; roo
   const bar = useStreamBar(fullscreen.element, fullscreen.active)
   useStageShortcuts(stage, fullscreen.supported && !turn.turning ? fullscreen.toggle : undefined)
   const inCall = stage.here && stage.mode !== 'connecting' && !turn.turning
+  const joinId = useJoinOnArrival(room.id)
   return (
     // Top and bottom rows line up with the side panels: the header with theirs (border + 16 px),
     // the controls with the composer.
@@ -84,7 +86,13 @@ export function Stage({ channel, room, wide = false }: { channel: MyChannel; roo
           stage={stage}
           action={
             inCall ? null : (
-              <JoinVoice channelId={channel.id} roomId={room.id} roomName={room.name} turn={turn} />
+              <JoinVoice
+                id={joinId}
+                channelId={channel.id}
+                roomId={room.id}
+                roomName={room.name}
+                turn={turn}
+              />
             )
           }
         />

@@ -16,6 +16,7 @@ import { Icon } from '@/components/Icon'
 import { createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { Panel, rowClass, rowList } from '@/components/Panel'
+import { JOIN_ON_ARRIVAL } from '@/features/stage/useJoinOnArrival'
 import { useArrivals } from '@/lib/useArrivals'
 import { useUnreadRooms } from '@/realtime/unread'
 import { ChannelMenu } from './ChannelMenu'
@@ -121,6 +122,8 @@ function RoomRow({
   return (
     <Link
       to={`/c/${room.channelId}/r/${room.id}`}
+      // A voice room's row joins its call too (see useJoinOnArrival).
+      state={voice ? JOIN_ON_ARRIVAL : undefined}
       aria-current={current ? 'page' : undefined}
       aria-label={label}
       data-row

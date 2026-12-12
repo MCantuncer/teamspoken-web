@@ -25,6 +25,7 @@ import {
 import { StreamTools } from '@/features/stage/StreamTools'
 import { StreamView } from '@/features/stage/StreamView'
 import { useFullscreen, useStreamBar } from '@/features/stage/useFullscreen'
+import { useJoinOnArrival } from '@/features/stage/useJoinOnArrival'
 import { useStage } from '@/features/stage/useStage'
 import { useTurn } from '@/features/stage/useTurn'
 import { useIsPhone } from '@/lib/media'
@@ -164,6 +165,7 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
   const fullscreen = useFullscreen<HTMLDivElement>()
   const bar = useStreamBar(fullscreen.element, fullscreen.active)
   const live = stage.mode === 'live' && !turn.turning
+  const joinId = useJoinOnArrival(room.id)
   useStageShortcuts(stage, fullscreen.supported && live ? fullscreen.toggle : undefined, true)
   return (
     <>
@@ -222,7 +224,7 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
         {stage.here && stage.mode !== 'connecting' && !turn.turning ? (
           <CallControls compact arrival={stage.arrival} />
         ) : (
-          <JoinVoice channelId={channel.id} roomId={room.id} roomName={room.name} turn={turn} />
+          <JoinVoice id={joinId} channelId={channel.id} roomId={room.id} roomName={room.name} turn={turn} />
         )}
       </div>
     </>
