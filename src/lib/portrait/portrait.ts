@@ -82,6 +82,17 @@ export function auroraSvg(userId: string, hue?: number): string {
 </svg>`
 }
 
+/** What seeds a person's tile: their id, or their id and the Shuffle they picked (0 is none). */
+export const seedOf = (userId: string, seed = 0) => (seed ? `${userId}#${seed}` : userId)
+
+/** A new Shuffle seed, never 0 (0 is the tile drawn from the id) nor the one shown now. */
+export function newSeed(current: number): number {
+  for (;;) {
+    const seed = 1 + Math.floor(Math.random() * 2_147_483_646)
+    if (seed !== current) return seed
+  }
+}
+
 const cache = new Map<string, Portrait>()
 
 export function portrait(userId: string, hue?: number): Portrait {

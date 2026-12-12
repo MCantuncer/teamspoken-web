@@ -308,7 +308,7 @@ async function main() {
   try {
     console.log('Seeding…')
     const data = await seed(stack)
-    const { alex, sam, jo, robin, jon, maya, friday, weekend, rooms } = data
+    const { alex, sam, jo, robin, jon, maya, noor, friday, weekend, rooms } = data
     // A made-up microphone, so a voice message can be recorded with no device and no prompt.
     const browser = await chromium.launch({
       args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
@@ -1036,6 +1036,44 @@ async function main() {
           return '[role=dialog]:not([aria-label="Channels and rooms"])'
         },
       })
+      // Settings' photo row, pressed: Shuffle drew Noor's tile again (Upload photo and Shuffle stay),
+      // then a photo uploaded (the row's words change to Change and Remove).
+      for (const [label, after] of [
+        [
+          'settings, profile photo (shuffled)',
+          async (page) => {
+            await page.getByRole('button', { name: 'Shuffle your colours' }).click()
+            await settle(page, 400)
+          },
+        ],
+        [
+          'settings, profile photo (uploaded)',
+          async (page) => {
+            await page
+              .locator('[role=dialog] input[type=file]')
+              .setInputFiles(fileURLToPath(new URL('./audit/fixtures/photo-coffee.webp', import.meta.url)))
+            await page.getByRole('button', { name: 'Remove', exact: true }).waitFor({ timeout: 15000 })
+            await settle(page, 400)
+          },
+        ],
+      ]) {
+        await screen(label, viewport, {
+          who: noor,
+          path: roomPath(friday, rooms.study),
+          check: {
+            hover: ['[role=dialog] button:text-is("Upload photo"), [role=dialog] button:text-is("Change")'],
+          },
+          setup: async (page) => {
+            // Each viewport starts from no photo: the upload screen of the one before leaves one.
+            await noor.del('/me/avatar')
+            await page.reload()
+            await settle(page)
+            const dialog = await openSettings(page, phone)
+            await after(page)
+            return dialog
+          },
+        })
+      }
       // The end of Settings: who is logged in and Log out, apart from Done, under a rule.
       await screen('settings, end of the list', viewport, {
         who: alex,
@@ -1216,13 +1254,18 @@ async function main() {
             await page.screenshot({ path: join(galleryDir, `${viewport.name}-joining-a-call-mid-turn.png`) })
           }
           const wrong = await page.evaluate(() => {
-            const tiles = [...document.querySelectorAll('.ts-tile')]
+            // People's portraits (channel tiles in the dock carry initials of their own).
+            const tiles = [...document.querySelectorAll('.ts-tile[data-face]')]
             if (tiles.some((tile) => tile.querySelector('svg text'))) return 'a portrait letter is SVG text'
-            // The letter is a picture (copied as it is); text only until that is drawn, in Geist.
+            // The letter is a picture (copied as it is); text only until that is drawn, in Geist. A
+            // profile photo has no letter: it is a picture already.
             if (!tiles.length) return 'no portrait on the page'
-            if (tiles.some((tile) => !tile.querySelector('.ts-letter-image'))) return 'a portrait letter is not a picture'
+            if (tiles.some((tile) => !tile.querySelector('.ts-letter-image, .ts-photo')))
+              return 'a portrait letter is not a picture'
             const corner = getComputedStyle(tiles[0]).borderTopLeftRadius
-            return corner.endsWith('px') ? null : `a portrait's corner is ${corner}, not px (the page copy reads px)`
+            return corner.endsWith('px')
+              ? null
+              : `a portrait's corner is ${corner}, not px (the page copy reads px)`
           })
           if (wrong) throw new Error(wrong)
           await page.getByRole('button', { name: 'Leave call' }).waitFor({ timeout: 15000 })
@@ -1466,7 +1509,8 @@ async function main() {
             const wrong = await page.evaluate(() => {
               const app = document.querySelector('.ts').getBoundingClientRect()
               const field = document.querySelector('textarea').getBoundingClientRect()
-              if (Math.round(app.height) !== window.innerHeight - 336) return `the app is ${app.height} px tall`
+              if (Math.round(app.height) !== window.innerHeight - 336)
+                return `the app is ${app.height} px tall`
               if (field.bottom > app.bottom) return 'the message field is under the keyboard'
               if (document.querySelector('[aria-label="Leave call"]')?.getClientRects().length)
                 return 'the call controls are still shown'
@@ -1490,7 +1534,9 @@ async function main() {
             await page.locator('.ts[data-keyboard]').waitFor({ state: 'detached', timeout: 5000 })
             await page.getByRole('button', { name: 'Leave call' }).waitFor({ timeout: 5000 })
             await settle(page, 400)
-            const app = await page.evaluate(() => document.querySelector('.ts').getBoundingClientRect().height)
+            const app = await page.evaluate(
+              () => document.querySelector('.ts').getBoundingClientRect().height,
+            )
             if (Math.round(app) !== 844) throw new Error(`the app is ${app} px tall after the keyboard`)
           },
         })

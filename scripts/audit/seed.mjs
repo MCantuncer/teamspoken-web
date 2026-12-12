@@ -48,6 +48,16 @@ export class Client {
     return JSON.parse(text).file.id
   }
 
+  /** Sets a fixture picture as this person's profile photo (`PUT /me/avatar`). */
+  async photo(fixture) {
+    const response = await fetch(`${this.api}/me/avatar`, {
+      method: 'PUT',
+      headers: { 'content-type': 'image/webp', cookie: this.cookie },
+      body: readFileSync(new URL(`./fixtures/${fixture}`, import.meta.url)),
+    })
+    if (!response.ok) throw new Error(`photo ${fixture}: ${response.status} ${await response.text()}`)
+  }
+
   get = (path) => this.request('GET', path)
   post = (path, body = {}) => this.request('POST', path, body)
   patch = (path, body) => this.request('PATCH', path, body)
@@ -171,6 +181,13 @@ export async function seed({ api, ownerInviteCode, webhook, emailToken }) {
     }
   }
 
+  // Profile photos beside Aurora tiles: Maya (a cat) and Leo (a coffee) have photos, Sam shuffled.
+  if ((await alex.get('/features')).files) {
+    await maya.photo('photo-cat.webp')
+    await leo.photo('photo-coffee.webp')
+  }
+  await sam.patch('/me', { avatarSeed: 7 })
+
   // Who is in each call (the brief: Game night 3 before you join, Lounge 2, Study 1, Movies empty).
   for (const [room, people] of [
     [gameNight, [maya, leo, sam]],
@@ -195,6 +212,9 @@ export async function seed({ api, ownerInviteCode, webhook, emailToken }) {
   const weekendCode = await invite(maya, weekend, 20)
   const bart = await join(api, weekendCode, 'Bartholomew Featherstonehaugh')
   await leo.post(`/invites/${weekendCode}/accept`)
+  // A report on Bart, who has a photo: the Admin page's Reports show "Remove photo".
+  if ((await alex.get('/features')).files) await bart.photo('photo-cat.webp')
+  await leo.post(`/channels/${weekend}/members/${bart.user.id}/report`, { reason: 'spam' })
 
   const longBodies = [
     'https://example.com/a/very/long/link/without/any/spaces/at/all/that/keeps/going/and/going/0123456789abcdef0123456789abcdef',
@@ -251,6 +271,7 @@ export async function seed({ api, ownerInviteCode, webhook, emailToken }) {
     robin,
     jon,
     priya,
+    noor,
     bart,
     friday,
     fridayCode,
