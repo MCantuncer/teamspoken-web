@@ -16,8 +16,6 @@
     "audit:layout": "node scripts/layout-audit.mjs"
   },
   "dependencies": {
-    "@dicebear/core": "^9.4.3",
-    "@dicebear/lorelei": "^9.4.3",
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@fontsource/instrument-serif": "^5.3.1",

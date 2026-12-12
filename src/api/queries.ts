@@ -18,6 +18,8 @@ import type {
   Message,
   MessagePage,
   MyChannel,
+  ReportedPerson,
+  ReportReason,
   Role,
   Room,
   User,
@@ -33,6 +35,7 @@ export const keys = {
   messages: (roomId: string) => ['messages', roomId] as const,
   features: ['features'] as const,
   adminUsers: ['admin', 'users'] as const,
+  adminReports: ['admin', 'reports'] as const,
 }
 
 export type MessagePages = InfiniteData<MessagePage, string | undefined>
@@ -363,7 +366,63 @@ export function useAdminMutations() {
         users?.filter((each) => each.id !== userId),
       ),
   })
-  return { setSiteAdmin, signInLink, remove }
+  const patchUser = (user: AdminUser) =>
+    client.setQueryData<AdminUser[]>(keys.adminUsers, (users) =>
+      users?.map((each) => (each.id === user.id ? user : each)),
+    )
+  const dropUser = (userId: string) => {
+    client.setQueryData<AdminUser[]>(keys.adminUsers, (users) => users?.filter((each) => each.id !== userId))
+    client.setQueryData<ReportedPerson[]>(keys.adminReports, (people) =>
+      people?.filter((each) => each.user.id !== userId),
+    )
+  }
+  const hold = useMutation({
+    mutationFn: ({ userId, onHold }: { userId: string; onHold: boolean }) => api.setOnHold(userId, onHold),
+    onSuccess: (user) => {
+      patchUser(user)
+      void client.invalidateQueries({ queryKey: keys.adminReports })
+    },
+  })
+  const dismiss = useMutation({
+    mutationFn: api.dismissReports,
+    onSuccess: (_, userId) => {
+      client.setQueryData<ReportedPerson[]>(keys.adminReports, (people) =>
+        people?.filter((each) => each.user.id !== userId),
+      )
+      void client.invalidateQueries({ queryKey: keys.adminUsers })
+    },
+  })
+  const ban = useMutation({ mutationFn: api.banAccount, onSuccess: (_, userId) => dropUser(userId) })
+  return { setSiteAdmin, signInLink, remove, hold, dismiss, ban }
+}
+
+/** Open reports, for site admins. Kept fresh by the `reports.updated` event. */
+export function useAdminReports(enabled = true) {
+  return useQuery({ queryKey: keys.adminReports, queryFn: api.adminReports, enabled })
+}
+
+export function useReport() {
+  const report = useMutation({
+    mutationFn: (
+      input: { reason: ReportReason } & ({ messageId: string } | { channelId: string; userId: string }),
+    ) =>
+      'messageId' in input
+        ? api.reportMessage(input.messageId, input.reason)
+        : api.reportMember(input.channelId, input.userId, input.reason),
+  })
+  return report
+}
+
+/** My account went on hold or came off it. */
+export function setMyOnHold(client: QueryClient, onHold: boolean) {
+  client.setQueryData<Me | null>(keys.me, (me) =>
+    me?.account ? { ...me, account: { ...me.account, onHold } } : me,
+  )
+}
+
+/** The Admin page's reports changed somewhere: read them again when shown. */
+export function reportsChanged(client: QueryClient) {
+  void client.invalidateQueries({ queryKey: keys.adminReports })
 }
 
 /** A site admin made me one, or took it away. */

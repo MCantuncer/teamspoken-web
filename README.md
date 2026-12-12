@@ -53,9 +53,11 @@ sharing (`src/features/voice/screenShare.ts` has the numbers, `session.ts` appli
 | Smooth | games and video | up to 1080p60, 8 Mbit/s | the picture gets smaller, never choppy      |
 | Crisp  | text and code   | up to 1440p15, 4 Mbit/s | frames are dropped, never sharpness         |
 
-A size such as 1080p limits the lines and the pixels: a wide screen (21:9, a 2560x1072 window)
-is sent with as many pixels as 1920x1080 has, which is 2225x932, since the bitrate and the
-encoder's time are set for that many.
+A size such as 1080p is a frame the picture fits inside, whichever way up: a wide screen (21:9,
+a 2560x1072 window) goes out as 1920x804 in Smooth and 1280x536 in its 720p layer. Each side of
+a layer is even, trimmed by a pixel or two where needed. Hardware H.264 encoders take only even
+sizes and many stop at 1920 wide; outside that the browser encodes in software without saying
+so, which on a real call held a 21:9 game at 18 frames a second.
 
 Both capture the same thing (up to 1440p at 60 frames a second), so changing mode needs no new
 pick of the screen and nobody watching sees a break. A 720p layer goes out as well while someone
@@ -65,7 +67,9 @@ and a fifth of the bits), and a game watched in a window was choppy on it. A pho
 sent the layer that covers the real pixels of the stream on its screen. The codec is H.264 where
 the device encodes it in hardware, otherwise VP8. Tab or system audio comes along in stereo where
 the browser offers it (Chrome and Edge). The label above your own stream is what is being sent,
-read from the sender, not what is captured.
+read from the sender, not what is captured. It names the standard size nearest to the picture's
+pixels, so a 1920x804 picture reads 1080p and the same picture a step smaller, 1440x603, reads
+720p; the exact size is the label's tooltip.
 
 Watching, the stream's tools sit beside its title (`src/features/stage/StreamTools.tsx`). The
 word before them is how much of the stream you take (`WatchQualityMenu.tsx`): Full, the top layer
@@ -237,7 +241,7 @@ src/features/stage/   the room's people, live screen share, its tools and pen, v
 src/features/chat/    history with paging, composer, chat lock, room menu, the chat's own window
 src/features/voice/   the LiveKit session, push-to-talk, the noise filter, lines drawn on a screen
 src/components/       Face (portraits), dialogs, menu, icons; liquid-glass/ (vendored)
-src/lib/              portraits (DiceBear Lorelei, CC0), the canvas's light, formatting
+src/lib/              portraits (Aurora tiles, drawn locally), the canvas's light, formatting
 src/dev/              the demo call (only in `--mode demo`)
 ```
 

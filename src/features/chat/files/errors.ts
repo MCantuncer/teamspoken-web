@@ -11,6 +11,10 @@ export function uploadError(error: unknown): string {
       return 'You have sent all the files you can today. Try again tomorrow.'
     case 'user_storage_full':
       return 'You have no room left for more files.'
+    case 'new_account_daily_limit':
+      return 'New accounts can send 5 files a day. Try again tomorrow.'
+    case 'on_hold':
+      return 'Your account is on hold while a report is reviewed.'
     case 'files_off':
       return 'Images and voice messages are off on this server.'
     case 'rate_limited':

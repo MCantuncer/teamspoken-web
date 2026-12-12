@@ -74,7 +74,7 @@ function Tile({ row, size, compact, dim }: { row: VoiceRow; size: string; compac
       style={{ width: `calc(${size} + ${compact ? 16 : 32}px)` }}
     >
       <span className="relative">
-        <Face userId={row.userId} color={row.color} size={size} speaking={row.speaking} ring="lg" />
+        <Face userId={row.userId} name={row.name} size={size} speaking={row.speaking} ring="lg" />
         <Badge row={row} />
       </span>
       <span

@@ -12,6 +12,8 @@ import type {
   Message,
   MessagePage,
   MyChannel,
+  ReportedPerson,
+  ReportReason,
   Role,
   Room,
   User,
@@ -141,6 +143,12 @@ export const api = {
 
   deleteMessage: (id: string) => request<{ ok: true }>('DELETE', `/messages/${id}`),
 
+  // Reports: only site admins see them.
+  reportMessage: (messageId: string, reason: ReportReason) =>
+    request<{ ok: true }>('POST', `/messages/${messageId}/report`, { reason }),
+  reportMember: (channelId: string, userId: string, reason: ReportReason) =>
+    request<{ ok: true }>('POST', `/channels/${channelId}/members/${userId}/report`, { reason }),
+
   // Site admin
   adminUsers: async () => (await request<{ users: AdminUser[] }>('GET', '/admin/users')).users,
   setSiteAdmin: async (userId: string, siteAdmin: boolean) =>
@@ -148,6 +156,12 @@ export const api = {
   signInLink: (userId: string) =>
     request<{ url: string; expiresAt: string }>('POST', `/admin/users/${userId}/sign-in-link`),
   removeAccount: (userId: string) => request<{ ok: true }>('DELETE', `/admin/users/${userId}`),
+  adminReports: async () => (await request<{ people: ReportedPerson[] }>('GET', '/admin/reports')).people,
+  setOnHold: async (userId: string, onHold: boolean) =>
+    (await request<{ user: AdminUser }>('POST', `/admin/users/${userId}/hold`, { onHold })).user,
+  dismissReports: (userId: string) => request<{ ok: true }>('POST', `/admin/users/${userId}/dismiss-reports`),
+  /** Removes the account like `removeAccount`, and its email can never sign up again. */
+  banAccount: (userId: string) => request<{ ok: true }>('POST', `/admin/users/${userId}/ban`),
 
   // Voice
   voiceToken: (roomId: string) => request<VoiceToken>('POST', `/rooms/${roomId}/voice-token`),

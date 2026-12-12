@@ -65,6 +65,8 @@ export async function startStack({
         LOG_LEVEL: 'info',
         // Images and voice messages, kept in the API's memory for the run.
         FILES_STORE: 'memory',
+        // Every seeded account is minutes old: no new-account limits, so seeding is not slowed.
+        NEW_ACCOUNT_HOURS: '0',
       },
     })
     children.push(api)

@@ -16,7 +16,7 @@ const trigger = `mt-auto grid size-10 place-items-center rounded-full ${markFocu
 export function ProfileButton({ me }: { me: Me }) {
   const shell = useShell()
   const navigate = useNavigate()
-  const face = <Face userId={me.id} color={me.color} size={32} />
+  const face = <Face userId={me.id} name={me.nickname} size={32} />
   if (!me.account?.siteAdmin) {
     return (
       <button

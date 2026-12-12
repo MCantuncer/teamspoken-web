@@ -9,13 +9,13 @@ import {
   isScreenMode,
   isWatchQuality,
   layerScale,
-  pixelBudget,
   SCREEN_CAPTURE,
   SCREEN_MODES,
   SCREEN_PROFILES,
   senderEncodings,
   sentScreen,
   snapFps,
+  standardLines,
   WATCH_QUALITIES,
   watchRequest,
 } from './screenShare.ts'
@@ -80,32 +80,49 @@ test('a layer is never scaled up, and an unknown size is left alone', () => {
   )
 })
 
-test('a wide screen is sent with the pixels of its layer, not its lines alone', () => {
-  // A window on a 21:9 monitor, as measured on a real call: 1080p by its lines, a third more pixels.
+test('a wide screen is sent inside the 16:9 frame of its layer, not by its lines alone', () => {
+  // A window on a 21:9 monitor, as measured on a real call: under 1080 lines, and 2560 wide.
   const wide = { width: 2560, height: 1072 }
   const [low, top] = senderEncodings('smooth', wide, 2)
   assert.ok(low && top)
-  assert.equal(sent(wide, top.scaleResolutionDownBy), '2225x932')
-  assert.equal(sent(wide, low.scaleResolutionDownBy), '1484x621')
-  for (const [scale, lines] of [
-    [top.scaleResolutionDownBy, 1080],
-    [low.scaleResolutionDownBy, 720],
-  ] as const) {
-    const pixels = (wide.width / scale) * (wide.height / scale)
-    assert.ok(Math.abs(pixels - pixelBudget(lines)) < 1, `${lines}: ${pixels} pixels`)
-  }
-  // Crisp's top layer has room for all of it.
+  assert.equal(sent(wide, top.scaleResolutionDownBy), '1920x804')
+  assert.equal(sent(wide, low.scaleResolutionDownBy), '1280x536')
+  // Crisp's top layer is 2560x1440, which has room for all of it.
   assert.equal(senderEncodings('crisp', wide, 2)[1]?.scaleResolutionDownBy, 1)
 })
 
-test('a screen at 16:9 or narrower is scaled by its lines, as before', () => {
-  assert.equal(pixelBudget(1080), 1920 * 1080)
+test('a screen at 16:9 or narrower is scaled by its lines', () => {
   assert.equal(layerScale(QHD, 1080), 1440 / 1080)
   assert.equal(layerScale(FHD, 1080), 1)
-  // 4:3, and a monitor turned upright: fewer pixels than the layer allows, so the lines decide.
+  // 4:3, and a monitor turned upright, which fits the same frame stood on its end.
   assert.equal(layerScale({ width: 1600, height: 1200 }, 1080), 1200 / 1080)
   assert.equal(layerScale({ width: 1440, height: 2560 }, 1080), 1440 / 1080)
   assert.equal(layerScale({ width: 0, height: 0 }, 1080), 1)
+})
+
+test('every layer has even sides, which a hardware H.264 encoder needs', () => {
+  // The sizes of the real call that was encoded in software: both had an odd side.
+  assert.equal(sent({ width: 2560, height: 1072 }, 1.150463), '2225x932')
+  // A window with odd sides is trimmed by a pixel or a few, not sent as it is.
+  const odd = { width: 1367, height: 769 }
+  assert.equal(sent(odd, layerScale(odd, 1080)), '1366x768')
+  // Any window: even, inside the frame, never larger than the source, and within a few pixels
+  // of the largest picture that fits.
+  for (let width = 322; width <= 2560; width += 37) {
+    for (let height = 240; height <= 1440; height += 29) {
+      for (const lines of [720, 1080, 1440]) {
+        const source = { width, height }
+        const scale = layerScale(source, lines)
+        const [w = 0, h = 0] = sent(source, scale).split('x').map(Number)
+        const where = `${width}x${height} at ${lines}: ${w}x${h}`
+        assert.ok(scale >= 1, where)
+        assert.ok(w % 2 === 0 && h % 2 === 0, where)
+        assert.ok(Math.max(w, h) <= (lines * 16) / 9 && Math.min(w, h) <= lines, where)
+        const fit = Math.max(1, Math.min(width, height) / lines, Math.max(width, height) / ((lines * 16) / 9))
+        assert.ok(width / fit - w < 24, where)
+      }
+    }
+  }
 })
 
 test('a lone encoding is what people watch, and no encodings is no parameters', () => {
@@ -227,6 +244,27 @@ test('the answer is said in words for the console', () => {
   assert.equal(describeEncoder({ supported: true, powerEfficient: false }), 'software only')
   assert.equal(describeEncoder({ supported: false, powerEfficient: false }), 'not offered')
   assert.equal(describeEncoder(null), 'the browser cannot say')
+})
+
+test('a picture is named by the standard size its pixels are nearest to', () => {
+  assert.equal(standardLines(1920, 1080), 1080)
+  assert.equal(standardLines(2560, 1440), 1440)
+  assert.equal(standardLines(1280, 720), 720)
+  assert.equal(standardLines(3840, 2160), 2160)
+  assert.equal(standardLines(640, 360), 360)
+})
+
+test('a wide picture, a window and an upright screen get a size people know', () => {
+  // A 21:9 window as Smooth sends it, and its fallback.
+  assert.equal(standardLines(1920, 804), 1080)
+  assert.equal(standardLines(1280, 536), 720)
+  // The same window a step smaller, as the browser sends it when it cannot keep up, and the
+  // picture whose label once read "699p".
+  assert.equal(standardLines(1440, 603), 720)
+  assert.equal(standardLines(1669, 699), 720)
+  // A window a little short of the screen, and a monitor turned upright.
+  assert.equal(standardLines(1750, 984), 1080)
+  assert.equal(standardLines(1080, 1920), 1080)
 })
 
 test('a viewer takes a stream in Full or in Light, and nothing else is a choice', () => {

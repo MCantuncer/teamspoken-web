@@ -3,6 +3,8 @@ import { createContext, useContext } from 'react'
 /** What any part of the shell can open. */
 export type Shell = {
   openSettings: () => void
+  /** The keyboard shortcuts card, in place of Settings; closing it goes back to Settings. */
+  openShortcuts: () => void
   openAddChannel: () => void
   /** The quick switcher (Ctrl+K / ⌘K): go to any room by name. */
   openSwitcher: () => void

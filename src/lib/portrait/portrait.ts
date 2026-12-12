@@ -1,19 +1,100 @@
-import { createAvatar } from '@dicebear/core'
-import * as lorelei from '@dicebear/lorelei'
-
 /**
- * Portraits: DiceBear's "Lorelei" style (design CC0 1.0 by Lisa Wischofsky, see AVATARS.md),
- * drawn locally. The user's id seeds the face, so a person looks the same on every device and
- * load; their API colour gives only the soft hue behind their own portrait.
+ * Portraits: "Aurora", a person's own light. No faces, so nobody is drawn as someone they are
+ * not. The user's id seeds which of a few curated palettes they get and where its three lights
+ * sit, so a person looks the same on every device and load. The tile is drawn once per person as
+ * a small SVG image (blurred lights, a fine grain, a top sheen); their initial is set over it by
+ * `Face`, in the page's own font.
  */
 
-/** Natural skin tones and hair colours; the seed picks one of each. */
-const SKIN = ['f6d6c0', 'f2c9a5', 'e2b48f', 'c98e65', 'b97a56', '8d5a3c', '6b4430']
-const HAIR = ['111111', '1f1612', '2a2a2a', '3b2219', '5a3a22', '8a5a35', 'c99a5b', 'b55239']
+/** Three hues that sit well together; no pair that mixes to mud where the lights overlap. */
+const PALETTES: readonly (readonly [number, number, number])[] = [
+  [262, 300, 210],
+  [195, 165, 230],
+  [340, 20, 290],
+  [28, 350, 45],
+  [150, 185, 95],
+  [220, 260, 185],
+  [12, 40, 330],
+  [280, 230, 320],
+  [175, 210, 140],
+  [48, 20, 75],
+]
 
-export type Portrait = { src: string; background: string }
+export type Portrait = { src: string }
+
+/** FNV-1a: a stable 32-bit hash of the id. */
+function hash(text: string): number {
+  let h = 2166136261
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return h >>> 0
+}
+
+/** Mulberry32: a small seeded generator, so the same id always draws the same lights. */
+function seeded(text: string): () => number {
+  let a = hash(text)
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const round = (n: number) => Math.round(n * 10) / 10
+
+/** The tile's picture as SVG markup, 100 by 100, without the letter. */
+export function auroraSvg(userId: string): string {
+  const next = seeded(userId)
+  const palette = PALETTES[Math.floor(next() * PALETTES.length)] ?? PALETTES[0]
+  const [h0, h1, h2] = palette as readonly [number, number, number]
+  const spots = [
+    [20 + next() * 25, 15 + next() * 25, 48],
+    [60 + next() * 25, 35 + next() * 30, 44],
+    [30 + next() * 40, 75 + next() * 20, 40],
+  ] as const
+  const lights = [h0, h1, h2]
+    .map((hue, i) => {
+      const [cx, cy, r] = spots[i] as readonly [number, number, number]
+      return `<circle cx="${round(cx)}" cy="${round(cy)}" r="${r}" fill="hsl(${hue} ${82 - i * 8}% ${62 - i * 6}%)" opacity="${1 - i * 0.18}"/>`
+    })
+    .join('')
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<defs>
+<filter id="b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="13"/></filter>
+<filter id="g"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .5 0"/></filter>
+<radialGradient id="v" cx=".5" cy=".1" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<linearGradient id="d" x1="0" y1="0" x2="0" y2="1"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></linearGradient>
+</defs>
+<rect width="100" height="100" fill="hsl(${h0} 45% 18%)"/>
+<g filter="url(#b)">${lights}</g>
+<rect width="100" height="100" filter="url(#g)" opacity=".1"/>
+<rect width="100" height="100" fill="url(#d)"/>
+<rect width="100" height="100" fill="url(#v)"/>
+</svg>`
+}
 
 const cache = new Map<string, Portrait>()
+
+export function portrait(userId: string): Portrait {
+  const hit = cache.get(userId)
+  if (hit) return hit
+  const entry = { src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(auroraSvg(userId))}` }
+  cache.set(userId, entry)
+  return entry
+}
+
+const segmenter = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter() : null
+
+/** The first letter of a name (a whole grapheme, so an accent or emoji stays in one piece). */
+export function initialOf(name: string | undefined): string {
+  const text = (name ?? '').trim()
+  if (!text) return ''
+  const first = segmenter ? (segmenter.segment(text)[Symbol.iterator]().next().value?.segment ?? '') : text[0]
+  return (first ?? '').toLocaleUpperCase()
+}
 
 /** The hue (0–360) of a `#rrggbb` colour; 220 when it cannot be read. */
 export function hueOf(hex: string): number {
@@ -29,26 +110,4 @@ export function hueOf(hex: string): number {
   if (d === 0) return 220
   const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
   return Math.round((h * 60 + 360) % 360)
-}
-
-export function portrait(userId: string, color = ''): Portrait {
-  const key = `${userId}:${color}`
-  const hit = cache.get(key)
-  if (hit) return hit
-  const src = createAvatar(lorelei, {
-    seed: userId,
-    skinColor: SKIN,
-    hairColor: HAIR,
-    // Friendly, quiet faces: smiles only, level brows, nothing worn, so the set reads as one cast.
-    mouth: ['happy01', 'happy02', 'happy03', 'happy05', 'happy07', 'happy09', 'happy10', 'happy13'],
-    eyebrows: ['variant01', 'variant02', 'variant05', 'variant08'],
-    glassesProbability: 0,
-    beardProbability: 0,
-    earringsProbability: 0,
-    frecklesProbability: 0,
-    hairAccessoriesProbability: 0,
-  }).toDataUri()
-  const entry = { src, background: `hsl(${hueOf(color)} 38% 80%)` }
-  cache.set(key, entry)
-  return entry
 }

@@ -29,7 +29,7 @@ export function NicknameField() {
         Nickname
       </label>
       <div className="flex items-center gap-3">
-        {me && <Face userId={me.id} color={me.color} size={32} />}
+        {me && <Face userId={me.id} name={nickname || me.nickname} size={32} />}
         <input
           id="settings-nickname"
           className={fieldClass}

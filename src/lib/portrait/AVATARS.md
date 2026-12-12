@@ -1,23 +1,22 @@
 # Portraits
 
-People are drawn with
-[DiceBear](https://www.dicebear.com/) from npm, generated locally at runtime (no network):
+People are shown as **Aurora** tiles: their own light, not a drawn face. Nothing is licensed or
+downloaded; `portrait.ts` draws each tile as a small SVG at runtime.
 
-- `@dicebear/core` 9.x and `@dicebear/lorelei` 9.x (code: MIT).
-- Style: **Lorelei** (`@dicebear/lorelei`), design by Lisa Wischofsky
-  (<https://www.figma.com/community/file/1198749693280469639>), licensed
-  **CC0 1.0** (<https://creativecommons.org/publicdomain/zero/1.0/>), as stated in the
-  package's `LICENSE` ("Design ... License: CC0 1.0"). No attribution is required; it is given
-  here anyway.
+## Why not faces
 
-Why Lorelei: it has real skin tones and hair colours, a calm line, and friendly faces that hold
-up at 24 px. Notionists and Open Peeps are also CC0 but are monochrome (Notionists) or too
-cartoonish in expression (Open Peeps) next to a product UI.
+Drawn faces (the DiceBear Lorelei portraits used before) give everyone a look, and so a gender,
+picked by a hash. People were shown as someone they are not. A light and a letter say who you are
+without saying what you look like.
 
-## Consistency
+## How a tile is made
 
-`portrait.ts` seeds each face with the user's id, so the same person looks the same on every
-device. Skin tones and hair colours come from a fixed natural palette, mouths are limited to the
-smiling variants, brows to level ones, and glasses, beards, earrings, freckles and hair
-accessories are off, so everyone reads as one cast. Each portrait sits on a soft background of
-the hue of the user's API colour (`hsl(hue 38% 80%)`), used nowhere else in the UI.
+- The user's id seeds everything, so a person looks the same on every device and load.
+- One of ten curated palettes of three hues. Each palette keeps its hues close enough that the
+  lights never mix to mud where they overlap.
+- Three blurred lights at seeded spots over a dark base of the first hue, a fine grain, a dark
+  fall at the bottom and a sheen at the top.
+- The first letter of the name (a whole grapheme) is set over it by `Face` in the page's font: at
+  40 px and up as a pane of glass lit along its top edge, below that solid white so it stays
+  readable.
+- The tile is a rounded square with 30% corners; the speaking ring follows them.

@@ -7,7 +7,7 @@ import type { VoiceScreen } from '@/features/voice/session'
 import { useVoice } from '@/features/voice/useVoice'
 import { usePresenceWash } from '@/lib/wash'
 import { useArrival } from './useArrival'
-import { qualityLabel, type StreamQuality } from './useStreamQuality'
+import { qualityDetail, qualityLabel, type StreamQuality } from './useStreamQuality'
 
 export type StageMode = 'live' | 'call' | 'connecting' | 'preview' | 'empty'
 
@@ -89,6 +89,8 @@ export function useStage(channel: MyChannel, room: Room, joining = false) {
     },
     // Over my own screen the <video> plays what is captured: the label says what is sent instead.
     label: hero ? qualityLabel(hero.isLocal ? voice.sent : quality) : null,
+    /** The label's picture in exact numbers, for its tooltip. */
+    labelDetail: hero ? qualityDetail(hero.isLocal ? voice.sent : quality) : null,
     aspect,
     reconnecting: here && voice.status === 'reconnecting',
     audioBlocked: here && voice.audioBlocked,

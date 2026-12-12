@@ -11,6 +11,8 @@ import { AddChannelDialog } from '@/features/dock/AddChannelDialog'
 import { ChannelDock } from '@/features/dock/ChannelDock'
 import { useModeration } from '@/features/members/useModeration'
 import { SettingsDialog } from '@/features/settings/SettingsDialog'
+import { ShortcutsDialog } from '@/features/settings/ShortcutsSetting'
+import { useShortcutKeys } from '@/features/shortcuts/useShortcuts'
 import { QuickSwitcher } from '@/features/switcher/QuickSwitcher'
 import { useNavigationKeys } from '@/features/switcher/useNavigationKeys'
 import { DayMark } from '@/features/theme/DayMark'
@@ -42,9 +44,11 @@ export function AppShell() {
   const [settings] = useState(() => createDialogController())
   const [addChannel] = useState(() => createDialogController())
   const [switcher] = useState(() => createDialogController())
+  const [shortcuts] = useState(() => createDialogController())
   const [navOpen, setNavOpen] = useState(false)
 
   usePushToTalk()
+  useShortcutKeys()
   useVoiceNotices()
   const theme = useTheme()
   const glow = glowOf(theme)
@@ -69,6 +73,10 @@ export function AppShell() {
   const shell = useMemo<Shell>(
     () => ({
       openSettings: () => void settings.open(),
+      openShortcuts: () => {
+        settings.close()
+        void shortcuts.open()
+      },
       openAddChannel: () => void addChannel.open(),
       openNavigation: () => setNavOpen(true),
       openSwitcher: () => {
@@ -76,7 +84,7 @@ export function AppShell() {
         void switcher.open()
       },
     }),
-    [settings, addChannel, switcher],
+    [settings, addChannel, switcher, shortcuts],
   )
 
   useAccountReminder(me?.account, shell.openSettings)
@@ -132,6 +140,7 @@ export function AppShell() {
         </div>
       )}
       <SettingsDialog controller={settings} />
+      <ShortcutsDialog controller={shortcuts} onClose={shell.openSettings} />
       <QuickSwitcher controller={switcher} />
       <AddChannelDialog controller={addChannel} />
       <ChatWindowHost />

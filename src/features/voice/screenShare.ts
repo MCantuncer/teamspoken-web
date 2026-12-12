@@ -18,9 +18,8 @@ export function isScreenMode(value: unknown): value is ScreenMode {
 }
 
 /**
- * One encoded version of the screen. `lines` is its size limit, as in 1080p: the shorter side is
- * no longer than that, and the picture has no more pixels than that many lines have at 16:9 (see
- * `senderEncodings`).
+ * One encoded version of the screen. `lines` is its size limit, as in 1080p: the picture fits
+ * inside the 16:9 frame that many lines tall (see `layerScale`).
  */
 export type ScreenLayer = { lines: number; maxBitrate: number; maxFramerate: number }
 
@@ -92,26 +91,70 @@ export function watchRequest(quality: WatchQuality, handheld: boolean): WatchReq
   return handheld ? 'fits' : 'top'
 }
 
+/** The sizes people know a picture by, in lines at 16:9. */
+const STANDARD_LINES = [144, 240, 360, 480, 720, 1080, 1440, 2160] as const
+
+/**
+ * The standard size a picture is nearest to, by its pixels: 1920x1080 is 1080, and so is a 21:9
+ * picture as Smooth sends it (1920x804). A stream is named by this and not by its own lines,
+ * which read strangely as soon as the picture is wide, a window, or a step smaller because the
+ * browser could not keep up: a label once read "699p", which is nobody's size.
+ */
+export function standardLines(width: number, height: number): number {
+  const pixels = width * height
+  let nearest: number = STANDARD_LINES[0]
+  for (const lines of STANDARD_LINES) {
+    const off = Math.abs(Math.log(pixels / pixelBudget(lines)))
+    if (off < Math.abs(Math.log(pixels / pixelBudget(nearest)))) nearest = lines
+  }
+  return nearest
+}
+
 /** Shared tab or system audio is music and film, not speech: stereo, at a music bitrate. */
 export const SCREEN_AUDIO_BITRATE = 128_000
 
 export type SenderEncoding = { scaleResolutionDownBy: number; maxBitrate: number; maxFramerate: number }
 
 /** The pixels of a layer `lines` tall at 16:9: 1080 lines are 1920x1080. */
-export const pixelBudget = (lines: number) => Math.round((lines * lines * 16) / 9)
+const pixelBudget = (lines: number) => Math.round((lines * lines * 16) / 9)
+
+/** A side of a layer as the browser sends it for a scale: to the nearest pixel. */
+const sentSide = (side: number, scale: number) => Math.floor(side / scale + 0.5)
 
 /**
- * How much a source is scaled down to fit a layer `lines` tall: until its shorter side fits, and
- * until it has no more pixels than the layer has at 16:9. The second rule is for a wide screen.
- * A 21:9 window is 2560x1072: 1080p by its lines, with a third more pixels than 1920x1080. The
- * bitrate and the encoder's time are set for 1080p's pixels, so the extra ones came out of the
- * frame rate. It is sent as 2225x932 instead. Never scaled up; 1 when the size is unknown.
+ * How much a source is scaled down for a layer `lines` tall. Two rules, both there so that the
+ * device's hardware encoder takes the picture:
+ *
+ * - It fits inside the layer's 16:9 frame (1920x1080 for 1080 lines), whichever way up it is. A
+ *   21:9 window is 2560x1072: under 1080 lines, and wider than any 1080p picture. Hardware H.264
+ *   encoders commonly stop at 1920x1088, and the bitrate is set for 1080p's pixels. It goes out
+ *   as 1920x804.
+ * - Both of its sides are even. H.264 has no odd sizes, and a hardware encoder refuses one, after
+ *   which the browser encodes in software without saying so. On a real call that was 2225x932 at
+ *   18 frames a second, 30 ms a frame, with a hardware encoder idle beside it.
+ *
+ * Never scaled up beyond what evenness needs; 1 when the size is unknown.
  */
 export function layerScale(source: { width: number; height: number }, lines: number) {
-  const byLines = Math.min(source.width, source.height) / lines
-  const byPixels = Math.sqrt((source.width * source.height) / pixelBudget(lines))
-  // At 16:9 the two are one number: the plain division is kept, not a square root's rounding.
-  return Math.max(1, byPixels > byLines * 1.000001 ? byPixels : byLines)
+  const { width, height } = source
+  const fit = Math.max(1, Math.min(width, height) / lines, Math.max(width, height) / ((lines * 16) / 9))
+  if (!(width >= 2 && height >= 2)) return fit
+  const even = (scale: number) => sentSide(width, scale) % 2 === 0 && sentSide(height, scale) % 2 === 0
+  if (even(fit)) return fit
+  // The largest even width first. Each width is sent for a range of scales, which gives a range of
+  // heights; the first even height in it is the answer, taken from the middle of the range.
+  for (let w = 2 * Math.floor(width / fit / 2); w >= 2; w -= 2) {
+    const low = (height * (w - 0.5)) / width
+    const high = Math.min((height * (w + 0.5)) / width, height / fit)
+    for (let h = 2 * Math.floor((high + 0.5) / 2); h + 0.5 > low; h -= 2) {
+      const from = Math.max(low, h - 0.5)
+      const to = Math.min(high, h + 0.5)
+      if (from >= to) continue
+      const scale = height / ((from + to) / 2)
+      if (scale >= fit && sentSide(width, scale) === w && sentSide(height, scale) === h) return scale
+    }
+  }
+  return fit
 }
 
 /**

@@ -168,7 +168,7 @@ function VoiceMemberRow({ row, entering }: { row: VoiceRow; entering: boolean })
           together than the 40 px rooms, so the people read as belonging to the room above. */}
       <div>
         <div className="flex h-8 items-center gap-3 pr-3 pl-6">
-          <Face userId={row.userId} color={row.color} size={24} speaking={row.speaking} />
+          <Face userId={row.userId} name={row.name} size={24} speaking={row.speaking} />
           <span
             className={`truncate text-[13px] ${row.speaking ? 'text-(--ts-text)' : 'text-(--ts-text-2)'}`}
           >

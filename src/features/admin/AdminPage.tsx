@@ -1,4 +1,13 @@
-import { Cancel01Icon, Delete02Icon, Link01Icon, ShieldUserIcon, UserIcon } from '@hugeicons/core-free-icons'
+import {
+  Cancel01Icon,
+  Delete02Icon,
+  Link01Icon,
+  PauseIcon,
+  PlayIcon,
+  ShieldUserIcon,
+  UserBlock01Icon,
+  UserIcon,
+} from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 import { Link, Navigate } from 'react-router'
 import { useAdminMutations, useAdminUsers, useMe } from '@/api/queries'
@@ -12,11 +21,12 @@ import { type MenuAction, MoreMenu } from '@/components/Menu'
 import { Panel } from '@/components/Panel'
 import { StatusDot } from '@/features/members/roles'
 import { formatDate } from '@/lib/format'
+import { OnHoldBadge, Reports } from './Reports'
 
 /**
  * `/admin`, for site admins only: everyone with an account, and what an admin does for them.
- * Make or remove admins (never the last one), make a one-time sign-in link for someone locked
- * out, remove an account. Anyone else is sent home, as if there were no such page.
+ * Open reports come first, when there are any. Make or remove admins (never the last one), make a
+ * one-time sign-in link for someone locked out, put an account on hold, remove or ban an account. Anyone else is sent home, as if there were no such page.
  */
 export function AdminPage() {
   const me = useMe().data
@@ -27,8 +37,9 @@ export function AdminPage() {
 
 function People({ meId }: { meId: string }) {
   const { data: users = [], isPending, isError, refetch } = useAdminUsers()
-  const { setSiteAdmin, signInLink, remove } = useAdminMutations()
+  const { setSiteAdmin, signInLink, remove, hold, ban } = useAdminMutations()
   const [confirmRemove] = useState(() => createConfirm())
+  const [confirmBan] = useState(() => createConfirm())
   const [confirmStepDown] = useState(() => createConfirm())
   const [target, setTarget] = useState<AdminUser | null>(null)
   const admins = users.filter((user) => user.siteAdmin).length
@@ -72,6 +83,27 @@ function People({ meId }: { meId: string }) {
     })
   }
 
+  const setHold = (user: AdminUser, onHold: boolean) =>
+    hold.mutate(
+      { userId: user.id, onHold },
+      {
+        onSuccess: () =>
+          toast.success(
+            onHold ? `${user.nickname} is on hold` : `${user.nickname} can write and speak again`,
+          ),
+        onError: (error) => toast.error('Not changed', { description: error.message }),
+      },
+    )
+
+  const askBan = async (user: AdminUser) => {
+    setTarget(user)
+    if (!(await confirmBan())) return
+    ban.mutate(user.id, {
+      onSuccess: () => toast.success(`${user.nickname} was banned`),
+      onError: (error) => toast.error('Not banned', { description: error.message }),
+    })
+  }
+
   const actionsFor = (user: AdminUser): (MenuAction | null)[] => {
     const lastAdmin = user.siteAdmin && admins <= 1
     return [
@@ -83,10 +115,18 @@ function People({ meId }: { meId: string }) {
       user.id === meId
         ? null
         : { label: 'Copy sign-in link', icon: Link01Icon, onSelect: () => copyLink(user) },
+      user.id === meId
+        ? null
+        : user.onHold
+          ? { label: 'Release hold', icon: PlayIcon, onSelect: () => setHold(user, false) }
+          : { label: 'Put on hold', icon: PauseIcon, onSelect: () => setHold(user, true) },
       null,
       user.id === meId || lastAdmin
         ? null
         : { label: 'Remove account', icon: Delete02Icon, onSelect: () => void askRemove(user) },
+      user.id === meId || lastAdmin
+        ? null
+        : { label: 'Ban', icon: UserBlock01Icon, onSelect: () => void askBan(user) },
     ]
   }
 
@@ -103,6 +143,7 @@ function People({ meId }: { meId: string }) {
           <Icon icon={Cancel01Icon} />
         </Link>
       </header>
+      <Reports />
       <section aria-labelledby="admin-people" className="mt-2 flex min-h-0 flex-1 flex-col">
         <h2 id="admin-people" className="flex h-8 items-center text-[13px] text-(--ts-text-3)">
           People
@@ -127,7 +168,7 @@ function People({ meId }: { meId: string }) {
             >
               <span className="flex min-w-0 items-center gap-3">
                 <span className="relative shrink-0">
-                  <Face userId={user.id} color={user.color} size={32} />
+                  <Face userId={user.id} name={user.nickname} size={32} />
                   <StatusDot online={user.online || user.id === meId} />
                 </span>
                 <span className="flex min-w-0 flex-col">
@@ -137,6 +178,7 @@ function People({ meId }: { meId: string }) {
                       {user.id === meId && <span className="text-(--ts-text-3)"> (you)</span>}
                     </span>
                     {user.siteAdmin && <AdminBadge />}
+                    {user.onHold && <OnHoldBadge />}
                   </span>
                   {/* Phone: the email under the name. */}
                   <span className="truncate text-[13px] leading-5 text-(--ts-text-3) md:hidden">
@@ -170,6 +212,12 @@ function People({ meId }: { meId: string }) {
         title={`Remove ${target?.nickname ?? 'this account'}?`}
         description="Their account and messages go for good. Channels they own pass to their highest-ranked member, or are deleted if nobody else is in them."
         confirmLabel="Remove"
+      />
+      <ConfirmDialog
+        controller={confirmBan.controller}
+        title={`Ban ${target?.nickname ?? 'this account'}?`}
+        description="Like removing the account, and their email can never sign up again."
+        confirmLabel="Ban"
       />
       <ConfirmDialog
         controller={confirmStepDown.controller}

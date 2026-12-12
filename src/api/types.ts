@@ -20,6 +20,8 @@ export type Account = {
   hasPassword: boolean
   /** Runs the whole site: the Admin page. */
   siteAdmin: boolean
+  /** On hold while a site admin reviews reports: I can read and listen, not write or speak. */
+  onHold: boolean
 }
 
 /** The signed-in user; `account` is unknown (left out) right after a login, until `/me` is read again. */
@@ -55,8 +57,36 @@ export type AdminUser = User & {
   email: string | null
   emailVerified: boolean
   siteAdmin: boolean
+  onHold: boolean
   channels: number
   online: boolean
+}
+
+export type ReportReason =
+  | 'harassment'
+  | 'hate'
+  | 'threat'
+  | 'sexual'
+  | 'child_safety'
+  | 'underage'
+  | 'spam'
+  | 'other'
+
+/** One open report, as site admins see it. `messageBody` is the reported message as it was. */
+export type Report = {
+  id: string
+  reporter: { id: string; nickname: string }
+  channel: { id: string; name: string } | null
+  messageId: string | null
+  messageBody: string | null
+  reason: ReportReason
+  createdAt: string
+}
+
+/** Someone with open reports, and those reports, newest first. */
+export type ReportedPerson = {
+  user: User & { email: string | null; heldAt: string | null }
+  reports: Report[]
 }
 
 export type Room = {
@@ -146,6 +176,9 @@ export type WsEvent =
   /** To me only: a manager stopped my screen share. */
   | { type: 'share.stopped'; data: { channelId: string; roomId: string; by: string } }
   | { type: 'user.updated'; data: User }
-  | { type: 'account.updated'; data: { siteAdmin: boolean } }
+  /** To me only: I became a site admin or stopped being one, or my account went on hold or came off it. */
+  | { type: 'account.updated'; data: { siteAdmin: boolean } | { onHold: boolean } }
+  /** To site admins: the number of people with open reports changed. */
+  | { type: 'reports.updated'; data: { open: number } }
   | { type: 'presence.online'; data: { userId: string } }
   | { type: 'presence.offline'; data: { userId: string } }
