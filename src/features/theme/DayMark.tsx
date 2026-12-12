@@ -144,11 +144,11 @@ function Clock() {
     const a = ((deg - 90) * Math.PI) / 180
     return [50 + r * Math.cos(a), 50 + r * Math.sin(a)] as const
   }
-  const ticks = Array.from({ length: 12 }, (_, i) => {
-    const major = i % 3 === 0
-    const [x1, y1] = at(i * 30, major ? 36 : 38.5)
-    const [x2, y2] = at(i * 30, 42)
-    return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={major ? 1.4 : 0.8} />
+  const ticks = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg) => {
+    const major = deg % 90 === 0
+    const [x1, y1] = at(deg, major ? 36 : 38.5)
+    const [x2, y2] = at(deg, 42)
+    return <line key={deg} x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={major ? 1.4 : 0.8} />
   })
   const [hx, hy] = at(9 * 30 + 2.5, 22)
   const [mx, my] = at(5 * 6, 33)
