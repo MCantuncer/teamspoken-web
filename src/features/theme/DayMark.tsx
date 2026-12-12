@@ -3,7 +3,7 @@ import type { Occasion } from './calendar'
 /**
  * A special day's mark, high on the stage: one exact piece over the day's words. Every piece is
  * built from geometry, never drawn by hand: the crescent and star to the flag law's own
- * measures, the new moon that starts a feast, the clock stopped at 09:05, the year itself.
+ * measures, the paper pinwheel children carry on 23 April, the new moon that starts a feast, the clock stopped at 09:05, the year itself.
  * The words are set in a serif, the way a plaque or a printed programme names a day.
  */
 export function DayMark({ occasion }: { occasion: Occasion }) {
@@ -11,6 +11,7 @@ export function DayMark({ occasion }: { occasion: Occasion }) {
   return (
     <div aria-hidden className={`ts-day ts-day-${mark.kind}`}>
       {mark.kind === 'emblem' && <Emblem />}
+      {mark.kind === 'pinwheel' && <Pinwheel />}
       {mark.kind === 'moon' && <Moon />}
       {mark.kind === 'clock' && <Clock />}
       {mark.kind === 'year' && <div className="ts-day-year">{mark.title}</div>}
@@ -20,7 +21,7 @@ export function DayMark({ occasion }: { occasion: Occasion }) {
   )
 }
 
-type Mark = { kind: 'emblem' | 'moon' | 'clock' | 'year'; eyebrow: string; title: string }
+type Mark = { kind: 'emblem' | 'pinwheel' | 'moon' | 'clock' | 'year'; eyebrow: string; title: string }
 
 const id = (occasion: Occasion) => occasion.key.replace(/-\d{4}$/, '')
 const yearOf = (occasion: Occasion) => Number(occasion.from.slice(0, 4))
@@ -31,7 +32,7 @@ export function markOf(occasion: Occasion): Mark {
     case 'new-year':
       return { kind: 'year', eyebrow: 'Happy New Year', title: occasion.to.slice(0, 4) }
     case 'sovereignty':
-      return { kind: 'emblem', eyebrow: '23 April 1920', title: 'National Sovereignty and Children’s Day' }
+      return { kind: 'pinwheel', eyebrow: '23 April 1920', title: 'National Sovereignty and Children’s Day' }
     case 'youth':
       return {
         kind: 'emblem',
@@ -79,6 +80,36 @@ function Emblem() {
       <g fill="url(#ts-emblem-fill)">
         <circle cx="30" cy="32" r="30" mask="url(#ts-emblem-cut)" />
         <polygon points={star} />
+      </g>
+    </svg>
+  )
+}
+
+/**
+ * The paper pinwheel children carry on 23 April: four blades, each a flat red half and the
+ * folded half curling to the pin, turning slowly.
+ */
+function Pinwheel() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 100 100" className="ts-mark-pinwheel">
+      <defs>
+        <linearGradient id="ts-pinwheel-face" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#FF7380" />
+          <stop offset="1" stopColor="#C4232F" />
+        </linearGradient>
+        <linearGradient id="ts-pinwheel-fold" x1="0" y1="0" x2="1" y2="0.6">
+          <stop offset="0" stopColor="#FFF4F5" />
+          <stop offset="1" stopColor="#E9C9CD" />
+        </linearGradient>
+      </defs>
+      <g className="ts-pinwheel-turn">
+        {[0, 90, 180, 270].map((deg) => (
+          <g key={deg} transform={`rotate(${deg} 50 50)`}>
+            <path d="M50 50L8 8H50Z" fill="url(#ts-pinwheel-face)" />
+            <path d="M50 8C72 8 80 28 50 50Z" fill="url(#ts-pinwheel-fold)" />
+          </g>
+        ))}
+        <circle cx="50" cy="50" r="2.6" fill="#fff" />
       </g>
     </svg>
   )

@@ -583,6 +583,24 @@
   width: 76px;
   filter: drop-shadow(0 0 22px rgb(242 85 99 / 0.35));
 }
+.ts-mark-pinwheel {
+  width: 72px;
+  filter: drop-shadow(0 0 20px rgb(242 85 99 / 0.3));
+}
+.ts-pinwheel-turn {
+  transform-origin: 50px 50px;
+  animation: ts-pinwheel 16s linear infinite;
+}
+@keyframes ts-pinwheel {
+  to {
+    rotate: -360deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ts-pinwheel-turn {
+    animation: none;
+  }
+}
 .ts-mark-moon {
   width: 84px;
   margin-bottom: -14px;
