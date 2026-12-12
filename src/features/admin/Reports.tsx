@@ -13,6 +13,7 @@ export const REASON_LABEL: Record<ReportReason, string> = {
   threat: 'Threat',
   sexual: 'Sexual content',
   child_safety: 'Child safety',
+  underage: 'Under 18',
   spam: 'Spam',
   other: 'Something else',
 }
@@ -121,7 +122,13 @@ function ReportLine({ report }: { report: Report }) {
   return (
     <li className="flex flex-col gap-1">
       <span className="text-[13px] leading-5 text-(--ts-text-2)">
-        <span className={report.reason === 'child_safety' ? 'text-(--ts-danger)' : 'text-(--ts-text)'}>
+        <span
+          className={
+            report.reason === 'child_safety' || report.reason === 'underage'
+              ? 'text-(--ts-danger)'
+              : 'text-(--ts-text)'
+          }
+        >
           {REASON_LABEL[report.reason]}
         </span>
         {' · '}

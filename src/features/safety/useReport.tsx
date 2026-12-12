@@ -11,6 +11,7 @@ const REASONS: { reason: ReportReason; label: string }[] = [
   { reason: 'threat', label: 'Threat or violence' },
   { reason: 'sexual', label: 'Sexual content' },
   { reason: 'child_safety', label: 'A child’s safety' },
+  { reason: 'underage', label: 'Under 18' },
   { reason: 'spam', label: 'Spam' },
   { reason: 'other', label: 'Something else' },
 ]
