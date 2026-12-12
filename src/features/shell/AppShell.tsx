@@ -16,10 +16,11 @@ import { useShortcutKeys } from '@/features/shortcuts/useShortcuts'
 import { QuickSwitcher } from '@/features/switcher/QuickSwitcher'
 import { useNavigationKeys } from '@/features/switcher/useNavigationKeys'
 import { DayMark } from '@/features/theme/DayMark'
+import { lit } from '@/features/theme/daylight'
 import { ThemeMotif } from '@/features/theme/ThemeMotif'
 import { glowOf } from '@/features/theme/themes'
 import { useDaySuggestion } from '@/features/theme/useDaySuggestion'
-import { useDayOccasion, useTheme } from '@/features/theme/useTheme'
+import { useDaylight, useDayOccasion, useTheme } from '@/features/theme/useTheme'
 import { voice } from '@/features/voice/session'
 import { usePushToTalk } from '@/features/voice/usePushToTalk'
 import { useVoiceNotices } from '@/features/voice/useVoiceNotices'
@@ -55,6 +56,7 @@ export function AppShell() {
   useVoiceNotices()
   const theme = useTheme()
   const glow = glowOf(theme)
+  const daylight = useDaylight()
   // On a special day, in its own theme, the day's words take the place of the theme's emblem.
   const day = useDayOccasion(theme)
   const motif = day && theme.motif === 'crescent' ? null : theme.motif
@@ -96,8 +98,9 @@ export function AppShell() {
   const style = {
     '--ts-wash-l': wash.left,
     '--ts-wash-r': wash.right,
-    '--ts-glow-l': glow.left,
-    '--ts-glow-r': glow.right,
+    '--ts-glow-l': lit(glow.left, daylight.strength),
+    '--ts-glow-r': lit(glow.right, daylight.strength),
+    '--ts-sun': `${daylight.shift.toFixed(2)}%`,
     // The chat's column: its chosen width, kept narrow enough to leave the stage 480 px when the
     // window shrinks (as clampChatWidth does), or nothing while it is hidden.
     '--ts-chat-w': chat.hidden

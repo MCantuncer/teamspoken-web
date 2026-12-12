@@ -56,8 +56,8 @@
   /* The wash: the stream's light, cool from its left third, warm from its right, at 18% at
      most. Under it, a faint grain so the canvas reads as a surface, not a void. */
   background:
-    radial-gradient(52% 46% at 30% 0%, var(--ts-glow-l) 0%, rgb(11 11 12 / 0) 100%),
-    radial-gradient(52% 46% at 70% 0%, var(--ts-glow-r) 0%, rgb(11 11 12 / 0) 100%),
+    radial-gradient(52% 46% at calc(30% + var(--ts-sun, 0%)) 0%, var(--ts-glow-l) 0%, rgb(11 11 12 / 0) 100%),
+    radial-gradient(52% 46% at calc(70% + var(--ts-sun, 0%)) 0%, var(--ts-glow-r) 0%, rgb(11 11 12 / 0) 100%),
     radial-gradient(
       var(--ts-wash-size, 44% 84%) at var(--ts-wash-lx, 36%) var(--ts-wash-y, 58%),
       var(--ts-wash-l) 0%,

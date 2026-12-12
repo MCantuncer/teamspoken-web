@@ -1,6 +1,7 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { getSettings, updateSettings, useSettings } from '@/features/settings/settingsStore'
 import { dayOf, type Occasion, occasionOn } from './calendar'
+import { type Daylight, daylightAt } from './daylight'
 import { THEMES, type Theme, type ThemeId, tintOf } from './themes'
 
 /**
@@ -89,4 +90,45 @@ export function useToday() {
     },
     () => today,
   )
+}
+
+/**
+ * The demo build can also be set to any time of day, to see the light at that hour:
+ * `localStorage['teamspoken.clock'] = '09:30'`.
+ */
+const hoursNow = () => {
+  const pinned = import.meta.env.MODE === 'demo' ? localStorage.getItem('teamspoken.clock') : null
+  const match = pinned?.match(/^(\d{1,2}):(\d{2})$/)
+  if (match) return Number(match[1]) + Number(match[2]) / 60
+  const date = new Date()
+  // Ten-minute steps: the light moves too slowly for anything finer to show.
+  return date.getHours() + Math.floor(date.getMinutes() / 10) / 6
+}
+
+let hours = hoursNow()
+const hourListeners = new Set<() => void>()
+let hourTimer: ReturnType<typeof setInterval> | undefined
+
+/** Where the theme's light is at this time of day; checked every minute, moving every ten. */
+export function useDaylight(): Daylight {
+  const at = useSyncExternalStore(
+    (listener) => {
+      hourListeners.add(listener)
+      hourTimer ??= setInterval(() => {
+        const next = hoursNow()
+        if (next === hours) return
+        hours = next
+        for (const l of hourListeners) l()
+      }, 60_000)
+      return () => {
+        hourListeners.delete(listener)
+        if (hourListeners.size === 0) {
+          clearInterval(hourTimer)
+          hourTimer = undefined
+        }
+      }
+    },
+    () => hours,
+  )
+  return useMemo(() => daylightAt(at), [at])
 }
