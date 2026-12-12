@@ -3,18 +3,24 @@
 export class ApiError extends Error {
   readonly status: number
   readonly code: string | undefined
+  /** Seconds until it may be tried again, when the API says (slow mode). */
+  readonly retryAfter: number | undefined
 
-  constructor(status: number, message: string, code?: string) {
+  constructor(status: number, message: string, code?: string, retryAfter?: number) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.retryAfter = retryAfter
   }
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
-function errorMessage(body: unknown, fallback: string): { message: string; code?: string } {
+function errorMessage(
+  body: unknown,
+  fallback: string,
+): { message: string; code?: string; retryAfter?: number } {
   if (body && typeof body === 'object') {
     let record = body as Record<string, unknown>
     // The API answers `{ error: { code, message } }`.
@@ -22,7 +28,8 @@ function errorMessage(body: unknown, fallback: string): { message: string; code?
     const message = typeof record.message === 'string' ? record.message : undefined
     const error = typeof record.error === 'string' ? record.error : undefined
     const code = typeof record.code === 'string' ? record.code : undefined
-    return { message: message ?? error ?? fallback, code }
+    const retryAfter = typeof record.retryAfter === 'number' ? record.retryAfter : undefined
+    return { message: message ?? error ?? fallback, code, retryAfter }
   }
   return { message: fallback }
 }
@@ -49,8 +56,8 @@ export async function request<T>(method: Method, path: string, body?: unknown): 
     }
   }
   if (!response.ok) {
-    const { message, code } = errorMessage(data, response.statusText || `HTTP ${response.status}`)
-    throw new ApiError(response.status, message, code)
+    const { message, code, retryAfter } = errorMessage(data, response.statusText || `HTTP ${response.status}`)
+    throw new ApiError(response.status, message, code, retryAfter)
   }
   // The response shape is the API's contract (docs/ARCHITECTURE.md), mirrored in ./types.
   return data as T
@@ -60,9 +67,15 @@ export async function request<T>(method: Method, path: string, body?: unknown): 
  * Sends a file's bytes as the body, with its type as `Content-Type` (`POST /rooms/:id/files`).
  * A form on another site cannot send these types without CORS, so the JSON rule is not needed.
  */
-export async function upload<T>(path: string, blob: Blob, type: string, signal?: AbortSignal): Promise<T> {
+export async function upload<T>(
+  path: string,
+  blob: Blob,
+  type: string,
+  signal?: AbortSignal,
+  method: 'POST' | 'PUT' = 'POST',
+): Promise<T> {
   const response = await fetch(`/api${path}`, {
-    method: 'POST',
+    method,
     credentials: 'same-origin',
     headers: { Accept: 'application/json', 'Content-Type': type },
     body: blob,
@@ -75,8 +88,8 @@ export async function upload<T>(path: string, blob: Blob, type: string, signal?:
     // An empty or non-JSON answer (a proxy's error page): the status says enough.
   }
   if (!response.ok) {
-    const { message, code } = errorMessage(data, response.statusText || `HTTP ${response.status}`)
-    throw new ApiError(response.status, message, code)
+    const { message, code, retryAfter } = errorMessage(data, response.statusText || `HTTP ${response.status}`)
+    throw new ApiError(response.status, message, code, retryAfter)
   }
   return data as T
 }

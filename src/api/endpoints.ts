@@ -7,6 +7,7 @@ import type {
   FileInfo,
   Invite,
   InviteCheck,
+  InvitePolicy,
   Me,
   Member,
   Message,
@@ -23,6 +24,14 @@ import type {
 const code = (value: string) => encodeURIComponent(value)
 
 export type TimeOutMinutes = 10 | 60 | 1440
+
+export type ChannelPatch = {
+  name?: string
+  initials?: string | null
+  color?: string
+  invitePolicy?: InvitePolicy
+  slowModeSeconds?: number
+}
 
 /** Every route of the API v1 the app uses, typed. */
 export const api = {
@@ -68,8 +77,14 @@ export const api = {
   channels: async () => (await request<{ channels: MyChannel[] }>('GET', '/channels')).channels,
   createChannel: async (name: string) =>
     (await request<{ channel: MyChannel }>('POST', '/channels', { name })).channel,
-  updateChannel: async (id: string, patch: { name?: string; initials?: string | null }) =>
+  updateChannel: async (id: string, patch: ChannelPatch) =>
     (await request<{ channel: MyChannel }>('PATCH', `/channels/${id}`, patch)).channel,
+  /** A square image (the app sends a 256 px WebP) as the channel's icon. */
+  setChannelIcon: async (id: string, image: Blob) =>
+    (await upload<{ channel: MyChannel }>(`/channels/${id}/icon`, image, image.type, undefined, 'PUT'))
+      .channel,
+  removeChannelIcon: async (id: string) =>
+    (await request<{ channel: MyChannel }>('DELETE', `/channels/${id}/icon`)).channel,
   deleteChannel: (id: string) => request<{ ok: true }>('DELETE', `/channels/${id}`),
 
   // Members
