@@ -106,6 +106,24 @@
   }
 }
 
+/* Everything that can be pressed shows the hand. Tailwind's reset leaves buttons with the arrow,
+   and a control that forgot `cursor-pointer` read as dead (the dock's profile button). In the base
+   layer, so a control's own cursor (zoom, resize, grab) still wins. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="menuitem"]:not([aria-disabled="true"]),
+  [role="option"]:not([aria-disabled="true"]),
+  [role="tab"],
+  [role="switch"]:not(:disabled),
+  summary,
+  select:not(:disabled),
+  input:is([type="checkbox"], [type="radio"], [type="file"]):not(:disabled),
+  label:has(> input:is([type="checkbox"], [type="radio"]):not(:disabled)) {
+    cursor: pointer;
+  }
+}
+
 /* A theme's motif: fine lines high on the canvas, under every panel, fading out downwards. */
 .ts-motif {
   position: absolute;
