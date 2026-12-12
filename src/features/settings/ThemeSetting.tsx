@@ -38,7 +38,10 @@ export function ThemeSetting() {
         {GROUPS.map((group) => (
           <div key={group.id} className="flex flex-col gap-1.5">
             <span className="text-[12px] leading-4 text-(--ts-text-3)">{group.name}</span>
-            <div className="grid grid-cols-4 gap-2">
+            {/* A day's name is longer than a colour's: on a phone those tiles go two across. */}
+            <div
+              className={`grid gap-2 ${group.id === 'day' ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-4'}`}
+            >
               {THEME_IDS.filter((id) => THEMES[id].group === group.id).map((id) => (
                 <ThemeTile key={id} theme={THEMES[id]} checked={id === theme.id} />
               ))}
@@ -71,7 +74,10 @@ const GROUPS = [
   { id: 'day', name: 'Special days' },
 ] as const
 
-/** A theme in small: its panel colour, its light from the top and its accent, with its name. */
+/**
+ * A theme in small: its panel colour, its light from the top and its accent. An everyday theme
+ * carries its name; a day theme carries the day it is for, which is what makes it special.
+ */
 function ThemeTile({ theme, checked }: { theme: Theme; checked: boolean }) {
   const tint = tintOf(theme)
   return (
@@ -97,7 +103,7 @@ function ThemeTile({ theme, checked }: { theme: Theme; checked: boolean }) {
         style={{ background: theme.accent, boxShadow: `0 0 10px ${theme.accent}80` }}
       />
       <span aria-hidden className="truncate text-[12px] leading-4 text-(--ts-text)">
-        {theme.name}
+        {theme.tile ?? theme.name}
       </span>
     </label>
   )

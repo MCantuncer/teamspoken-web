@@ -16,6 +16,8 @@ export type Theme = {
   name: string
   /** What it is for, under the name in Settings. */
   detail: string
+  /** A day theme's words on its tile in Settings: the day it is for, not its colour's name. */
+  tile?: string
   /** The accent, as `#rrggbb` (the kit's canvas-drawn controls need a plain colour). */
   accent: string
   /** The ring's colours, the accent from deep to pale: the back of its wake to its front. */
@@ -88,6 +90,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     group: 'day',
     name: 'Midnight',
     detail: 'New Year',
+    tile: 'New Year',
     accent: '#C3CEFF',
     ring: ['#1B2462', '#4F63D2', '#C3CEFF', '#F3F5FF'],
     glow: { left: 'hsl(232 72% 64% / 0.11)', right: 'hsl(268 58% 64% / 0.08)' },
@@ -98,6 +101,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     group: 'day',
     name: 'Crimson',
     detail: 'National days',
+    tile: 'National days',
     accent: '#F25563',
     ring: ['#5E0B16', '#C4232F', '#F25563', '#FFE3E6'],
     glow: { left: 'hsl(355 82% 56% / 0.11)', right: 'hsl(14 40% 88% / 0.04)' },
@@ -108,6 +112,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     group: 'day',
     name: 'Saffron',
     detail: 'Ramadan Feast and Feast of Sacrifice',
+    tile: 'Bayram',
     accent: '#F1C36D',
     ring: ['#583608', '#C3862A', '#F1C36D', '#FFF2D8'],
     glow: { left: 'hsl(38 86% 60% / 0.10)', right: 'hsl(162 58% 46% / 0.06)' },
@@ -118,6 +123,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     group: 'day',
     name: 'Graphite',
     detail: 'November 10',
+    tile: '10 November',
     accent: '#D4D4D8',
     ring: ['#2A2A2E', '#6E6E76', '#D4D4D8', '#F6F6F7'],
     glow: null,
