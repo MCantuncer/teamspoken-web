@@ -32,6 +32,12 @@ export type Settings = {
   offered: string[]
   /** Keyboard shortcuts changed on this device (`null`: cleared). The rest keep their defaults (shortcuts/keys.ts). */
   shortcuts: Partial<Record<ShortcutId, Binding | null>>
+  /** The app's own sounds: someone joins or leaves my call, a message, a mention, a stream. */
+  sounds: boolean
+  /** Desktop notifications for messages that are for me, while the tab is in the background. */
+  notifications: boolean
+  /** Notifications were offered or asked for on this device, so they are offered once. */
+  notifyAsked: boolean
 }
 
 const KEY = 'teamspoken.settings'
@@ -49,6 +55,9 @@ const DEFAULTS: Settings = {
   dayTheme: null,
   offered: [],
   shortcuts: {},
+  sounds: true,
+  notifications: false,
+  notifyAsked: false,
 }
 
 function read(): Settings {
@@ -69,6 +78,8 @@ function read(): Settings {
       settings.dayTheme = null
     if (!Array.isArray(settings.offered)) settings.offered = []
     settings.shortcuts = readShortcuts(settings.shortcuts)
+    for (const key of ['sounds', 'notifications', 'notifyAsked'] as const)
+      if (typeof settings[key] !== 'boolean') settings[key] = DEFAULTS[key]
     return settings
   } catch {
     return DEFAULTS

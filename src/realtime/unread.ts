@@ -45,12 +45,17 @@ export function readOnArrival(
   return roomId === open.inWindow || (roomId === open.active && open.inSight)
 }
 
-/** A message arrived in `roomId`. */
-export function noteMessage(roomId: string) {
+/**
+ * A message arrived in `roomId`. Says whether it went unseen (its room is not the one in sight)
+ * and whether it is the first to do so since the room was last read.
+ */
+export function noteMessage(roomId: string): { unseen: boolean; firstUnread: boolean } {
   const inSight = chatVisible && document.visibilityState === 'visible'
-  if (readOnArrival(roomId, { active: activeRoomId, inWindow: windowRoomId, inSight })) return
-  if (unread.has(roomId)) return
+  if (readOnArrival(roomId, { active: activeRoomId, inWindow: windowRoomId, inSight }))
+    return { unseen: false, firstUnread: false }
+  if (unread.has(roomId)) return { unseen: true, firstUnread: false }
   set(new Set(unread).add(roomId))
+  return { unseen: true, firstUnread: true }
 }
 
 export function markRead(roomId: string) {

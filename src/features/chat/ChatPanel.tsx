@@ -1,6 +1,7 @@
 import { HashtagIcon } from '@hugeicons/core-free-icons'
+import { useQueryClient } from '@tanstack/react-query'
 import { type DragEvent, useState } from 'react'
-import { hasVoice, useFeatures, useMe, useMemberMap } from '@/api/queries'
+import { hasVoice, keys, type MessagePages, useFeatures, useMe, useMemberMap } from '@/api/queries'
 import type { MyChannel, Room } from '@/api/types'
 import { Icon } from '@/components/Icon'
 import { Panel } from '@/components/Panel'
@@ -8,7 +9,7 @@ import { MembersToggle } from '@/features/members/MemberList'
 import { canModerate } from '@/features/members/roles'
 import { HideChat } from '@/features/shell/ChatToggle'
 import { ChatAway, ChatWindowToggle, useChatAway } from './ChatWindowToggle'
-import { Composer, firstImage, LockedNotice } from './Composer'
+import { Composer, type Draft, firstImage, LockedNotice } from './Composer'
 import { attachImage } from './files/pending'
 import { MessageList } from './MessageList'
 import { RoomMenu } from './RoomMenu'
@@ -73,6 +74,16 @@ export function ChatContents({ channel, room }: { channel: MyChannel; room: Room
   const canWrite = !onHold && !timedOutUntil && (room.chatEnabled || canModerate(channel.role))
   const features = useFeatures().data
   const [dropping, setDropping] = useState(false)
+  /** The message being answered or edited, for the room it is in: another room starts clean. */
+  const [held, setDraft] = useState<{ roomId: string; draft: Draft }>({ roomId: room.id, draft: {} })
+  const draft = held.roomId === room.id ? held.draft : {}
+  const client = useQueryClient()
+  /** The up arrow in an empty field: my newest message with words, among those loaded. */
+  const editLast = () => {
+    const newest = client.getQueryData<MessagePages>(keys.messages(room.id))?.pages[0]?.messages ?? []
+    const mine = newest.find((message) => message.authorId === meId && message.body)
+    if (mine) setDraft({ roomId: room.id, draft: { edit: mine } })
+  }
   /** Files dragged anywhere over the chat can be dropped into it, when images are on. */
   const takesFiles = (event: DragEvent) =>
     canWrite && features?.files === true && event.dataTransfer.types.includes('Files')
@@ -97,7 +108,16 @@ export function ChatContents({ channel, room }: { channel: MyChannel; room: Room
         if (image) void attachImage(room.id, image, features.maxBytes.image)
       }}
     >
-      <MessageList room={room} members={members} myRole={channel.role} meId={meId} />
+      <MessageList
+        room={room}
+        members={members}
+        myRole={channel.role}
+        meId={meId}
+        canWrite={canWrite}
+        marked={draft.edit?.id ?? draft.reply?.id}
+        onReply={(message) => setDraft({ roomId: room.id, draft: { reply: message } })}
+        onEdit={(message) => setDraft({ roomId: room.id, draft: { edit: message } })}
+      />
       <TypingLine roomId={room.id} members={members} />
       {onHold ? (
         <LockedNotice onHold />
@@ -110,6 +130,11 @@ export function ChatContents({ channel, room }: { channel: MyChannel; room: Room
           adminOnly={!room.chatEnabled}
           slowMode={canModerate(channel.role) ? 0 : channel.slowModeSeconds}
           dropping={dropping}
+          members={members}
+          meId={meId}
+          draft={draft}
+          onDraftDone={() => setDraft({ roomId: room.id, draft: {} })}
+          onEditLast={editLast}
         />
       ) : (
         <LockedNotice />

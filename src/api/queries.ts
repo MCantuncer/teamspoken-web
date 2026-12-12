@@ -257,9 +257,49 @@ export function patchMessage(client: QueryClient, roomId: string, id: string, ne
 export function useSendMessage(roomId: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (message: { body: string; fileId?: string }) => api.sendMessage(roomId, message),
+    mutationFn: (message: { body: string; fileId?: string; replyToId?: string }) =>
+      api.sendMessage(roomId, message),
     onSuccess: (message) => addMessage(client, message),
   })
+}
+
+export function useEditMessage(roomId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: string }) => api.editMessage(id, body),
+    onSuccess: (message) => patchMessage(client, roomId, message.id, message),
+  })
+}
+
+/** Puts my emoji on a message or takes it off. The chip changes at once and is put right by the answer. */
+export function useReact(roomId: string, meId: string | undefined) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ message, emoji, on }: { message: Message; emoji: string; on: boolean }) =>
+      api.react(message.id, emoji, on),
+    onMutate: ({ message, emoji, on }) => {
+      if (meId) patchMessage(client, roomId, message.id, withReaction(message, emoji, meId, on))
+    },
+    onSuccess: (message) => patchMessage(client, roomId, message.id, message),
+    onError: (_, { message }) => patchMessage(client, roomId, message.id, message),
+  })
+}
+
+/** The message with one person's emoji added or removed. */
+export function withReaction(message: Message, emoji: string, userId: string, on: boolean): Message {
+  const others = message.reactions.map((reaction) =>
+    reaction.emoji === emoji
+      ? { ...reaction, userIds: reaction.userIds.filter((id) => id !== userId) }
+      : reaction,
+  )
+  const reactions = on
+    ? others.some((reaction) => reaction.emoji === emoji)
+      ? others.map((reaction) =>
+          reaction.emoji === emoji ? { ...reaction, userIds: [...reaction.userIds, userId] } : reaction,
+        )
+      : [...others, { emoji, userIds: [userId] }]
+    : others
+  return { ...message, reactions: reactions.filter((reaction) => reaction.userIds.length > 0) }
 }
 
 export function useChannelMutations() {

@@ -548,6 +548,85 @@ async function main() {
         path: roomPath(friday, rooms.news),
         check: { headers, hover: phone ? [] : [sidebarRows] },
       })
+      // Replies, reactions, mentions and editing (the seed puts each in announcements).
+      const news = { who: alex, path: roomPath(friday, rooms.news) }
+      const field = (page) => page.getByRole('combobox', { name: /^Message / })
+      /** Shows a message's tools: hover with a mouse, a tap on a phone. */
+      const tools = async (page, text) => {
+        const message = page.locator('[data-message]', { hasText: text })
+        if (phone) await message.locator('p').first().tap()
+        else await message.hover()
+        await settle(page, 300)
+        return message
+      }
+      await screen('message tools', viewport, {
+        ...news,
+        check: { headers, hover: phone ? [] : ['[data-tools] button'] },
+        setup: async (page) => {
+          await tools(page, 'Nine works for me')
+        },
+      })
+      await screen('reaction row', viewport, {
+        ...news,
+        check: { headers, hover: phone ? [] : ['[data-tools] button'] },
+        setup: async (page) => {
+          const message = await tools(page, 'can we start at nine')
+          await message.getByRole('button', { name: 'Add reaction' }).click()
+          await settle(page, 300)
+        },
+      })
+      await screen('reaction added', viewport, {
+        ...news,
+        check: { headers, hover: phone ? [] : ['[data-reactions] button'] },
+        setup: async (page) => {
+          const message = await tools(page, 'can we start at nine')
+          // A second press would take the emoji back: an earlier size's run has already added it.
+          if (!(await message.locator('[data-reactions]').count())) {
+            await message.getByRole('button', { name: 'Add reaction' }).click()
+            await message.getByRole('button', { name: 'React with 🔥' }).click()
+          }
+          await message.locator('[data-reactions]').waitFor({ timeout: 5000 })
+          await settle(page, 300)
+        },
+      })
+      await screen('replying', viewport, {
+        ...news,
+        check: { headers, hover: phone ? [] : ['[data-draft] button'] },
+        setup: async (page) => {
+          const message = await tools(page, 'can we start at nine')
+          await message.getByRole('button', { name: 'Reply' }).click()
+          await page.locator('[data-draft]').waitFor({ timeout: 5000 })
+          await field(page).pressSequentially('Yes, nine')
+          await settle(page, 300)
+        },
+      })
+      await screen('editing a message', viewport, {
+        ...news,
+        check: { headers, hover: phone ? [] : ['[data-draft] button'] },
+        setup: async (page) => {
+          if (phone) {
+            const message = await tools(page, 'Nine works for me')
+            await message.getByRole('button', { name: 'Edit message' }).click()
+          } else {
+            await field(page).click()
+            await field(page).press('ArrowUp')
+          }
+          await page.locator('[data-draft]').waitFor({ timeout: 5000 })
+          await settle(page, 300)
+        },
+      })
+      await screen('mention suggestions', viewport, {
+        ...news,
+        check: { hover: phone ? [] : ['[role=option]'] },
+        setup: async (page) => {
+          await field(page).click()
+          await field(page).pressSequentially('thanks @')
+          await page.getByRole('listbox', { name: 'People' }).waitFor({ timeout: 5000 })
+          await field(page).press('ArrowDown')
+          await settle(page, 300)
+          return '.ts-suggest'
+        },
+      })
       // Images and voice messages (the seed adds one of each to announcements when files are on).
       const fixture = fileURLToPath(new URL('./audit/fixtures/board.webp', import.meta.url))
       await screen('image attached', viewport, {

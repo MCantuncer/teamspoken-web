@@ -5,6 +5,7 @@ import { keys, useMe } from '@/api/queries'
 import type { Account, MyChannel } from '@/api/types'
 import { createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
+import { useAlerts } from '@/features/alerts/useAlerts'
 import { RoomSidebar } from '@/features/channel/RoomSidebar'
 import { ChatWindowHost } from '@/features/chat/ChatWindowHost'
 import { AddChannelDialog } from '@/features/dock/AddChannelDialog'
@@ -71,7 +72,12 @@ export function AppShell() {
     [client, channelId, navigate],
   )
   const moderation = useModeration()
-  useRealtime(!!me, { onChannelGone, ...moderation })
+  const onOpenRoom = useCallback(
+    (toChannel: string, toRoom: string) => navigate(`/c/${toChannel}/r/${toRoom}`),
+    [navigate],
+  )
+  useRealtime(!!me, { onChannelGone, onOpenRoom, ...moderation })
+  useAlerts()
 
   const shell = useMemo<Shell>(
     () => ({
