@@ -49,7 +49,7 @@
   inset: 0;
   overflow: hidden;
   color: var(--ts-text);
-  font-family: "Geist Variable", "Geist", "Apple Color Emoji", "Speik Emoji", ui-sans-serif, system-ui, sans-serif;
+  font-family: "Geist Variable", "Geist", ui-sans-serif, system-ui, sans-serif;
   font-feature-settings: "ss01" off;
   letter-spacing: -0.005em;
   -webkit-font-smoothing: antialiased;
@@ -244,6 +244,38 @@
     inset 0 1px 0 rgb(255 255 255 / 0.1);
   outline: 1px solid rgb(255 255 255 / 0.06);
   outline-offset: 0;
+}
+
+/* The initial over the tile, sized by the tile (container units), in the page's font. Below
+   40 px it is solid white. From 40 px it is glass: a fill that fades down, a fine light edge
+   and a soft shadow. Its plain colour is what the glass kit's page copy paints. */
+.ts-tile {
+  container-type: size;
+}
+.ts-letter {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  user-select: none;
+  font-family: var(--font-sans);
+  font-size: 54cqw;
+  font-weight: 640;
+  line-height: 1;
+  letter-spacing: -0.014em;
+  color: #fff;
+}
+.ts-letter-glass {
+  font-size: 42cqw;
+  font-weight: 560;
+  color: rgb(255 255 255 / 0.66);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.84) 30%, rgb(255 255 255 / 0.42) 80%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 0.012em rgb(255 255 255 / 0.55);
+  filter: drop-shadow(0 0.04em 0.05em rgb(0 0 0 / 0.28));
 }
 
 /* Speaking ring: 2 px of accent around the tile's corners, breathing with the voice level. It
@@ -553,6 +585,104 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ts-rec-dot {
+    animation: none;
+  }
+}
+
+/* A special day's mark: one exact piece over a date line and the day's name, high on the stage. */
+.ts-day {
+  position: absolute;
+  top: 44px;
+  left: 24px;
+  width: calc(100% - 48px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  animation: ts-motif-in 1.6s var(--ts-ease) both;
+}
+.ts-day-eyebrow {
+  margin-top: 22px;
+  font-family: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--ts-accent) 78%, transparent);
+}
+.ts-day-title {
+  margin-top: 6px;
+  font-family: "Instrument Serif", ui-serif, Georgia, serif;
+  font-size: 34px;
+  line-height: 1.15;
+  letter-spacing: -0.005em;
+  color: rgb(255 255 255 / 0.88);
+  text-wrap: balance;
+  max-width: 30ch;
+}
+.ts-mark-emblem {
+  width: 76px;
+  filter: drop-shadow(0 0 22px rgb(242 85 99 / 0.35));
+}
+.ts-mark-pinwheel {
+  width: 58px;
+  margin-top: 8px;
+  filter: drop-shadow(0 0 20px rgb(242 85 99 / 0.3));
+}
+.ts-pinwheel-turn {
+  transform-origin: 50px 50px;
+  animation: ts-pinwheel 16s linear infinite;
+}
+@keyframes ts-pinwheel {
+  to {
+    rotate: -360deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ts-pinwheel-turn {
+    animation: none;
+  }
+}
+.ts-mark-moon {
+  width: 84px;
+  margin-bottom: -14px;
+  filter: drop-shadow(0 0 16px rgb(246 214 154 / 0.45)) drop-shadow(0 0 48px rgb(246 214 154 / 0.18));
+}
+.ts-mark-clock {
+  width: 68px;
+  color: rgb(255 255 255 / 0.62);
+}
+.ts-day-year {
+  font-family: "Instrument Serif", ui-serif, Georgia, serif;
+  font-size: 132px;
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+  font-variant-numeric: lining-nums;
+  /* Foil: silver with the theme's tint, and a slow glint passing over it. */
+  background:
+    linear-gradient(100deg, transparent 40%, rgb(255 255 255 / 0.75) 50%, transparent 60%) -100% 0 / 250% 100%
+    no-repeat,
+    linear-gradient(to bottom, #f3f5ff, color-mix(in srgb, var(--ts-accent) 70%, #3a3f66));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 28px color-mix(in srgb, var(--ts-accent) 30%, transparent));
+  animation: ts-glint 7s var(--ts-ease) 1s infinite;
+}
+@keyframes ts-glint {
+  0% {
+    background-position:
+      160% 0,
+      0 0;
+  }
+  40%,
+  100% {
+    background-position:
+      -60% 0,
+      0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ts-day-year {
     animation: none;
   }
 }
