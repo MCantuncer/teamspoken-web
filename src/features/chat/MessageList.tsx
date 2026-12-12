@@ -1,4 +1,4 @@
-import { Delete02Icon } from '@hugeicons/core-free-icons'
+import { Delete02Icon, Flag01Icon } from '@hugeicons/core-free-icons'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { hasVoice, useDeleteMessage, useMessages } from '@/api/queries'
 import type { FileInfo, Member, Message, Role, Room } from '@/api/types'
@@ -8,6 +8,7 @@ import { Icon } from '@/components/Icon'
 import { createConfirm, createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { canModerate, NameWithRole, outranks } from '@/features/members/roles'
+import { useReport } from '@/features/safety/useReport'
 import { formatDay, formatFull, formatTime } from '@/lib/format'
 import { useArrivals } from '@/lib/useArrivals'
 import { Attachment, ImageViewer } from './files/Attachment'
@@ -43,6 +44,9 @@ export function MessageList({
       onError: (error) => toast.error('Message not deleted', { description: error.message }),
     })
   }
+  const { reportMessage, reportDialog } = useReport()
+  /** Anyone else's message can be reported; only Speik's admins see reports. */
+  const canReport = (message: Message) => message.authorId !== meId
   const [viewer] = useState(() => createDialogController())
   const [image, setImage] = useState<{ file: FileInfo; from: string } | null>(null)
   const openImage = useCallback(
@@ -127,6 +131,10 @@ export function MessageList({
               showDay={group.newDay && (index > 0 || !hasNextPage)}
               canDelete={canDelete}
               onDelete={(message) => void askDelete(message)}
+              canReport={canReport}
+              onReport={(message) =>
+                reportMessage(message.id, members.get(message.authorId)?.nickname ?? 'They')
+              }
               onOpenImage={openImage}
             />
           ))}
@@ -139,6 +147,7 @@ export function MessageList({
         />
       </div>
       <ImageViewer controller={viewer} image={image} />
+      {reportDialog}
     </>
   )
 }
@@ -150,6 +159,8 @@ function Group({
   showDay,
   canDelete,
   onDelete,
+  canReport,
+  onReport,
   onOpenImage,
 }: {
   group: MessageGroup
@@ -158,6 +169,8 @@ function Group({
   showDay: boolean
   canDelete: (message: Message) => boolean
   onDelete: (message: Message) => void
+  canReport: (message: Message) => boolean
+  onReport: (message: Message) => void
   onOpenImage: (file: FileInfo, from: string) => void
 }) {
   const first = group.messages[0]
@@ -193,22 +206,52 @@ function Group({
                 )}
                 {message.file && <Attachment file={message.file} from={name} onOpenImage={onOpenImage} />}
               </div>
-              {canDelete(message) && (
-                <button
-                  type="button"
-                  aria-label="Delete message"
-                  title="Delete message"
-                  onClick={() => onDelete(message)}
-                  className="ts-row absolute -top-1 right-0 grid size-8 cursor-pointer place-items-center rounded-lg bg-(--ts-surface-solid) text-(--ts-text-2) opacity-0 outline-none group-hover/message:opacity-100 hover:bg-(--ts-raised) hover:text-(--ts-danger) focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-(--ts-accent) focus-visible:ring-inset [@media(hover:none)]:hidden"
-                >
-                  <Icon icon={Delete02Icon} size={14} />
-                </button>
-              )}
+              <MessageTools
+                onDelete={canDelete(message) ? () => onDelete(message) : undefined}
+                onReport={canReport(message) ? () => onReport(message) : undefined}
+              />
             </div>
           ))}
         </div>
       </li>
     </>
+  )
+}
+
+const toolButton =
+  'ts-row grid size-8 cursor-pointer place-items-center rounded-lg text-(--ts-text-2) outline-none hover:bg-(--ts-raised) focus-visible:ring-2 focus-visible:ring-(--ts-accent) focus-visible:ring-inset'
+
+/**
+ * A message's tools, shown on hover at its top right: report (anyone else's message) and delete
+ * (my own, or one a manager may remove). Touch screens get neither yet.
+ */
+function MessageTools({ onDelete, onReport }: { onDelete?: () => void; onReport?: () => void }) {
+  if (!onDelete && !onReport) return null
+  return (
+    <div className="absolute -top-1 right-0 flex rounded-lg bg-(--ts-surface-solid) opacity-0 group-hover/message:opacity-100 focus-within:opacity-100 [@media(hover:none)]:hidden">
+      {onReport && (
+        <button
+          type="button"
+          aria-label="Report message"
+          title="Report message"
+          onClick={onReport}
+          className={`${toolButton} hover:text-(--ts-text)`}
+        >
+          <Icon icon={Flag01Icon} size={14} />
+        </button>
+      )}
+      {onDelete && (
+        <button
+          type="button"
+          aria-label="Delete message"
+          title="Delete message"
+          onClick={onDelete}
+          className={`${toolButton} hover:text-(--ts-danger)`}
+        >
+          <Icon icon={Delete02Icon} size={14} />
+        </button>
+      )}
+    </div>
   )
 }
 

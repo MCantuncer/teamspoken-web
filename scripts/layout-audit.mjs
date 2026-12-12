@@ -1023,7 +1023,10 @@ async function main() {
           await page.keyboard.press('Backspace')
           await chip('Draw on the screen').click()
           await page.getByRole('button', { name: 'Press the new key for Draw on the screen' }).waitFor()
-          await page.getByRole('button', { name: 'Reset' }).and(page.locator(':enabled')).waitFor({ timeout: 5000 })
+          await page
+            .getByRole('button', { name: 'Reset' })
+            .and(page.locator(':enabled'))
+            .waitFor({ timeout: 5000 })
           await settle(page, 300)
           return '[data-shortcuts-card]'
         },

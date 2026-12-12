@@ -9,6 +9,8 @@ import {
   orderChannels,
   patchMessage,
   patchUser,
+  reportsChanged,
+  setMyOnHold,
   setMyRole,
   setMySiteAdmin,
   setVoice,
@@ -116,7 +118,11 @@ export function applyEvent(client: QueryClient, event: WsEvent, handlers: Realti
       handlers.onShareStopped?.(event.data.channelId, event.data.by)
       break
     case 'account.updated':
-      setMySiteAdmin(client, event.data.siteAdmin)
+      if ('siteAdmin' in event.data) setMySiteAdmin(client, event.data.siteAdmin)
+      else setMyOnHold(client, event.data.onHold)
+      break
+    case 'reports.updated':
+      reportsChanged(client)
       break
     case 'user.updated':
       patchUser(client, event.data.id, event.data)

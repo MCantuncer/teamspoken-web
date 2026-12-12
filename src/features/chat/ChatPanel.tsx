@@ -66,9 +66,11 @@ export function ChatBody({ channel, room }: { channel: MyChannel; room: Room }) 
 /** The chat itself: here, or in its own window. */
 export function ChatContents({ channel, room }: { channel: MyChannel; room: Room }) {
   const members = useMemberMap(channel.id)
-  const meId = useMe().data?.id
+  const me = useMe().data
+  const meId = me?.id
+  const onHold = me?.account?.onHold === true
   const timedOutUntil = (meId && members.get(meId)?.timedOutUntil) || null
-  const canWrite = !timedOutUntil && (room.chatEnabled || canModerate(channel.role))
+  const canWrite = !onHold && !timedOutUntil && (room.chatEnabled || canModerate(channel.role))
   const features = useFeatures().data
   const [dropping, setDropping] = useState(false)
   /** Files dragged anywhere over the chat can be dropped into it, when images are on. */
@@ -97,7 +99,9 @@ export function ChatContents({ channel, room }: { channel: MyChannel; room: Room
     >
       <MessageList room={room} members={members} myRole={channel.role} meId={meId} />
       <TypingLine roomId={room.id} members={members} />
-      {timedOutUntil ? (
+      {onHold ? (
+        <LockedNotice onHold />
+      ) : timedOutUntil ? (
         <LockedNotice until={timedOutUntil} />
       ) : canWrite ? (
         <Composer roomId={room.id} roomName={room.name} adminOnly={!room.chatEnabled} dropping={dropping} />
