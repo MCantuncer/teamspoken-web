@@ -141,6 +141,15 @@ const STREAM_VOLUMES_KEY = 'teamspoken.streamVolumes'
 /** How often the speaking rings read the audio levels, and how much they smooth them. */
 const LEVEL_TICK_MS = 50
 const LEVEL_SMOOTHING_MS = 80
+/**
+ * How long the sound of a shared screen takes to come up once it starts playing. It joins in the
+ * middle of whatever is playing (a match, a song), and its first packets are partly made up by
+ * the decoder while the buffer fills: heard at full volume, that start crackles.
+ */
+const STREAM_FADE_MS = 1000
+const STREAM_FADE_TICK_MS = 40
+/** A sound that never starts playing (autoplay held back) is brought up anyway after this. */
+const STREAM_FADE_WAIT_MS = 3000
 /** How often my own share is measured, and its mode re-applied if the shared window changed size. */
 const SCREEN_TICK_MS = 1000
 /** Larger than any screen: as a requested size it limits nothing (see `applyWatchQuality`). */
@@ -258,6 +267,8 @@ class VoiceSession {
   private noiseLoad: NoiseFilterLoad | null = null
   private levels = new Map<string, number>()
   private levelTimer: ReturnType<typeof setInterval> | undefined
+  /** How far each person's screen sound has come up (0 to 1), while it fades in. */
+  private streamFades = new Map<string, { level: number; stop: () => void }>()
   private lk: LiveKit | null = null
   /** Decided when the call connects, so Share screen can go straight to the browser's picker. */
   private screenCodec: ScreenCodec = 'vp8'
@@ -400,6 +411,8 @@ class VoiceSession {
     this.endModelWait?.()
     this.stopLevels()
     this.watchScreen(false)
+    for (const fade of this.streamFades.values()) fade.stop()
+    this.streamFades.clear()
     if (room) await room.disconnect()
     this.audioSink?.replaceChildren()
     void inkModule?.then(({ ink }) => ink.clear())
@@ -425,13 +438,17 @@ class VoiceSession {
       })
       .on(RoomEvent.ParticipantDisconnected, this.sync)
       .on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
-        if (track.kind === Track.Kind.Audio) this.attachAudio(track)
+        if (track.kind === Track.Kind.Audio) {
+          const element = this.attachAudio(track)
+          if (publication.source === Track.Source.ScreenShareAudio) this.fadeInStream(participant, element)
+        }
         this.applyVolume(participant)
         // A screen that has just arrived is received the way this device watches screens.
         if (publication.source === Track.Source.ScreenShare) this.applyWatchQuality()
         this.sync()
       })
-      .on(RoomEvent.TrackUnsubscribed, (track) => {
+      .on(RoomEvent.TrackUnsubscribed, (track, publication, participant) => {
+        if (publication.source === Track.Source.ScreenShareAudio) this.endStreamFade(participant.identity)
         for (const element of track.detach()) element.remove()
         this.sync()
       })
@@ -505,7 +522,44 @@ class VoiceSession {
       this.audioSink.hidden = true
       document.body.append(this.audioSink)
     }
-    this.audioSink.append(track.attach())
+    const element = track.attach()
+    this.audioSink.append(element)
+    return element
+  }
+
+  /** Brings a shared screen's sound up from silence once it plays (`STREAM_FADE_MS`), easing in. */
+  private fadeInStream(participant: RemoteParticipant, element: HTMLMediaElement) {
+    const { identity } = participant
+    this.endStreamFade(identity)
+    let timer: ReturnType<typeof setInterval> | undefined
+    const start = () => {
+      clearTimeout(wait)
+      element.removeEventListener('playing', start)
+      if (timer !== undefined || this.streamFades.get(identity) !== fade) return
+      const began = performance.now()
+      timer = setInterval(() => {
+        const progress = Math.min(1, (performance.now() - began) / STREAM_FADE_MS)
+        fade.level = progress * progress
+        if (progress === 1) this.endStreamFade(identity)
+        this.applyVolume(participant)
+      }, STREAM_FADE_TICK_MS)
+    }
+    const wait = setTimeout(start, STREAM_FADE_WAIT_MS)
+    const fade = {
+      level: 0,
+      stop: () => {
+        clearTimeout(wait)
+        clearInterval(timer)
+        element.removeEventListener('playing', start)
+      },
+    }
+    this.streamFades.set(identity, fade)
+    element.addEventListener('playing', start)
+  }
+
+  private endStreamFade(identity: string) {
+    this.streamFades.get(identity)?.stop()
+    this.streamFades.delete(identity)
   }
 
   /**
@@ -517,7 +571,9 @@ class VoiceSession {
     const { identity } = participant
     participant.setVolume(deafened ? 0 : (this.volumes[identity] ?? 1))
     const streamAudio = this.lk?.Track.Source.ScreenShareAudio
-    if (streamAudio) participant.setVolume(deafened ? 0 : (this.streamVolumes[identity] ?? 1), streamAudio)
+    const fade = this.streamFades.get(identity)?.level ?? 1
+    if (streamAudio)
+      participant.setVolume(deafened ? 0 : (this.streamVolumes[identity] ?? 1) * fade, streamAudio)
   }
 
   /** The mic is open when not muted, not deafened, and (with push-to-talk) while the key is held. */
