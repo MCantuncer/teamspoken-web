@@ -8,6 +8,7 @@ import {
   MicOff01Icon,
   MoveToIcon,
   Shield01Icon,
+  UserBlock01Icon,
   UserIcon,
   UserMinus01Icon,
 } from '@hugeicons/core-free-icons'
@@ -36,14 +37,15 @@ const failed = (title: string) => (error: Error) => toast.error(title, { descrip
 /**
  * What I may do to someone in the channel, as "…" menu actions, and the dialogs those open. Anyone
  * can report anyone else. Only people ranked below me get the rest: managers mute, time out, stop
- * a share, move and remove; admins also make managers and admins; the owner also hands the channel
- * over.
+ * a share, move and remove; admins also make managers and admins, and ban; the owner also hands
+ * the channel over.
  */
 export function useMemberActions(channel: MyChannel, meId: string | undefined) {
-  const { setRole, kick, mute, timeOut, stopShare, move } = useMemberMutations(channel.id)
+  const { setRole, kick, mute, timeOut, stopShare, move, ban } = useMemberMutations(channel.id)
   const { data: rooms = [] } = useRooms(channel.id)
   const call = useVoice()
   const [confirmKick] = useState(() => createConfirm())
+  const [confirmBan] = useState(() => createConfirm())
   const [confirmOwner] = useState(() => createConfirm())
   const [timeOutDialog] = useState(() => createDialogController())
   const [moveDialog] = useState(() => createDialogController())
@@ -82,6 +84,15 @@ export function useMemberActions(channel: MyChannel, meId: string | undefined) {
     kick.mutate(member.id, {
       onSuccess: () => toast.success(`${member.nickname} was removed`),
       onError: failed('Not removed'),
+    })
+  }
+
+  const askBan = async (member: Member) => {
+    setTarget(member)
+    if (!(await confirmBan())) return
+    ban.mutate(member.id, {
+      onSuccess: () => toast.success(`${member.nickname} was banned`),
+      onError: failed('Not banned'),
     })
   }
 
@@ -172,6 +183,10 @@ export function useMemberActions(channel: MyChannel, meId: string | undefined) {
       icon: UserMinus01Icon,
       onSelect: () => void askKick(member),
     })
+    // A ban is for admins and the owner; managers remove, and an admin can ban after.
+    if (myRole === 'owner' || myRole === 'admin') {
+      actions.push({ label: 'Ban from channel', icon: UserBlock01Icon, onSelect: () => void askBan(member) })
+    }
     actions.push(null, report)
     return actions
   }
@@ -185,6 +200,12 @@ export function useMemberActions(channel: MyChannel, meId: string | undefined) {
         title={`Remove ${name}?`}
         description={`They leave ${channel.name} and its calls. They can come back only with a new invite.`}
         confirmLabel="Remove"
+      />
+      <ConfirmDialog
+        controller={confirmBan.controller}
+        title={`Ban ${name}?`}
+        description={`They leave ${channel.name} and can’t come back, even with an invite, until an admin lifts the ban in Channel settings.`}
+        confirmLabel="Ban"
       />
       <ConfirmDialog
         controller={confirmOwner.controller}

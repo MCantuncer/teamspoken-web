@@ -14,6 +14,7 @@ import { byRoomOrder } from './roomOrder'
 import type {
   AdminUser,
   Channel,
+  ChannelBan,
   Me,
   Member,
   Message,
@@ -37,6 +38,8 @@ export const keys = {
   features: ['features'] as const,
   adminUsers: ['admin', 'users'] as const,
   adminReports: ['admin', 'reports'] as const,
+  adminRemoved: ['admin', 'removed'] as const,
+  bans: (channelId: string) => ['bans', channelId] as const,
 }
 
 export type MessagePages = InfiniteData<MessagePage, string | undefined>
@@ -366,15 +369,62 @@ export function useMemberMutations(channelId: string) {
     mutationFn: ({ userId, roomId }: { userId: string; roomId: string }) =>
       api.moveMember(channelId, userId, roomId),
   })
-  return { setRole, kick, mute, timeOut, stopShare, move }
+  const ban = useMutation({
+    mutationFn: (userId: string) => api.banMember(channelId, userId),
+    onSuccess: (_, userId) => {
+      dropMember(client, channelId, userId)
+      void client.invalidateQueries({ queryKey: keys.bans(channelId) })
+    },
+  })
+  return { setRole, kick, mute, timeOut, stopShare, move, ban }
 }
 
-export function useDeleteMessage(roomId: string) {
+/** The people banned from a channel, for its admins. */
+export function useBans(channelId: string, enabled = true) {
+  return useQuery({ queryKey: keys.bans(channelId), queryFn: () => api.bans(channelId), enabled })
+}
+
+export function useUnban(channelId: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: api.deleteMessage,
-    onSuccess: (_, id) => patchMessage(client, roomId, id, null),
+    mutationFn: (userId: string) => api.unban(channelId, userId),
+    onSuccess: (_, userId) =>
+      client.setQueryData<ChannelBan[]>(keys.bans(channelId), (bans) =>
+        bans?.filter((ban) => ban.user.id !== userId),
+      ),
   })
+}
+
+/**
+ * Deletes my own message, or (managers and up) removes someone else's: that one stays in place as
+ * "Message removed" (the server's `message.updated` brings the same).
+ */
+export function useDeleteMessage(roomId: string, meId: string | undefined) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (message: Message) => api.deleteMessage(message.id),
+    onSuccess: (_, message) =>
+      patchMessage(
+        client,
+        roomId,
+        message.id,
+        message.authorId === meId
+          ? null
+          : {
+              ...message,
+              body: '',
+              file: null,
+              mentions: [],
+              reactions: [],
+              removedAt: new Date().toISOString(),
+            },
+      ),
+  })
+}
+
+/** What managers and up removed lately, for site admins. */
+export function useRemovedMessages() {
+  return useQuery({ queryKey: keys.adminRemoved, queryFn: api.removedMessages })
 }
 
 /** Every account, for the Admin page (site admins only). */

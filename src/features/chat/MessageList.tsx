@@ -51,16 +51,25 @@ export function MessageList({
   onEdit: (message: Message) => void
 }) {
   const messages = useMessages(room.id)
-  const remove = useDeleteMessage(room.id)
+  const remove = useDeleteMessage(room.id, meId)
   const [confirmDelete] = useState(() => createConfirm())
-  /** My own messages, and (managers and up) those of people ranked below me; one who left counts as a member. */
+  /** Whose message the confirm is about: mine goes for good, anyone else's is removed. */
+  const [deleting, setDeleting] = useState<'mine' | 'theirs'>('mine')
+  /**
+   * My own messages, and (managers and up) those of people ranked below me; one who left counts as
+   * a member. A removed message stays as it is.
+   */
   const canDelete = (message: Message) =>
-    message.authorId === meId ||
-    (canModerate(myRole) && outranks(myRole, members.get(message.authorId)?.role ?? 'member'))
+    !message.removedAt &&
+    (message.authorId === meId ||
+      (canModerate(myRole) && outranks(myRole, members.get(message.authorId)?.role ?? 'member')))
   const askDelete = async (message: Message) => {
+    const mine = message.authorId === meId
+    setDeleting(mine ? 'mine' : 'theirs')
     if (!(await confirmDelete())) return
-    remove.mutate(message.id, {
-      onError: (error) => toast.error('Message not deleted', { description: error.message }),
+    remove.mutate(message, {
+      onError: (error) =>
+        toast.error(mine ? 'Message not deleted' : 'Message not removed', { description: error.message }),
     })
   }
   const react = useReact(room.id, meId)
@@ -82,7 +91,7 @@ export function MessageList({
   const [hot, setHot] = useState<string | null>(null)
   const { reportMessage, reportDialog } = useReport()
   /** Anyone else's message can be reported; only Speik's admins see reports. */
-  const canReport = (message: Message) => message.authorId !== meId
+  const canReport = (message: Message) => message.authorId !== meId && !message.removedAt
   const [viewer] = useState(() => createDialogController())
   const [image, setImage] = useState<{ file: FileInfo; from: string } | null>(null)
   const openImage = useCallback(
@@ -197,9 +206,13 @@ export function MessageList({
         </ol>
         <ConfirmDialog
           controller={confirmDelete.controller}
-          title="Delete this message?"
-          description="It goes for everyone. You can’t undo this."
-          confirmLabel="Delete"
+          title={deleting === 'mine' ? 'Delete this message?' : 'Remove this message?'}
+          description={
+            deleting === 'mine'
+              ? 'It goes for everyone. You can’t undo this.'
+              : 'Everyone sees “Message removed by a moderator” in its place. Speik’s admins keep a copy for 30 days.'
+          }
+          confirmLabel={deleting === 'mine' ? 'Delete' : 'Remove'}
         />
       </div>
       <ImageViewer controller={viewer} image={image} />
@@ -283,6 +296,7 @@ function Group({
               data-open={tapped === message.id || undefined}
               data-marked={marked === message.id || undefined}
               data-mentioned={(!!meId && message.mentions.includes(meId)) || undefined}
+              data-removed={!!message.removedAt || undefined}
               className="ts-message group/message relative"
               onMouseEnter={() => onHot(message.id)}
               onFocus={() => onHot(message.id)}
@@ -299,6 +313,14 @@ function Group({
                     text={quoteText(message.replyTo, members)}
                     onShow={() => onShow(message.replyTo?.id ?? '')}
                   />
+                )}
+                {message.removedAt && (
+                  <p
+                    title={`Removed ${formatFull(message.removedAt)}`}
+                    className="mt-1 text-[15px] leading-[22px] text-(--ts-text-3) select-none"
+                  >
+                    Message removed by a moderator
+                  </p>
                 )}
                 {message.body && (
                   <p className="mt-1 text-[15px] leading-[22px] break-words whitespace-pre-wrap text-(--ts-text)">
@@ -323,7 +345,7 @@ function Group({
                   />
                 )}
               </div>
-              {(hot === message.id || tapped === message.id) && (
+              {(hot === message.id || tapped === message.id) && !message.removedAt && (
                 <MessageTools
                   onReact={onReact ? (emoji) => onReact(message, emoji) : undefined}
                   onReply={onReply ? () => onReply(message) : undefined}
@@ -437,6 +459,7 @@ function ToolButton({
 
 /** What a quote says: the answered message's words, or what it was when it had none. */
 function quoteText(reply: NonNullable<Message['replyTo']>, members: Map<string, Member>) {
+  if (reply.removed) return 'Message removed'
   const words = plainBody(reply.body, members).replace(/\s+/g, ' ').trim()
   if (words) return words
   return reply.fileKind === 'audio' ? 'Voice message' : reply.fileKind === 'image' ? 'Image' : 'Message'
