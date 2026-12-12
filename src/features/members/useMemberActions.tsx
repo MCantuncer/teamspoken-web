@@ -1,5 +1,6 @@
 import {
   ComputerRemoveIcon,
+  Flag01Icon,
   GavelIcon,
   HourglassIcon,
   HourglassOffIcon,
@@ -19,6 +20,7 @@ import { ConfirmDialog } from '@/components/Dialog'
 import { createConfirm, createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import type { MenuAction } from '@/components/Menu'
+import { useReport } from '@/features/safety/useReport'
 import { useVoice } from '@/features/voice/useVoice'
 import { formatTime } from '@/lib/format'
 import { canModerate, OwnerCrownIcon, outranks, roleName } from './roles'
@@ -32,9 +34,10 @@ const TIME_OUTS: { minutes: TimeOutMinutes; label: string }[] = [
 const failed = (title: string) => (error: Error) => toast.error(title, { description: error.message })
 
 /**
- * What I may do to someone in the channel, as "…" menu actions, and the dialogs those open. Only
- * people ranked below me get any: managers mute, time out, stop a share, move and remove; admins
- * also make managers and admins; the owner also hands the channel over.
+ * What I may do to someone in the channel, as "…" menu actions, and the dialogs those open. Anyone
+ * can report anyone else. Only people ranked below me get the rest: managers mute, time out, stop
+ * a share, move and remove; admins also make managers and admins; the owner also hands the channel
+ * over.
  */
 export function useMemberActions(channel: MyChannel, meId: string | undefined) {
   const { setRole, kick, mute, timeOut, stopShare, move } = useMemberMutations(channel.id)
@@ -45,6 +48,7 @@ export function useMemberActions(channel: MyChannel, meId: string | undefined) {
   const [timeOutDialog] = useState(() => createDialogController())
   const [moveDialog] = useState(() => createDialogController())
   const [target, setTarget] = useState<Member | null>(null)
+  const { reportMember, reportDialog } = useReport()
   const name = target?.nickname ?? 'them'
   const myRole = channel.role
 
@@ -113,7 +117,14 @@ export function useMemberActions(channel: MyChannel, meId: string | undefined) {
     call.people.some((person) => person.identity === member.id && person.sharing)
 
   const actionsFor = (member: Member): (MenuAction | null)[] => {
-    if (member.id === meId || !outranks(myRole, member.role) || !canModerate(myRole)) return []
+    if (member.id === meId) return []
+    // Anyone can report anyone else; only Speik's admins see reports.
+    const report: MenuAction = {
+      label: 'Report',
+      icon: Flag01Icon,
+      onSelect: () => reportMember(channel.id, member.id, member.nickname),
+    }
+    if (!outranks(myRole, member.role) || !canModerate(myRole)) return [report]
     const actions: (MenuAction | null)[] = []
     if (myRole === 'owner' || myRole === 'admin') {
       for (const role of ['admin', 'manager', 'member'] as const) {
@@ -161,12 +172,14 @@ export function useMemberActions(channel: MyChannel, meId: string | undefined) {
       icon: UserMinus01Icon,
       onSelect: () => void askKick(member),
     })
+    actions.push(null, report)
     return actions
   }
 
   const from = target ? roomOf(target) : undefined
   const dialogs = (
     <>
+      {reportDialog}
       <ConfirmDialog
         controller={confirmKick.controller}
         title={`Remove ${name}?`}

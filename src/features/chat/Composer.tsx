@@ -191,7 +191,11 @@ export function Composer({
               ? 'Chat is off in this room.'
               : errorCode(error) === 'timed_out'
                 ? 'You’re timed out for now.'
-                : uploadError(error)
+                : errorCode(error) === 'on_hold'
+                  ? 'Your account is on hold while a report is reviewed.'
+                  : errorCode(error) === 'new_account_slow_down'
+                    ? 'New accounts can send 10 messages a minute. Try again in a moment.'
+                    : uploadError(error)
           if (viewOf(field.current) === window) toast.error('Message not sent', { description: reason })
           else setFailed(reason)
         },
@@ -358,16 +362,20 @@ export function Composer({
 
 /**
  * Where the composer would be: one calm line, the same height, so nothing jumps. A room whose chat
- * is off by default; `until` while I am timed out.
+ * is off by default; `until` while I am timed out; `onHold` while my account is on hold.
  */
-export function LockedNotice({ until }: { until?: string | null }) {
+export function LockedNotice({ until, onHold = false }: { until?: string | null; onHold?: boolean }) {
   return (
     <p
       data-locked
-      className="mt-2 flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-(--ts-line) text-[13px] text-(--ts-text-3)"
+      className="mt-2 flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-(--ts-line) px-3 text-center text-[13px] text-(--ts-text-3)"
     >
       <Icon icon={until ? HourglassIcon : SquareLock01Icon} size={14} />
-      {until ? `You’re timed out until ${formatTime(until)}` : 'Only admins and managers can write here'}
+      {onHold
+        ? 'Your account is on hold for review'
+        : until
+          ? `You’re timed out until ${formatTime(until)}`
+          : 'Only admins and managers can write here'}
     </p>
   )
 }
