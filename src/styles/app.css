@@ -767,3 +767,14 @@
   font-size: 27cqw;
   letter-spacing: -0.02em;
 }
+
+/* "No theme" among the theme dots: an empty ring with one line across it. */
+.ts-no-theme {
+  background: linear-gradient(
+    to top right,
+    transparent calc(50% - 0.75px),
+    var(--ts-text-3) calc(50% - 0.75px),
+    var(--ts-text-3) calc(50% + 0.75px),
+    transparent calc(50% + 0.75px)
+  );
+}

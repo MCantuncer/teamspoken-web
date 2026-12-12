@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { type CSSProperties, useCallback, useEffect, useMemo, useState } from 'react'
 import { Outlet, useMatch, useNavigate } from 'react-router'
-import { keys, useMe } from '@/api/queries'
+import { keys, useChannel, useMe } from '@/api/queries'
 import type { Account, MyChannel } from '@/api/types'
 import { createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
@@ -19,7 +19,7 @@ import { DayMark } from '@/features/theme/DayMark'
 import { ThemeMotif } from '@/features/theme/ThemeMotif'
 import { glowOf } from '@/features/theme/themes'
 import { useDaySuggestion } from '@/features/theme/useDaySuggestion'
-import { useDayOccasion, useTheme } from '@/features/theme/useTheme'
+import { setChannelTheme, useDayOccasion, useTheme } from '@/features/theme/useTheme'
 import { voice } from '@/features/voice/session'
 import { usePushToTalk } from '@/features/voice/usePushToTalk'
 import { useVoiceNotices } from '@/features/voice/useVoiceNotices'
@@ -53,6 +53,14 @@ export function AppShell() {
   usePushToTalk()
   useShortcutKeys()
   useVoiceNotices()
+  // The channel on screen reports its own theme, if its admins gave it one.
+  const shown = useChannel(channelId)
+  const channelsTheme = shown?.theme
+  const channelsName = shown?.name
+  useEffect(() => {
+    setChannelTheme(channelsName === undefined ? null : { theme: channelsTheme ?? null, name: channelsName })
+    return () => setChannelTheme(null)
+  }, [channelsTheme, channelsName])
   const theme = useTheme()
   const glow = glowOf(theme)
   // On a special day, in its own theme, the day's words take the place of the theme's emblem.

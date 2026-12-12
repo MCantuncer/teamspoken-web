@@ -40,6 +40,8 @@ export type Channel = {
   invitePolicy: InvitePolicy
   /** Seconds a member waits between messages in a room; 0 is off. Managers and up never wait. */
   slowModeSeconds: number
+  /** The theme everyone sees in this channel (a theme's id), or null: each keeps their own. */
+  theme: string | null
   createdAt: string
 }
 

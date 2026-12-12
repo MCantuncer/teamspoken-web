@@ -31,6 +31,7 @@ export type ChannelPatch = {
   color?: string
   invitePolicy?: InvitePolicy
   slowModeSeconds?: number
+  theme?: string | null
 }
 
 /** Every route of the API v1 the app uses, typed. */

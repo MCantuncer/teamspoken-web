@@ -1,18 +1,46 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { getSettings, updateSettings, useSettings } from '@/features/settings/settingsStore'
 import { dayOf, type Occasion, occasionOn } from './calendar'
-import { THEMES, type Theme, type ThemeId, tintOf } from './themes'
+import { isThemeId, THEMES, type Theme, type ThemeId, tintOf } from './themes'
 
 /**
  * The theme in use: a special day's, taken from its suggestion, until that day is over; otherwise
- * the one picked in Settings. The day is checked again every minute, so a theme taken for the
+ * the channel's own, if it has one; otherwise the one picked in Settings. The day is checked again every minute, so a theme taken for the
  * day lets go at midnight even in a tab that stays open.
  */
 export function useTheme(): Theme {
   const { theme, dayTheme } = useSettings()
   const today = useToday()
+  const channel = useChannelTheme()
   if (dayTheme && today <= dayTheme.until) return THEMES[dayTheme.theme]
+  if (channel) return THEMES[channel.theme]
   return THEMES[theme]
+}
+
+/**
+ * The theme of the channel on screen, set by its admins for everyone in it. It rules over the
+ * person's own pick while they are in the channel; a special day's theme they took rules over it.
+ * The shell reports the channel (the theme is read above the router, where no route is known).
+ */
+type ChannelTheme = { theme: ThemeId; channel: string }
+let channelTheme: ChannelTheme | null = null
+const channelListeners = new Set<() => void>()
+
+export function setChannelTheme(next: { theme: string | null; name: string } | null | undefined) {
+  const value = next && isThemeId(next.theme) ? { theme: next.theme, channel: next.name } : null
+  if (value?.theme === channelTheme?.theme && value?.channel === channelTheme?.channel) return
+  channelTheme = value
+  for (const l of channelListeners) l()
+}
+
+export function useChannelTheme(): ChannelTheme | null {
+  return useSyncExternalStore(
+    (listener) => {
+      channelListeners.add(listener)
+      return () => channelListeners.delete(listener)
+    },
+    () => channelTheme,
+  )
 }
 
 /** Today's special day, while its own theme is the one in use. */

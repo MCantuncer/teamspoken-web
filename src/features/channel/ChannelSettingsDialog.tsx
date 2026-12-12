@@ -17,6 +17,7 @@ import {
 } from '@/components/Dialog'
 import { GlassDialog } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
+import { isThemeId, THEME_IDS, THEMES, type ThemeId } from '@/features/theme/themes'
 import type { DialogController } from '@/lib/dialog'
 import { hueOf, portrait } from '@/lib/portrait/portrait'
 import { squareIcon } from '@/lib/squareImage'
@@ -54,8 +55,8 @@ type IconDraft = { kind: 'saved' } | { kind: 'picked'; blob: Blob; url: string }
 type Props = { controller: DialogController; channel: MyChannel }
 
 /**
- * Channel settings, for admins and the owner: the channel's icon, name and colour, who may invite,
- * and slow mode for its chat. Nothing is saved until Save; then each change goes in turn.
+ * Channel settings, for admins and the owner: the channel's icon, name, colour and theme, who may
+ * invite, and slow mode for its chat. Nothing is saved until Save; then each change goes in turn.
  */
 export function ChannelSettingsDialog({ controller, channel }: Props) {
   // A fresh form each time it opens, from the channel as it is now.
@@ -79,8 +80,9 @@ function SettingsForm({ channel }: { channel: MyChannel }) {
   const [icon, setIcon] = useState<IconDraft>(channel.iconUrl ? { kind: 'saved' } : { kind: 'none' })
   const [invitePolicy, setInvitePolicy] = useState<InvitePolicy>(channel.invitePolicy ?? 'admins')
   const [slowMode, setSlowMode] = useState(channel.slowModeSeconds ?? 0)
+  const [theme, setTheme] = useState<ThemeId | null>(isThemeId(channel.theme) ? channel.theme : null)
   const picker = useRef<HTMLInputElement>(null)
-  const ids = { color: useId(), invite: useId(), slow: useId(), icon: useId() }
+  const ids = { color: useId(), invite: useId(), slow: useId(), icon: useId(), theme: useId() }
 
   // A picked image's preview lives as long as it is the one shown.
   useEffect(() => () => (icon.kind === 'picked' ? URL.revokeObjectURL(icon.url) : undefined), [icon])
@@ -102,6 +104,7 @@ function SettingsForm({ channel }: { channel: MyChannel }) {
       ...(color !== channel.color ? { color } : {}),
       ...(invitePolicy !== channel.invitePolicy ? { invitePolicy } : {}),
       ...(slowMode !== channel.slowModeSeconds ? { slowModeSeconds: slowMode } : {}),
+      ...(theme !== (isThemeId(channel.theme) ? channel.theme : null) ? { theme } : {}),
     }
     if (!trimmed) event.preventDefault()
     const iconChange =
@@ -223,6 +226,61 @@ function SettingsForm({ channel }: { channel: MyChannel }) {
                       alt=""
                       draggable={false}
                       className="size-6 rounded-full"
+                    />
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <span className="flex flex-col">
+            <span className="text-[15px] leading-5 text-(--ts-text)" id={ids.theme}>
+              Theme
+            </span>
+            <span className="text-[13px] leading-5 text-pretty text-(--ts-text-2)">
+              {theme
+                ? `Everyone sees ${THEMES[theme].name} while they are in this channel.`
+                : 'Everyone keeps the theme they picked.'}
+            </span>
+          </span>
+          {/* One row, like the colours above it: the card stays short enough for a small window. */}
+          <div
+            role="radiogroup"
+            aria-labelledby={ids.theme}
+            className="-mx-1 flex h-10 items-center justify-between"
+          >
+            {[null, ...THEME_IDS].map((id) => {
+              const option = id ? THEMES[id] : null
+              const checked = id === theme
+              return (
+                <label
+                  key={id ?? 'none'}
+                  className="group grid size-10 cursor-pointer place-items-center rounded-full has-focus-visible:ring-2 has-focus-visible:ring-(--ts-accent)"
+                >
+                  <input
+                    type="radio"
+                    name={ids.theme}
+                    className="sr-only"
+                    checked={checked}
+                    onChange={() => setTheme(id)}
+                    aria-label={option ? option.name : 'No theme'}
+                  />
+                  <span
+                    className={`grid size-8 place-items-center rounded-full border transition-[border-color] duration-150 ${
+                      checked ? 'border-(--ts-text)' : 'border-transparent group-hover:border-(--ts-line-lit)'
+                    }`}
+                  >
+                    <span
+                      className={`size-6 rounded-full ${option ? '' : 'ts-no-theme border border-(--ts-text-3)'}`}
+                      style={
+                        option
+                          ? {
+                              background: `radial-gradient(circle at 32% 26%, ${option.ring[3]} 0%, ${option.accent} 38%, ${option.ring[1]} 100%)`,
+                            }
+                          : undefined
+                      }
                     />
                   </span>
                 </label>

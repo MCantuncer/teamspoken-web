@@ -912,15 +912,19 @@ async function main() {
       })
       for (const [label, item, scopeName, after] of [
         ['channel settings dialog', 'Channel settings', 'channel'],
-        // Pressed: the lines under "Who can invite" and "Slow mode" change with the pick.
+        // Pressed: the lines under "Theme", "Who can invite" and "Slow mode" change with the pick.
         [
           'channel settings dialog (picked)',
           'Channel settings',
           'channel',
           async (page) => {
-            await page.getByRole('radio', { name: 'Everyone' }).check({ force: true })
-            await page.getByRole('radio', { name: '30 seconds' }).check({ force: true })
-            await page.getByRole('radio', { name: 'Amber' }).check({ force: true })
+            // In a short window the card scrolls: bring each choice into view before picking it.
+            for (const name of ['Amber', 'Glacier', 'Everyone', '30 seconds']) {
+              // The radio itself is hidden from sight; its label is what is seen and pressed.
+              const label = page.getByRole('radio', { name, exact: true }).locator('xpath=..')
+              await label.scrollIntoViewIfNeeded()
+              await label.click()
+            }
           },
         ],
         ['invite dialog', 'Invite people', 'channel'],
@@ -1220,9 +1224,12 @@ async function main() {
             if (tiles.some((tile) => tile.querySelector('svg text'))) return 'a portrait letter is SVG text'
             // The letter is a picture (copied as it is); text only until that is drawn, in Geist.
             if (!tiles.length) return 'no portrait on the page'
-            if (tiles.some((tile) => !tile.querySelector('.ts-letter-image'))) return 'a portrait letter is not a picture'
+            if (tiles.some((tile) => !tile.querySelector('.ts-letter-image')))
+              return 'a portrait letter is not a picture'
             const corner = getComputedStyle(tiles[0]).borderTopLeftRadius
-            return corner.endsWith('px') ? null : `a portrait's corner is ${corner}, not px (the page copy reads px)`
+            return corner.endsWith('px')
+              ? null
+              : `a portrait's corner is ${corner}, not px (the page copy reads px)`
           })
           if (wrong) throw new Error(wrong)
           await page.getByRole('button', { name: 'Leave call' }).waitFor({ timeout: 15000 })
@@ -1466,7 +1473,8 @@ async function main() {
             const wrong = await page.evaluate(() => {
               const app = document.querySelector('.ts').getBoundingClientRect()
               const field = document.querySelector('textarea').getBoundingClientRect()
-              if (Math.round(app.height) !== window.innerHeight - 336) return `the app is ${app.height} px tall`
+              if (Math.round(app.height) !== window.innerHeight - 336)
+                return `the app is ${app.height} px tall`
               if (field.bottom > app.bottom) return 'the message field is under the keyboard'
               if (document.querySelector('[aria-label="Leave call"]')?.getClientRects().length)
                 return 'the call controls are still shown'
@@ -1490,7 +1498,9 @@ async function main() {
             await page.locator('.ts[data-keyboard]').waitFor({ state: 'detached', timeout: 5000 })
             await page.getByRole('button', { name: 'Leave call' }).waitFor({ timeout: 5000 })
             await settle(page, 400)
-            const app = await page.evaluate(() => document.querySelector('.ts').getBoundingClientRect().height)
+            const app = await page.evaluate(
+              () => document.querySelector('.ts').getBoundingClientRect().height,
+            )
             if (Math.round(app) !== 844) throw new Error(`the app is ${app} px tall after the keyboard`)
           },
         })
