@@ -168,7 +168,7 @@ function People({ meId }: { meId: string }) {
             >
               <span className="flex min-w-0 items-center gap-3">
                 <span className="relative shrink-0">
-                  <Face userId={user.id} color={user.color} size={32} />
+                  <Face userId={user.id} name={user.nickname} size={32} />
                   <StatusDot online={user.online || user.id === meId} />
                 </span>
                 <span className="flex min-w-0 flex-col">

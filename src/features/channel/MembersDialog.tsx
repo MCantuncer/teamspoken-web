@@ -41,7 +41,7 @@ export function MembersDialog({ controller, channel, meId }: Props) {
             {sorted.map((member) => (
               <li key={member.id} className="flex h-12 items-center gap-3">
                 <span className="relative shrink-0">
-                  <Face userId={member.id} color={member.color} size={28} />
+                  <Face userId={member.id} name={member.nickname} size={28} />
                   <StatusDot online={member.online || member.id === meId} />
                 </span>
                 <div className="flex min-w-0 flex-col">

@@ -232,19 +232,26 @@
   }
 }
 
-/* Portraits: a hairline so a light hue still sits on the dark. */
+/* Portraits: a rounded square (30% corners at any size), with a hairline so the tile's edge
+   holds on the dark and a faint top light, like the glass it sits among. */
+.ts-tile {
+  border-radius: 30%;
+}
 .ts-face {
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.12),
+    inset 0 1px 0 rgb(255 255 255 / 0.1);
   outline: 1px solid rgb(255 255 255 / 0.06);
   outline-offset: 0;
 }
 
-/* Speaking ring: 2 px of accent, breathing with the voice level. It never fades out, so
-   "Maya is speaking" still reads in a pause. */
+/* Speaking ring: 2 px of accent around the tile's corners, breathing with the voice level. It
+   never fades out, so "Maya is speaking" still reads in a pause. */
 .ts-ring {
   position: absolute;
   inset: -3px;
-  border-radius: 9999px;
+  border-radius: 32%;
   border: 2px solid var(--ts-accent);
   pointer-events: none;
   opacity: calc(0.5 + var(--ts-level) * 0.5);
@@ -255,6 +262,7 @@
 /* The stage's large portraits: the same ring, set further out, with a wider glow. */
 .ts-ring-lg {
   inset: -5px;
+  border-radius: 33%;
   box-shadow: 0 0 calc(var(--ts-level) * 28px) calc(var(--ts-level) * 2px) var(--ts-accent-soft);
 }
 

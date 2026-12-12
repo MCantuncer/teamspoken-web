@@ -53,7 +53,7 @@ export function PeopleStrip({ people, adjustable, compact = false }: Props) {
 function Chip({ row }: { row: VoiceRow }) {
   return (
     <span className="flex items-center gap-2 px-3 py-1">
-      <Face userId={row.userId} color={row.color} size={24} speaking={row.speaking} />
+      <Face userId={row.userId} name={row.name} size={24} speaking={row.speaking} />
       <span className="text-[13px] whitespace-nowrap text-(--ts-text-2)">{row.name}</span>
       <VoiceMemberState row={row} push={false} />
     </span>
@@ -66,7 +66,7 @@ function PhoneChip({ row }: { row: VoiceRow }) {
   return (
     <span className="flex w-16 flex-col items-center gap-2">
       <span className="relative">
-        <Face userId={row.userId} color={row.color} size={32} speaking={row.speaking} />
+        <Face userId={row.userId} name={row.name} size={32} speaking={row.speaking} />
         {row.live ? (
           <span
             role="img"

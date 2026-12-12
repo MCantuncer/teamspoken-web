@@ -184,7 +184,7 @@ function Group({
         </li>
       )}
       <li className={`flex gap-3 ${arrivals.has(first.id) ? 'ts-arrive' : ''}`}>
-        <Face userId={group.authorId} color={author?.color} size={28} />
+        <Face userId={group.authorId} name={name} size={28} />
         <div className="min-w-0 flex-1">
           <div className="flex h-5 items-baseline gap-2">
             <NameWithRole name={name} role={author?.role} className="text-[15px] leading-5 font-medium" />
