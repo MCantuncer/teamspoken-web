@@ -1147,6 +1147,33 @@ async function main() {
         await page.evaluate(() => window.demoCall.speak('Maya'))
         await settle(page, 1500)
       }
+      // Joining: the droplet's ring copies the page into a picture while it turns. Every letter on
+      // a portrait must keep the page's font there (an SVG letter fell back to a serif in that
+      // copy), so letters are HTML text in Geist, and the frame mid-turn is kept in the gallery.
+      await screen('joining a call', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        setup: async (page) => {
+          await page.getByRole('button', { name: /Join voice/ }).click()
+          await sleep(160)
+          if (galleryDir) {
+            mkdirSync(galleryDir, { recursive: true })
+            await page.screenshot({ path: join(galleryDir, `${viewport.name}-joining-a-call-mid-turn.png`) })
+          }
+          const wrong = await page.evaluate(() => {
+            const tiles = [...document.querySelectorAll('.ts-tile')]
+            if (tiles.some((tile) => tile.querySelector('svg text'))) return 'a portrait letter is SVG text'
+            const letter = tiles.map((tile) => tile.querySelector('.ts-letter')).find(Boolean)
+            if (!letter) return 'no portrait letter on the page'
+            const family = getComputedStyle(letter).fontFamily
+            return /Geist/.test(family) ? null : `a portrait letter is set in ${family}`
+          })
+          if (wrong) throw new Error(wrong)
+          await page.getByRole('button', { name: 'Leave call' }).waitFor({ timeout: 15000 })
+          await rest(page)
+          await settle(page, 1200)
+        },
+      })
       await screen('in a call', viewport, {
         who: alex,
         path: roomPath(friday, rooms.gameNight),

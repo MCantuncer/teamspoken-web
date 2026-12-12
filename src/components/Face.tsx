@@ -1,4 +1,4 @@
-import { type CSSProperties, useId } from 'react'
+import type { CSSProperties } from 'react'
 import { initialOf, portrait } from '@/lib/portrait/portrait'
 
 /** The CSS variable the voice session writes a person's live audio level (0–1) to. */
@@ -23,10 +23,12 @@ const GLASS_FROM = 40
  * A person's portrait: their own light (see `portrait.ts`) on a rounded square, with the first
  * letter of their name set as a pane of glass, lit along its top edge. The accent ring breathes
  * around a speaker and follows the tile's corners.
+ *
+ * The letter is HTML text, not SVG: the glass kit copies the page into a picture for its effects
+ * (the Join voice droplet while it joins), and an SVG copied that way loses the page's fonts.
  */
 export function Face({ userId, name, size, speaking = false, ring = 'sm', className = '' }: Props) {
   const { src } = portrait(userId)
-  const id = useId().replace(/:/g, '')
   const letter = initialOf(name)
   const glass = typeof size !== 'number' || size >= GLASS_FROM
   const style = { width: size, height: size, '--ts-level': `var(${levelVar(userId)}, 1)` } as CSSProperties
@@ -34,43 +36,9 @@ export function Face({ userId, name, size, speaking = false, ring = 'sm', classN
     <span className={`ts-tile relative block shrink-0 ${className}`} style={style}>
       <img src={src} alt="" draggable={false} className="ts-face size-full" />
       {letter && (
-        <svg
-          aria-hidden
-          viewBox="0 0 100 100"
-          className="pointer-events-none absolute inset-0 size-full select-none"
-        >
-          {glass && (
-            <defs>
-              <linearGradient id={`${id}f`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset=".3" stopColor="#fff" stopOpacity=".78" />
-                <stop offset=".8" stopColor="#fff" stopOpacity=".42" />
-              </linearGradient>
-              <linearGradient id={`${id}e`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset=".25" stopColor="#fff" stopOpacity="1" />
-                <stop offset=".8" stopColor="#fff" stopOpacity=".35" />
-              </linearGradient>
-              <filter id={`${id}s`} x="-30%" y="-30%" width="160%" height="160%">
-                <feDropShadow dx="0" dy="2.2" stdDeviation="2.2" floodColor="#000" floodOpacity=".28" />
-              </filter>
-            </defs>
-          )}
-          <text
-            x="50"
-            y="50"
-            dy=".36em"
-            textAnchor="middle"
-            style={{ fontFamily: 'var(--font-sans)' }}
-            fontWeight={glass ? 560 : 640}
-            fontSize={glass ? 42 : 54}
-            letterSpacing={-1.4}
-            fill={glass ? `url(#${id}f)` : '#fff'}
-            stroke={glass ? `url(#${id}e)` : undefined}
-            strokeWidth={glass ? 0.9 : undefined}
-            filter={glass ? `url(#${id}s)` : undefined}
-          >
-            {letter}
-          </text>
-        </svg>
+        <span aria-hidden className={`ts-letter ${glass ? 'ts-letter-glass' : ''}`}>
+          {letter}
+        </span>
       )}
       {speaking && <span className={ring === 'lg' ? 'ts-ring ts-ring-lg' : 'ts-ring'} aria-hidden />}
       {speaking && <span className="sr-only">, speaking</span>}
