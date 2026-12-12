@@ -15,7 +15,9 @@ import {
   senderEncodings,
   sentScreen,
   snapFps,
+  softwareCpuBound,
   standardLines,
+  topFramerate,
   WATCH_QUALITIES,
   watchRequest,
 } from './screenShare.ts'
@@ -130,6 +132,26 @@ test('a lone encoding is what people watch, and no encodings is no parameters', 
     { scaleResolutionDownBy: 1, maxBitrate: 8_000_000, maxFramerate: 60 },
   ])
   assert.deepEqual(senderEncodings('smooth', FHD, 0), [])
+})
+
+test('a slow software encoder holds Smooth to 30 frames at full size, and leaves Crisp alone', () => {
+  assert.equal(topFramerate('smooth', false), 60)
+  assert.equal(topFramerate('smooth', true), 30)
+  assert.equal(topFramerate('crisp', true), 15)
+  const [low, top] = senderEncodings('smooth', QHD, 2, topFramerate('smooth', true))
+  assert.equal(top?.maxFramerate, 30)
+  assert.equal(sent(QHD, top?.scaleResolutionDownBy ?? 0), '1920x1080')
+  assert.equal(low?.maxFramerate, 30)
+})
+
+test('only a software encoder that the CPU holds back counts as slow', () => {
+  const layer = { active: true, powerEfficientEncoder: false, qualityLimitationReason: 'cpu' }
+  assert.equal(softwareCpuBound([layer]), true)
+  assert.equal(softwareCpuBound([{ ...layer, qualityLimitationReason: 'bandwidth' }]), false)
+  assert.equal(softwareCpuBound([{ ...layer, powerEfficientEncoder: true }]), false)
+  assert.equal(softwareCpuBound([{ ...layer, powerEfficientEncoder: undefined }]), false)
+  assert.equal(softwareCpuBound([{ ...layer, active: false }]), false)
+  assert.equal(softwareCpuBound([]), false)
 })
 
 test('H.264 only when this device encodes it in hardware', () => {

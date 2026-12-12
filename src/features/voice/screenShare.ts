@@ -166,16 +166,32 @@ export function senderEncodings(
   mode: ScreenMode,
   source: { width: number; height: number },
   count: number,
+  topFps = topFramerate(mode, false),
 ): SenderEncoding[] {
   const profile = SCREEN_PROFILES[mode]
   return Array.from({ length: Math.max(0, count) }, (_, index) => {
-    const layer = index === count - 1 ? profile.top : profile.low
+    const top = index === count - 1
+    const layer = top ? profile.top : profile.low
     return {
       scaleResolutionDownBy: layerScale(source, layer.lines),
       maxBitrate: layer.maxBitrate,
-      maxFramerate: layer.maxFramerate,
+      maxFramerate: top ? topFps : layer.maxFramerate,
     }
   })
+}
+
+/**
+ * The rate a software encoder that cannot keep up is held to. A browser can call its H.264
+ * encoder power efficient and then encode in software: Chrome on macOS did, at every size. At 60
+ * frames a second the CPU then runs out and Smooth gives way in size, 1440x810 instead of 1080p.
+ * At 30 the same CPU makes the full size, and a match or a film, shot at 25 to 50, still moves.
+ */
+export const SOFTWARE_TOP_FPS = 30
+
+/** The top layer's rate in a mode: Smooth's is held to `SOFTWARE_TOP_FPS` on a slow encoder. */
+export function topFramerate(mode: ScreenMode, slowEncoder: boolean) {
+  const { maxFramerate } = SCREEN_PROFILES[mode].top
+  return slowEncoder && mode === 'smooth' ? Math.min(maxFramerate, SOFTWARE_TOP_FPS) : maxFramerate
 }
 
 export type ScreenCodec = 'h264' | 'vp8'
@@ -249,6 +265,21 @@ export type OutboundVideo = {
   frameHeight?: number
   framesPerSecond?: number
   active?: boolean
+  powerEfficientEncoder?: boolean
+  qualityLimitationReason?: string
+}
+
+/**
+ * Whether the share is encoded in software and the CPU is what holds it back right now. Unknown
+ * (a browser that does not say) is not taken as software.
+ */
+export function softwareCpuBound(reports: OutboundVideo[]) {
+  return reports.some(
+    (report) =>
+      report.active !== false &&
+      report.powerEfficientEncoder === false &&
+      report.qualityLimitationReason === 'cpu',
+  )
 }
 
 /**
