@@ -131,10 +131,42 @@ export type Message = {
   mentions: string[]
   /** In the order each emoji was first used. */
   reactions: Reaction[]
+  /**
+   * When a manager or above removed it; null while it stands. A removed message keeps its place
+   * and author, with no text, file, mentions or reactions.
+   */
+  removedAt: string | null
 }
 
 /** The message a reply answers: the start of its text, and what it carried besides text. */
-export type ReplyPreview = { id: string; authorId: string; body: string; fileKind: FileInfo['kind'] | null }
+export type ReplyPreview = {
+  id: string
+  authorId: string
+  body: string
+  fileKind: FileInfo['kind'] | null
+  /** A moderator removed it: no text. */
+  removed: boolean
+}
+
+/** Someone kept out of a channel: no invite lets them back in until an admin lifts the ban. */
+export type ChannelBan = {
+  user: Pick<User, 'id' | 'nickname' | 'avatarUrl' | 'avatarSeed'>
+  bannedBy: { id: string; nickname: string } | null
+  bannedAt: string
+}
+
+/** A message managers and up removed, as Speik's admins see it (kept 30 days). */
+export type RemovedMessage = {
+  messageId: string
+  channel: { id: string; name: string } | null
+  roomName: string
+  author: Pick<User, 'id' | 'nickname' | 'avatarUrl' | 'avatarSeed'>
+  removedBy: { id: string; nickname: string } | null
+  body: string
+  fileKind: FileInfo['kind'] | null
+  sentAt: string
+  removedAt: string
+}
 
 /** One emoji on a message and who put it there, in the order they did. */
 export type Reaction = { emoji: string; userIds: string[] }
@@ -186,7 +218,7 @@ export type WsEvent =
   | { type: 'dock.updated'; data: { channelIds: string[] } }
   | { type: 'member.joined'; data: { channelId: string; member: Member } }
   | { type: 'member.updated'; data: { channelId: string; member: Member } }
-  | { type: 'member.left'; data: { channelId: string; userId: string; kicked: boolean } }
+  | { type: 'member.left'; data: { channelId: string; userId: string; kicked: boolean; banned?: boolean } }
   | { type: 'room.created'; data: Room }
   | { type: 'room.updated'; data: Room }
   | { type: 'room.deleted'; data: { id: string; channelId: string } }

@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { api } from '@/api/endpoints'
-import { upsertChannel, useFeatures } from '@/api/queries'
-import type { InvitePolicy, MyChannel } from '@/api/types'
+import { keys, upsertChannel, useBans, useFeatures } from '@/api/queries'
+import type { ChannelBan, InvitePolicy, MyChannel } from '@/api/types'
 import { ChannelTile } from '@/components/ChannelTile'
 import { Choice } from '@/components/Choice'
 import {
@@ -15,9 +15,11 @@ import {
   fieldClass,
   listButton,
 } from '@/components/Dialog'
+import { Face } from '@/components/Face'
 import { GlassDialog } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import type { DialogController } from '@/lib/dialog'
+import { formatDate, formatFull } from '@/lib/format'
 import { hueOf, portrait } from '@/lib/portrait/portrait'
 import { squareIcon } from '@/lib/squareImage'
 
@@ -55,7 +57,8 @@ type Props = { controller: DialogController; channel: MyChannel }
 
 /**
  * Channel settings, for admins and the owner: the channel's icon, name and colour, who may invite,
- * and slow mode for its chat. Nothing is saved until Save; then each change goes in turn.
+ * slow mode for its chat, and who is banned. Nothing is saved until Save; then each change goes in
+ * turn.
  */
 export function ChannelSettingsDialog({ controller, channel }: Props) {
   // A fresh form each time it opens, from the channel as it is now.
@@ -79,8 +82,17 @@ function SettingsForm({ channel }: { channel: MyChannel }) {
   const [icon, setIcon] = useState<IconDraft>(channel.iconUrl ? { kind: 'saved' } : { kind: 'none' })
   const [invitePolicy, setInvitePolicy] = useState<InvitePolicy>(channel.invitePolicy ?? 'admins')
   const [slowMode, setSlowMode] = useState(channel.slowModeSeconds ?? 0)
+  const bans = useBans(channel.id)
+  /** Bans to lift on Save. */
+  const [unbans, setUnbans] = useState<ReadonlySet<string>>(new Set())
+  const toggleUnban = (userId: string) =>
+    setUnbans((current) => {
+      const next = new Set(current)
+      if (!next.delete(userId)) next.add(userId)
+      return next
+    })
   const picker = useRef<HTMLInputElement>(null)
-  const ids = { color: useId(), invite: useId(), slow: useId(), icon: useId() }
+  const ids = { color: useId(), invite: useId(), slow: useId(), icon: useId(), bans: useId() }
 
   // A picked image's preview lives as long as it is the one shown.
   useEffect(() => () => (icon.kind === 'picked' ? URL.revokeObjectURL(icon.url) : undefined), [icon])
@@ -114,6 +126,14 @@ function SettingsForm({ channel }: { channel: MyChannel }) {
       try {
         if (Object.keys(patch).length) upsertChannel(client, await api.updateChannel(channel.id, patch))
         if (iconChange) upsertChannel(client, await iconChange())
+        if (unbans.size) {
+          try {
+            for (const userId of unbans) await api.unban(channel.id, userId)
+            toast.success(unbans.size === 1 ? 'Ban lifted' : `${unbans.size} bans lifted`)
+          } finally {
+            void client.invalidateQueries({ queryKey: keys.bans(channel.id) })
+          }
+        }
       } catch (error) {
         toast.error('Some settings weren’t saved', {
           description: error instanceof Error ? error.message : 'Try again in a moment.',
@@ -261,11 +281,72 @@ function SettingsForm({ channel }: { channel: MyChannel }) {
           </span>
           <Choice options={SLOW_MODES} value={slowMode} onChange={setSlowMode} labelledBy={ids.slow} />
         </div>
+
+        <section aria-labelledby={ids.bans} className="flex flex-col gap-2">
+          <span className="flex flex-col">
+            <span className="text-[15px] leading-5 text-(--ts-text)" id={ids.bans}>
+              Banned people
+            </span>
+            <span className="text-[13px] leading-5 text-pretty text-(--ts-text-2)">
+              {bans.isPending
+                ? 'Loading…'
+                : bans.isError
+                  ? 'Couldn’t load the list.'
+                  : bans.data.length
+                    ? 'They can’t join again, even with an invite.'
+                    : 'Nobody is banned. Ban someone from their “…” in Members.'}
+            </span>
+          </span>
+          {!!bans.data?.length && (
+            <ul className="flex flex-col">
+              {bans.data.map((ban) => (
+                <BanRow
+                  key={ban.user.id}
+                  ban={ban}
+                  lifting={unbans.has(ban.user.id)}
+                  onToggle={() => toggleUnban(ban.user.id)}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
       <DialogFooter>
         <DialogCancel>Cancel</DialogCancel>
         <DialogMain type="submit">Save</DialogMain>
       </DialogFooter>
     </form>
+  )
+}
+
+/** One banned person: who banned them and when, and Unban (lifted on Save; Undo until then). */
+function BanRow({ ban, lifting, onToggle }: { ban: ChannelBan; lifting: boolean; onToggle: () => void }) {
+  return (
+    <li className="flex h-14 items-center gap-3">
+      <Face
+        userId={ban.user.id}
+        name={ban.user.nickname}
+        size={32}
+        look={{ photo: ban.user.avatarUrl, seed: ban.user.avatarSeed }}
+        className={`transition-opacity duration-150 ${lifting ? 'opacity-50' : ''}`}
+      />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-[15px] leading-5 text-(--ts-text)">{ban.user.nickname}</span>
+        <span className="truncate text-[13px] leading-5 text-(--ts-text-3)" title={formatFull(ban.bannedAt)}>
+          {lifting
+            ? 'Unbanned when you save'
+            : `Banned ${formatDate(ban.bannedAt)}${ban.bannedBy ? ` by ${ban.bannedBy.nickname}` : ''}`}
+        </span>
+      </span>
+      <button
+        type="button"
+        aria-label={lifting ? `Keep ${ban.user.nickname} banned` : `Unban ${ban.user.nickname}`}
+        aria-pressed={lifting}
+        className="ts-row -mr-3 h-10 shrink-0 cursor-pointer rounded-full px-3 text-[13px] font-medium text-(--ts-text-2) outline-none hover:text-(--ts-text) focus-visible:ring-2 focus-visible:ring-(--ts-accent)"
+        onClick={onToggle}
+      >
+        {lifting ? 'Undo' : 'Unban'}
+      </button>
+    </li>
   )
 }

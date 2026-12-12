@@ -21,6 +21,7 @@ import { type MenuAction, MoreMenu } from '@/components/Menu'
 import { Panel } from '@/components/Panel'
 import { StatusDot } from '@/features/members/roles'
 import { formatDate } from '@/lib/format'
+import { RemovedMessages } from './RemovedMessages'
 import { OnHoldBadge, Reports } from './Reports'
 
 /**
@@ -144,6 +145,7 @@ function People({ meId }: { meId: string }) {
         </Link>
       </header>
       <Reports />
+      <RemovedMessages />
       <section aria-labelledby="admin-people" className="mt-2 flex min-h-0 flex-1 flex-col">
         <h2 id="admin-people" className="flex h-8 items-center text-[13px] text-(--ts-text-3)">
           People

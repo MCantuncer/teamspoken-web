@@ -27,7 +27,7 @@ import { noteMessage } from './unread'
 
 export type RealtimeHandlers = {
   /** I left, was kicked from, or lost a channel (it was deleted). */
-  onChannelGone: (channelId: string, reason: 'kicked' | 'left' | 'deleted') => void
+  onChannelGone: (channelId: string, reason: 'kicked' | 'banned' | 'left' | 'deleted') => void
   /** A manager muted me, timed me out, or let me go (`before` is unknown on a first read). */
   onModerated?: (channelId: string, before: Member | undefined, after: Member) => void
   /** A manager moved me to another room's call (`by` is their user id). */
@@ -79,9 +79,9 @@ export function applyEvent(client: QueryClient, event: WsEvent, handlers: Realti
       break
     }
     case 'member.left': {
-      const { channelId, userId, kicked } = event.data
+      const { channelId, userId, kicked, banned } = event.data
       if (userId === myId(client)) {
-        handlers.onChannelGone(channelId, kicked ? 'kicked' : 'left')
+        handlers.onChannelGone(channelId, banned ? 'banned' : kicked ? 'kicked' : 'left')
         dropChannel(client, channelId)
       } else {
         dropMember(client, channelId, userId)

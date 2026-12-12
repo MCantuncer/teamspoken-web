@@ -211,6 +211,15 @@ export async function seed({ api, ownerInviteCode, webhook, emailToken }) {
     for (const person of people) await voiceEvent(api, webhook, 'participant_joined', room.id, person.user.id)
   }
 
+  // A removed message in the Lounge: Jon's spam, answered by Noor, then removed by Sam (a manager).
+  const spam = (await jon.post(`/rooms/${lounge.id}/messages`, { body: 'Cheap game keys at example.com/deals' }))
+    .message
+  await noor.post(`/rooms/${lounge.id}/messages`, { body: 'is that legit?', replyToId: spam.id })
+  await sam.del(`/messages/${spam.id}`)
+  // Rex joined Friday crew and was banned (Channel settings lists him).
+  const rex = await join(api, fridayCode, 'Rex')
+  await maya.post(`/channels/${friday}/members/${rex.user.id}/ban`)
+
   // Moderation: Priya is muted in Friday crew's calls, Jon is timed out (after their messages).
   await sam.post(`/channels/${friday}/members/${priya.user.id}/mute`, { muted: true })
   await sam.post(`/channels/${friday}/members/${jon.user.id}/time-out`, { minutes: 60 })

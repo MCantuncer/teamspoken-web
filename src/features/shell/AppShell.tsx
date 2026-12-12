@@ -62,10 +62,11 @@ export function AppShell() {
   useDaySuggestion(!!me)
 
   const onChannelGone = useCallback(
-    (goneId: string, reason: 'kicked' | 'left' | 'deleted') => {
+    (goneId: string, reason: 'kicked' | 'banned' | 'left' | 'deleted') => {
       const name = client.getQueryData<MyChannel[]>(keys.channels)?.find((c) => c.id === goneId)?.name
       if (voice.getSnapshot().channelId === goneId) void voice.leave()
       if (reason === 'kicked') toast.info(`You were removed from ${name ?? 'a channel'}`, { duration: 8000 })
+      if (reason === 'banned') toast.info(`You were banned from ${name ?? 'a channel'}`, { duration: 8000 })
       if (reason === 'deleted' && name) toast.info(`${name} was deleted`)
       if (goneId === channelId) navigate('/', { replace: true })
     },

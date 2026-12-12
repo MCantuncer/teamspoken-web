@@ -2,6 +2,7 @@ import { request, upload } from './client'
 import type {
   Account,
   AdminUser,
+  ChannelBan,
   CreatedInvite,
   Features,
   FileInfo,
@@ -13,6 +14,7 @@ import type {
   Message,
   MessagePage,
   MyChannel,
+  RemovedMessage,
   ReportedPerson,
   ReportReason,
   Role,
@@ -126,6 +128,13 @@ export const api = {
     request<{ ok: true }>('POST', `/channels/${channelId}/members/${userId}/stop-share`),
   moveMember: (channelId: string, userId: string, roomId: string) =>
     request<{ ok: true }>('POST', `/channels/${channelId}/members/${userId}/move`, { roomId }),
+  /** Admins and up: removes them and keeps them out until the ban is lifted. */
+  banMember: (channelId: string, userId: string) =>
+    request<{ ok: true }>('POST', `/channels/${channelId}/members/${userId}/ban`),
+  bans: async (channelId: string) =>
+    (await request<{ bans: ChannelBan[] }>('GET', `/channels/${channelId}/bans`)).bans,
+  unban: (channelId: string, userId: string) =>
+    request<{ ok: true }>('DELETE', `/channels/${channelId}/bans/${userId}`),
 
   // Invites
   createInvite: (channelId: string, options: { maxUses?: number; expiresInHours?: number } = {}) =>
@@ -198,6 +207,9 @@ export const api = {
     request<{ url: string; expiresAt: string }>('POST', `/admin/users/${userId}/sign-in-link`),
   removeAccount: (userId: string) => request<{ ok: true }>('DELETE', `/admin/users/${userId}`),
   adminReports: async () => (await request<{ people: ReportedPerson[] }>('GET', '/admin/reports')).people,
+  /** What managers and up removed in the last 30 days, with its text. */
+  removedMessages: async () =>
+    (await request<{ messages: RemovedMessage[] }>('GET', '/admin/removed-messages')).messages,
   setOnHold: async (userId: string, onHold: boolean) =>
     (await request<{ user: AdminUser }>('POST', `/admin/users/${userId}/hold`, { onHold })).user,
   /** Takes a reported photo down; they go back to their Aurora tile. */
