@@ -592,7 +592,8 @@
   filter: drop-shadow(0 0 22px rgb(242 85 99 / 0.35));
 }
 .ts-mark-pinwheel {
-  width: 72px;
+  width: 58px;
+  margin-top: 8px;
   filter: drop-shadow(0 0 20px rgb(242 85 99 / 0.3));
 }
 .ts-pinwheel-turn {
