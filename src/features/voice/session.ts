@@ -146,7 +146,7 @@ const LEVEL_SMOOTHING_MS = 80
  * middle of whatever is playing (a match, a song), and its first packets are partly made up by
  * the decoder while the buffer fills: heard at full volume, that start crackles.
  */
-const STREAM_FADE_MS = 1000
+const STREAM_FADE_MS = 1500
 const STREAM_FADE_TICK_MS = 40
 /** A sound that never starts playing (autoplay held back) is brought up anyway after this. */
 const STREAM_FADE_WAIT_MS = 3000
