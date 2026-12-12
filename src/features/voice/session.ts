@@ -31,7 +31,6 @@ import {
   hardwareAnswer,
   LOW_LAYER_FRAME,
   type OutboundVideo,
-  pixelBudget,
   SCREEN_AUDIO_BITRATE,
   SCREEN_CAPTURE,
   SCREEN_PROFILES,
@@ -947,11 +946,10 @@ class VoiceSession {
       const receiver = 'receiver' in track ? track.receiver : undefined
       const numbers = watchNumbers(...(await readTwice(async () => receiver?.getStats())))
       if (!numbers) return null
-      // The sharer's picture as LiveKit was told it: the largest layer in the track's description.
-      const pixels = Math.max(
-        0,
-        ...(share.trackInfo?.layers ?? []).map((layer) => layer.width * layer.height),
-      )
+      // The sharer's layers as LiveKit was told them: the largest is the top one, the smallest the
+      // fallback, each in its real size (a wide screen's are wide too).
+      const layers = (share.trackInfo?.layers ?? []).map((layer) => layer.width * layer.height)
+      const pixels = layers.length ? Math.max(...layers) : 0
       const picture = track.attachedElements[0]?.getBoundingClientRect()
       const dense = window.devicePixelRatio
       return {
@@ -962,10 +960,7 @@ class VoiceSession {
           ? `${Math.round(picture.width * dense)}x${Math.round(picture.height * dense)}`
           : 'none',
         ...numbers,
-        reading: readWatch(
-          numbers,
-          pixels ? { pixels, fallbackPixels: pixelBudget(SCREEN_PROFILES.smooth.low.lines) } : undefined,
-        ),
+        reading: readWatch(numbers, pixels ? { pixels, fallbackPixels: Math.min(...layers) } : undefined),
       }
     })
     return (await Promise.all(streams)).filter((stream) => stream !== null)
