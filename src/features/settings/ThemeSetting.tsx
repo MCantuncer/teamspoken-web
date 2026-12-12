@@ -1,11 +1,12 @@
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { occasionsOf } from '@/features/theme/calendar'
-import { THEME_IDS, THEMES } from '@/features/theme/themes'
+import { THEME_IDS, THEMES, type Theme, tintOf } from '@/features/theme/themes'
 import { pickTheme, useTheme, useToday } from '@/features/theme/useTheme'
 import { updateSettings, useSettings } from './settingsStore'
 
 /**
- * The theme: five swatches, the one in use ringed, its name and what it is for under them. A
+ * The theme: a small preview of each, everyday ones and special days' apart, the one in use
+ * ringed, its name and what it is for over them. A
  * special day's theme taken for the day says so, and when it ends. Below, whether special days
  * offer their theme at all.
  */
@@ -33,33 +34,17 @@ export function ThemeSetting() {
           {detail}
         </span>
       </div>
-      <div role="radiogroup" aria-labelledby="theme-label" className="-mx-1 flex h-10 items-center gap-1">
-        {THEME_IDS.map((id) => {
-          const option = THEMES[id]
-          const checked = id === theme.id
-          return (
-            <label
-              key={id}
-              className="group grid size-10 cursor-pointer place-items-center rounded-full has-focus-visible:ring-2 has-focus-visible:ring-(--ts-accent)"
-            >
-              <input
-                type="radio"
-                name="theme"
-                className="sr-only"
-                checked={checked}
-                onChange={() => pickTheme(id)}
-                aria-label={`${option.name}, ${option.detail}`}
-              />
-              <span
-                className={`grid size-8 place-items-center rounded-full border transition-[border-color] duration-150 ${
-                  checked ? 'border-(--ts-text)' : 'border-transparent group-hover:border-(--ts-line-lit)'
-                }`}
-              >
-                <span className="size-6 rounded-full" style={{ background: option.accent }} />
-              </span>
-            </label>
-          )
-        })}
+      <div role="radiogroup" aria-labelledby="theme-label" className="flex flex-col gap-3 pt-1 pb-2">
+        {GROUPS.map((group) => (
+          <div key={group.id} className="flex flex-col gap-1.5">
+            <span className="text-[12px] leading-4 text-(--ts-text-3)">{group.name}</span>
+            <div className="grid grid-cols-4 gap-2">
+              {THEME_IDS.filter((id) => THEMES[id].group === group.id).map((id) => (
+                <ThemeTile key={id} theme={THEMES[id]} checked={id === theme.id} />
+              ))}
+            </div>
+          </div>
+        ))}
       </div>
       {/* biome-ignore lint/a11y/noLabelWithoutControl: the kit's Switch renders a button[role=switch] inside, which this label names. */}
       <label className="flex min-h-10 cursor-pointer items-center justify-between gap-4">
@@ -78,5 +63,42 @@ export function ThemeSetting() {
         />
       </label>
     </div>
+  )
+}
+
+const GROUPS = [
+  { id: 'everyday', name: 'Everyday' },
+  { id: 'day', name: 'Special days' },
+] as const
+
+/** A theme in small: its panel colour, its light from the top and its accent, with its name. */
+function ThemeTile({ theme, checked }: { theme: Theme; checked: boolean }) {
+  const tint = tintOf(theme)
+  return (
+    <label
+      className={`relative flex h-12 cursor-pointer items-end overflow-hidden rounded-xl border px-2.5 pb-1.5 transition-[border-color] duration-150 has-focus-visible:ring-2 has-focus-visible:ring-(--ts-accent) ${
+        checked ? 'border-(--ts-text)' : 'border-(--ts-line) hover:border-(--ts-line-lit)'
+      }`}
+      style={{
+        background: `radial-gradient(120% 110% at 20% 0%, color-mix(in srgb, ${theme.accent} 26%, transparent) 0%, transparent 70%), ${tint([19, 19, 22], 5)}`,
+      }}
+    >
+      <input
+        type="radio"
+        name="theme"
+        className="sr-only"
+        checked={checked}
+        onChange={() => pickTheme(theme.id)}
+        aria-label={`${theme.name}, ${theme.detail}`}
+      />
+      <span
+        aria-hidden
+        className="absolute top-2 right-2 size-2 rounded-full"
+        style={{ background: theme.accent, boxShadow: `0 0 10px ${theme.accent}80` }}
+      />
+      <span aria-hidden className="truncate text-[12px] leading-4 text-(--ts-text)">
+        {theme.name}
+      </span>
+    </label>
   )
 }
