@@ -226,6 +226,7 @@ test('a watched stream is measured over the second between two reads', () => {
 
 /** A sharer with a 1440p screen, whose fallback layer has 720p's pixels at most. */
 const SHARER = { pixels: 2560 * 1440, fallbackPixels: 1280 * 720 }
+const WIDE = { pixels: 1920 * 804, fallbackPixels: 1280 * 536 }
 
 const arriving = (width: number, height: number) => {
   const numbers = watchNumbers(
@@ -251,19 +252,19 @@ test('the fallback arriving where the sharer has a larger picture is named', () 
     readWatch(arriving(1280, 720), SHARER),
     /The 1280x720 picture arrives, which is the fallback layer's size/,
   )
-  // A wide screen's fallback has 720p's pixels in another shape.
+  // A wide screen's layers are wide too: 1920x804 and 1280x536 for a 21:9 window.
   assert.match(
-    readWatch(arriving(1484, 621), SHARER),
-    /The 1484x621 picture arrives, which is the fallback layer's size/,
+    readWatch(arriving(1280, 536), WIDE),
+    /The 1280x536 picture arrives, which is the fallback layer's size/,
   )
   // Without knowing the sharer's picture there is nothing to compare with.
   assert.doesNotMatch(readWatch(arriving(1280, 720)), /fallback/)
 })
 
 test("a top layer sent smaller than the sharer's screen is not a fault", () => {
-  // Smooth sends a 1440p screen as 1080p, and a 21:9 one with 1080p's pixels.
+  // Smooth sends a 1440p screen as 1080p, and a 21:9 window as 1920x804.
   assert.doesNotMatch(readWatch(arriving(1920, 1080), SHARER), /fallback/)
-  assert.doesNotMatch(readWatch(arriving(2225, 932), { ...SHARER, pixels: 2560 * 1072 }), /fallback/)
+  assert.doesNotMatch(readWatch(arriving(1920, 804), WIDE), /fallback/)
   // A window no larger than the fallback is the same size in both layers: nothing to tell apart.
   assert.doesNotMatch(readWatch(arriving(1000, 700), { ...SHARER, pixels: 1000 * 700 }), /fallback/)
 })

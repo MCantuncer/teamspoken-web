@@ -273,10 +273,10 @@ export function watchNumbers(before: Stat[], after: Stat[]): WatchNumbers | null
 }
 
 /**
- * What a watched stream's numbers point at. `sharer` is the size of the picture its sharer has
- * (in pixels) and the most the fallback layer may have, when known. The arriving picture is not
- * compared with the sharer's own size: the top layer is often sent smaller than that on purpose
- * (a 1440p screen goes out as 1080p in Smooth), and that is not a fault.
+ * What a watched stream's numbers point at. `sharer` is the size of the sharer's top layer and
+ * of its fallback layer (in pixels), when known. The arriving picture is not compared with the
+ * sharer's screen: the top layer is often sent smaller than that on purpose (a 1440p screen goes
+ * out as 1080p in Smooth), and that is not a fault.
  */
 export function readWatch(
   numbers: WatchNumbers,
