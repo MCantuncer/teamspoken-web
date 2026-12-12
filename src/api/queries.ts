@@ -10,6 +10,7 @@ import {
 import { useMemo } from 'react'
 import { isUnauthorized } from './client'
 import { api, type ChannelPatch, type TimeOutMinutes } from './endpoints'
+import { byRoomOrder } from './roomOrder'
 import type {
   AdminUser,
   Channel,
@@ -39,8 +40,6 @@ export const keys = {
 }
 
 export type MessagePages = InfiniteData<MessagePage, string | undefined>
-
-const byPosition = (a: Room, b: Room) => a.position - b.position
 
 /* ------------------------------------------------------------------ reads */
 
@@ -78,7 +77,7 @@ export function useChannel(channelId: string | undefined) {
 export function useRooms(channelId: string | undefined) {
   return useQuery({
     queryKey: keys.rooms(channelId ?? ''),
-    queryFn: async () => (await api.rooms(channelId ?? '')).sort(byPosition),
+    queryFn: async () => (await api.rooms(channelId ?? '')).sort(byRoomOrder),
     enabled: !!channelId,
     staleTime: 60_000,
   })
@@ -92,7 +91,7 @@ export function useRoomChannelIndex(channels: MyChannel[] | undefined) {
   const results = useQueries({
     queries: (channels ?? []).map((channel) => ({
       queryKey: keys.rooms(channel.id),
-      queryFn: async () => (await api.rooms(channel.id)).sort(byPosition),
+      queryFn: async () => (await api.rooms(channel.id)).sort(byRoomOrder),
       staleTime: 60_000,
     })),
   })
@@ -168,7 +167,7 @@ export function setMyRole(client: QueryClient, channelId: string, role: Role) {
 
 export function updateRooms(client: QueryClient, channelId: string, update: (rooms: Room[]) => Room[]) {
   client.setQueryData<Room[]>(keys.rooms(channelId), (rooms) =>
-    rooms ? update(rooms).sort(byPosition) : rooms,
+    rooms ? update(rooms).sort(byRoomOrder) : rooms,
   )
 }
 
