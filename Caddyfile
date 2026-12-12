@@ -45,9 +45,11 @@
 	}
 
 	# Everything else is the app shell, whatever the route. Always revalidate it,
-	# so a release reaches people on their next load.
+	# so a release reaches people on their next load. As a template, so its link
+	# preview tags carry this site's own address ({{.Host}} in index.html).
 	handle {
 		header Cache-Control "no-cache"
+		templates
 		try_files {path} /index.html
 		file_server
 	}

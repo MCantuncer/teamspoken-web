@@ -6,6 +6,24 @@
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#0b0b0c" />
     <title>Speik</title>
+    <!--
+      What WhatsApp, iMessage, Telegram, Slack and the like show for a shared link. The page is a
+      Caddy template, so the web server fills in this site's address; invite links get their own
+      tags from the API, which swaps this block for them.
+    -->
+    <!-- share -->
+    <meta name="description" content="Clear voice, chat and sharp screen share. Free, in your browser." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Speik" />
+    <meta property="og:title" content="Speik" />
+    <meta property="og:description" content="Clear voice, chat and sharp screen share. Free, in your browser." />
+    <meta property="og:image" content="https://{{.Host}}/api/cards/home.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Speik" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- /share -->
   </head>
   <body>
     <div id="root"></div>
