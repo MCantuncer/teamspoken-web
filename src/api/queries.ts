@@ -9,7 +9,7 @@ import {
 } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { isUnauthorized } from './client'
-import { api, type TimeOutMinutes } from './endpoints'
+import { api, type ChannelPatch, type TimeOutMinutes } from './endpoints'
 import type {
   AdminUser,
   Channel,
@@ -273,7 +273,7 @@ export function useChannelMutations() {
     onSuccess: (channel) => upsertChannel(client, channel),
   })
   const update = useMutation({
-    mutationFn: ({ id, name }: { id: string; name: string }) => api.updateChannel(id, { name }),
+    mutationFn: ({ id, ...patch }: { id: string } & ChannelPatch) => api.updateChannel(id, patch),
     onSuccess: (channel) => upsertChannel(client, channel),
   })
   const remove = useMutation({

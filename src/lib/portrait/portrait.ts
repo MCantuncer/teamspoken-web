@@ -45,10 +45,16 @@ function seeded(text: string): () => number {
 
 const round = (n: number) => Math.round(n * 10) / 10
 
-/** The tile's picture as SVG markup, 100 by 100, without the letter. */
-export function auroraSvg(userId: string): string {
+const wrap = (hue: number) => Math.round((hue + 360) % 360)
+
+/**
+ * The tile's picture as SVG markup, 100 by 100, without the letter. `hue` (a channel's colour)
+ * lights it from that hue and two neighbours instead of a palette picked by the seed.
+ */
+export function auroraSvg(userId: string, hue?: number): string {
   const next = seeded(userId)
-  const palette = PALETTES[Math.floor(next() * PALETTES.length)] ?? PALETTES[0]
+  const picked = PALETTES[Math.floor(next() * PALETTES.length)] ?? PALETTES[0]
+  const palette = hue === undefined ? picked : ([wrap(hue), wrap(hue + 28), wrap(hue - 36)] as const)
   const [h0, h1, h2] = palette as readonly [number, number, number]
   const spots = [
     [20 + next() * 25, 15 + next() * 25, 48],
@@ -78,11 +84,12 @@ export function auroraSvg(userId: string): string {
 
 const cache = new Map<string, Portrait>()
 
-export function portrait(userId: string): Portrait {
-  const hit = cache.get(userId)
+export function portrait(userId: string, hue?: number): Portrait {
+  const key = hue === undefined ? userId : `${userId}@${hue}`
+  const hit = cache.get(key)
   if (hit) return hit
-  const entry = { src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(auroraSvg(userId))}` }
-  cache.set(userId, entry)
+  const entry = { src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(auroraSvg(userId, hue))}` }
+  cache.set(key, entry)
   return entry
 }
 

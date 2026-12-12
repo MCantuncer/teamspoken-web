@@ -877,9 +877,29 @@ async function main() {
           return '[role=menu]'
         },
       })
-      for (const [label, item, scopeName] of [
-        ['rename channel dialog', 'Rename channel', 'channel'],
-        ['invite toast', 'Invite people', 'toast'],
+      for (const [label, item, scopeName, after] of [
+        ['channel settings dialog', 'Channel settings', 'channel'],
+        // Pressed: the lines under "Who can invite" and "Slow mode" change with the pick.
+        [
+          'channel settings dialog (picked)',
+          'Channel settings',
+          'channel',
+          async (page) => {
+            await page.getByRole('radio', { name: 'Everyone' }).check({ force: true })
+            await page.getByRole('radio', { name: '30 seconds' }).check({ force: true })
+            await page.getByRole('radio', { name: 'Amber' }).check({ force: true })
+          },
+        ],
+        ['invite dialog', 'Invite people', 'channel'],
+        [
+          'invite toast',
+          'Invite people',
+          'toast',
+          async (page) => {
+            await page.getByRole('button', { name: 'Copy link' }).click()
+            await settle(page)
+          },
+        ],
         ['delete channel confirm', 'Delete channel', 'alert'],
       ]) {
         await screen(label, viewport, {
@@ -893,6 +913,7 @@ async function main() {
             await page.getByRole('button', { name: 'Channel options' }).click()
             await page.getByRole('menuitem', { name: item }).click()
             await settle(page)
+            if (after) await after(page)
             if (scopeName === 'toast') return undefined
             return scopeName === 'alert'
               ? '[role=alertdialog]'
