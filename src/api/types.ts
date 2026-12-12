@@ -62,7 +62,15 @@ export type AdminUser = User & {
   online: boolean
 }
 
-export type ReportReason = 'harassment' | 'hate' | 'threat' | 'sexual' | 'child_safety' | 'spam' | 'other'
+export type ReportReason =
+  | 'harassment'
+  | 'hate'
+  | 'threat'
+  | 'sexual'
+  | 'child_safety'
+  | 'underage'
+  | 'spam'
+  | 'other'
 
 /** One open report, as site admins see it. `messageBody` is the reported message as it was. */
 export type Report = {
