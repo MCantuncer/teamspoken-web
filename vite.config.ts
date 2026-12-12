@@ -30,10 +30,26 @@ const quietLeavingTabs = (): Plugin => ({
   },
 })
 
+/**
+ * The dev server has no Caddy to fill in the page's address (index.html is a Caddy template for
+ * its link preview tags), so the card is linked from this server instead.
+ */
+const pageAddress = (): Plugin => ({
+  name: 'teamspoken:page-address',
+  apply: 'serve',
+  transformIndexHtml: (html) => html.replaceAll('https://{{.Host}}', ''),
+})
+
 export default defineConfig(({ mode }) => ({
-  // The last two only act on the dev server. One serves the noise filter's worklet, engine and
-  // model as plain files (a build takes them as assets by itself), the other is above.
-  plugins: [react(), tailwindcss(), noiseSuppressionAudioWorkletVitePlugin(), quietLeavingTabs()],
+  // The last three only act on the dev server. One serves the noise filter's worklet, engine and
+  // model as plain files (a build takes them as assets by itself), the others are above.
+  plugins: [
+    react(),
+    tailwindcss(),
+    noiseSuppressionAudioWorkletVitePlugin(),
+    quietLeavingTabs(),
+    pageAddress(),
+  ],
   // `--mode demo` (pnpm dev:demo): the call is played by src/dev/demoCall.ts, no media server.
   define: { __DEMO_CALL__: mode === 'demo' },
   resolve: {
