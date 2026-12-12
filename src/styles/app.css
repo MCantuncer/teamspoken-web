@@ -246,6 +246,38 @@
   outline-offset: 0;
 }
 
+/* The initial over the tile, sized by the tile (container units), in the page's font. Below
+   40 px it is solid white. From 40 px it is glass: a fill that fades down, a fine light edge
+   and a soft shadow. Its plain colour is what the glass kit's page copy paints. */
+.ts-tile {
+  container-type: size;
+}
+.ts-letter {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  user-select: none;
+  font-family: var(--font-sans);
+  font-size: 54cqw;
+  font-weight: 640;
+  line-height: 1;
+  letter-spacing: -0.014em;
+  color: #fff;
+}
+.ts-letter-glass {
+  font-size: 42cqw;
+  font-weight: 560;
+  color: rgb(255 255 255 / 0.66);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.84) 30%, rgb(255 255 255 / 0.42) 80%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 0.012em rgb(255 255 255 / 0.55);
+  filter: drop-shadow(0 0.04em 0.05em rgb(0 0 0 / 0.28));
+}
+
 /* Speaking ring: 2 px of accent around the tile's corners, breathing with the voice level. It
    never fades out, so "Maya is speaking" still reads in a pause. */
 .ts-ring {
