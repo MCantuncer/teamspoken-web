@@ -1,4 +1,8 @@
 import { useEffect, useState } from 'react'
+import { DialogContent, DialogDescription, DialogFooter, DialogMain, DialogTitle } from '@/components/Dialog'
+import { GlassButton } from '@/components/liquid-glass'
+import { GlassDialog } from '@/components/liquid-glass/glass-dialog'
+import { useShell } from '@/features/shell/shellContext'
 import {
   type Binding,
   bindingFrom,
@@ -9,18 +13,53 @@ import {
 } from '@/features/shortcuts/keys'
 import { setRecording, useBindings } from '@/features/shortcuts/useShortcuts'
 import { isMac } from '@/features/switcher/useNavigationKeys'
+import type { DialogController } from '@/lib/dialog'
 import { getSettings, updateSettings, useSettings } from './settingsStore'
+
+/** The shortcuts by what they act on, in the card's order. More groups come as shortcuts are added. */
+const GROUPS: { title: string; ids: ShortcutId[] }[] = [
+  { title: 'Voice', ids: ['mute', 'deafen'] },
+  { title: 'Shared screen', ids: ['fullscreen', 'streamSound', 'pen'] },
+]
+const labelOf = (id: ShortcutId) => SHORTCUTS.find((shortcut) => shortcut.id === id)?.label ?? id
 
 /** The key chip, as push to talk's: the same 24 px capsule, in mono. */
 const chip =
   'ts-mono inline-flex h-6 min-w-6 items-center justify-center rounded-md border px-2 leading-none transition-colors duration-150'
 
 /**
- * The shortcuts and their keys on this device. A press on a key chip waits for the new key:
- * Backspace clears it, Escape keeps the old one. A key another shortcut had moves here, and that
- * one is left with none.
+ * Settings' row for the shortcuts: one line that opens their own card in Settings' place, with
+ * room for more of them than Settings would have.
  */
 export function ShortcutsSetting() {
+  const { openShortcuts } = useShell()
+  return (
+    <div className="flex min-h-10 items-center justify-between gap-4">
+      <span className="flex flex-col">
+        <span className="text-[15px] leading-5 text-(--ts-text)">Keyboard shortcuts</span>
+        <span className="text-[13px] leading-5 text-pretty text-(--ts-text-2)">
+          Keys for your mic, deafen and shared screens.
+        </span>
+      </span>
+      <GlassButton className="shrink-0 !text-[13px] !font-medium" onClick={openShortcuts}>
+        Change keys
+      </GlassButton>
+    </div>
+  )
+}
+
+/**
+ * The shortcuts and their keys on this device, in groups. A press on a key chip waits for the
+ * new key: Backspace clears it, Escape keeps the old one. A key another shortcut had moves here,
+ * and that one is left with none. Closed (Done, Escape, a press outside), it goes back to Settings.
+ */
+export function ShortcutsDialog({
+  controller,
+  onClose,
+}: {
+  controller: DialogController
+  onClose: () => void
+}) {
   const bindings = useBindings()
   const { shortcuts, pushToTalk, pushToTalkKey } = useSettings()
   const [listening, setListening] = useState<ShortcutId | null>(null)
@@ -66,62 +105,77 @@ export function ShortcutsSetting() {
 
   const changed = Object.keys(shortcuts).length > 0
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-start justify-between gap-4">
-        <span className="flex min-w-0 flex-col">
-          <span className="text-[15px] leading-5 text-(--ts-text)">Keyboard shortcuts</span>
-          <span className="text-[13px] leading-5 text-pretty text-(--ts-text-2)" aria-live="polite">
-            {taken
-              ? 'That key is push to talk’s. Press another.'
-              : listening
-                ? 'Press a key. Backspace clears it, Escape cancels.'
-                : 'They work while this tab is focused. Single keys rest while you type.'}
-          </span>
-        </span>
-        {/* Its words sit on the title's line; the 32 px target reaches past it. */}
-        {changed && (
-          <button
-            type="button"
+    <GlassDialog
+      controller={controller}
+      onOpenChange={(open) => {
+        if (open) return
+        setListening(null)
+        onClose()
+      }}
+    >
+      <DialogContent data-shortcuts-card className="w-[min(26rem,calc(100%-2rem))] text-[13px]">
+        <DialogTitle>Keyboard shortcuts</DialogTitle>
+        <DialogDescription aria-live="polite">
+          {taken
+            ? 'That key is push to talk’s. Press another.'
+            : listening
+              ? 'Press a key. Backspace clears it, Escape cancels.'
+              : 'Saved on this device. They work while this tab is focused; single keys rest while you type.'}
+        </DialogDescription>
+        <div className="-mx-3 flex min-h-0 flex-col gap-4 overflow-y-auto px-3 pb-1">
+          {GROUPS.map((group) => (
+            <section key={group.title} aria-label={group.title} className="flex flex-col">
+              <h3 className="mb-1 text-[13px] leading-5 font-normal text-(--ts-text-3)">{group.title}</h3>
+              <ul className="m-0 flex list-none flex-col p-0">
+                {group.ids.map((id) => {
+                  const label = labelOf(id)
+                  const binding = bindings[id]
+                  const waiting = listening === id
+                  const keys = binding ? bindingLabel(binding, isMac) : 'None'
+                  return (
+                    <li key={id} className="flex h-8 items-center justify-between gap-4">
+                      <span className="text-[13px] text-(--ts-text)">{label}</span>
+                      <button
+                        type="button"
+                        aria-label={
+                          waiting ? `Press the new key for ${label}` : `Change the key for ${label}`
+                        }
+                        aria-describedby={`shortcut-${id}-keys`}
+                        data-shortcut-listening={waiting ? '' : undefined}
+                        onClick={() => setListening(waiting ? null : id)}
+                        className="group -mr-1 cursor-pointer rounded-lg p-1 outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent)"
+                      >
+                        <kbd
+                          id={`shortcut-${id}-keys`}
+                          className={`${chip} ${
+                            waiting
+                              ? 'border-(--ts-accent) bg-(--ts-raised) text-(--ts-text-2)'
+                              : binding
+                                ? 'border-(--ts-line) bg-(--ts-raised) text-(--ts-text) group-hover:border-white/20'
+                                : 'border-dashed border-white/15 bg-transparent text-(--ts-text-3) group-hover:border-white/25'
+                          }`}
+                        >
+                          {waiting ? '…' : keys}
+                        </kbd>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          ))}
+        </div>
+        <DialogFooter>
+          <GlassButton
+            className="!h-10 !text-[13px] !font-medium"
+            disabled={!changed}
             onClick={() => updateSettings({ shortcuts: {} })}
-            className="ts-row -mt-1.5 -mr-2 h-8 shrink-0 cursor-pointer rounded-lg px-2 text-[13px] leading-5 text-(--ts-text-2) outline-none hover:bg-(--ts-raised) hover:text-(--ts-text) focus-visible:ring-2 focus-visible:ring-(--ts-accent)"
           >
             Reset
-          </button>
-        )}
-      </div>
-      <ul className="m-0 flex list-none flex-col p-0">
-        {SHORTCUTS.map(({ id, label }) => {
-          const binding = bindings[id]
-          const waiting = listening === id
-          const keys = binding ? bindingLabel(binding, isMac) : 'None'
-          return (
-            <li key={id} className="flex h-8 items-center justify-between gap-4">
-              <span className="text-[13px] text-(--ts-text)">{label}</span>
-              <button
-                type="button"
-                aria-label={waiting ? `Press the new key for ${label}` : `Change the key for ${label}`}
-                aria-describedby={`shortcut-${id}-keys`}
-                data-shortcut-listening={waiting ? '' : undefined}
-                onClick={() => setListening(waiting ? null : id)}
-                className="group -mr-1 cursor-pointer rounded-lg p-1 outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent)"
-              >
-                <kbd
-                  id={`shortcut-${id}-keys`}
-                  className={`${chip} ${
-                    waiting
-                      ? 'border-(--ts-accent) bg-(--ts-raised) text-(--ts-text-2)'
-                      : binding
-                        ? 'border-(--ts-line) bg-(--ts-raised) text-(--ts-text) group-hover:border-white/20'
-                        : 'border-dashed border-white/15 bg-transparent text-(--ts-text-3) group-hover:border-white/25'
-                  }`}
-                >
-                  {waiting ? '…' : keys}
-                </kbd>
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-    </div>
+          </GlassButton>
+          <DialogMain>Done</DialogMain>
+        </DialogFooter>
+      </DialogContent>
+    </GlassDialog>
   )
 }

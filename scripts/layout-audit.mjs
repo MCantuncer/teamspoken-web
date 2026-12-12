@@ -126,7 +126,12 @@ async function openSettings(page, phone) {
     await page.getByRole('button', { name: /Channels and rooms/ }).click()
     await settle(page, 400)
   }
-  await page.getByRole('button', { name: /profile and settings/ }).click()
+  // A site admin's portrait opens a menu with Settings in it; anyone else's opens Settings.
+  const menu = page.getByRole('button', { name: /profile menu/ })
+  if (await menu.count()) {
+    await menu.click()
+    await page.getByRole('menuitem', { name: 'Settings' }).click()
+  } else await page.getByRole('button', { name: /profile and settings/ }).click()
   await settle(page)
   return '[role=dialog]:not([aria-label="Channels and rooms"])'
 }
@@ -971,15 +976,33 @@ async function main() {
           // Pressing it scrolls the list down to it: push to talk's key, the state under check,
           // is brought back to the middle where a short window would cut it.
           await page
-            .getByRole('button', { name: 'Change key' })
+            .getByRole('button', { name: 'Change key', exact: true })
             .evaluate((button) => button.scrollIntoView({ block: 'center' }))
           await settle(page, 300)
           return '[role=dialog]:not([aria-label="Channels and rooms"])'
         },
       })
-      // Keyboard shortcuts in Settings, after use: one key changed (a longer label), one cleared
+      // The end of Settings: who is logged in and Log out, apart from Done, under a rule.
+      await screen('settings, end of the list', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { hover: ['button:text-is("Log out")'] },
+        setup: async (page) => {
+          if (phone) {
+            await page.getByRole('button', { name: /Channels and rooms/ }).click()
+            await settle(page, 400)
+          }
+          await page.getByRole('button', { name: /profile menu/ }).click()
+          await page.getByRole('menuitem', { name: 'Settings' }).click()
+          await settle(page)
+          await page.getByRole('button', { name: 'Log out' }).scrollIntoViewIfNeeded()
+          await settle(page, 300)
+          return '[role=dialog]:not([aria-label="Channels and rooms"])'
+        },
+      })
+      // Keyboard shortcuts, in their own card from Settings, after use: one key changed (a longer label), one cleared
       // (None, and Reset comes up), and a chip waiting for its key (the line above it changes).
-      await screen('settings, shortcuts changed', viewport, {
+      await screen('shortcuts card, keys changed', viewport, {
         who: alex,
         path: roomPath(friday, rooms.gameNight),
         setup: async (page) => {
@@ -991,17 +1014,34 @@ async function main() {
           await page.getByRole('button', { name: /profile menu/ }).click()
           await page.getByRole('menuitem', { name: 'Settings' }).click()
           await settle(page)
+          await page.getByRole('button', { name: 'Change keys' }).click()
+          await settle(page)
           const chip = (name) => page.getByRole('button', { name: `Change the key for ${name}` })
-          await chip('Full screen').scrollIntoViewIfNeeded()
           await chip('Full screen').click()
           await page.keyboard.press('Shift+Alt+KeyG')
           await chip('Mute stream sound').click()
           await page.keyboard.press('Backspace')
           await chip('Draw on the screen').click()
           await page.getByRole('button', { name: 'Press the new key for Draw on the screen' }).waitFor()
-          await page.getByRole('button', { name: 'Reset' }).waitFor({ timeout: 5000 })
+          await page.getByRole('button', { name: 'Reset' }).and(page.locator(':enabled')).waitFor({ timeout: 5000 })
           await settle(page, 300)
-          return '[role=dialog]:not([aria-label="Channels and rooms"])'
+          return '[data-shortcuts-card]'
+        },
+      })
+      // Done on the shortcuts card goes back to Settings, where it was opened from.
+      await screen('settings, back from shortcuts', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        setup: async (page) => {
+          const dialog = await openSettings(page, phone)
+          await page.getByRole('button', { name: 'Change keys' }).click()
+          await page.locator('[data-shortcuts-card]').waitFor({ timeout: 5000 })
+          await settle(page)
+          await page.locator('[data-shortcuts-card]').getByRole('button', { name: 'Done' }).click()
+          await page.locator('[data-shortcuts-card]').waitFor({ state: 'detached', timeout: 5000 })
+          await page.getByRole('button', { name: 'Change keys' }).waitFor({ timeout: 5000 })
+          await settle(page)
+          return dialog
         },
       })
       // The microphone and speaker pickers with a system's long device names: the chosen name on
