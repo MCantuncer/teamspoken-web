@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { Emoji } from './FluentEmoji'
 import type { Match } from './search'
 
 /**
@@ -56,8 +57,8 @@ export function EmojiSuggestions({
             onClick={() => onPick(match)}
             className="ts-row flex h-10 cursor-pointer items-center gap-3 rounded-lg px-3 select-none aria-selected:bg-white/[0.07]"
           >
-            <span aria-hidden className="w-6 text-center text-[20px] leading-none">
-              {match.char}
+            <span aria-hidden className="flex w-6 justify-center text-[20px] leading-none">
+              <Emoji char={match.char} className="size-6" />
             </span>
             <span className="truncate text-[13px] text-(--ts-text)">:{match.name}:</span>
           </div>

@@ -686,3 +686,20 @@
     animation: none;
   }
 }
+
+/* Emoji drawn from the Fluent 3D set (src/features/chat/emoji/fluent.ts): a little larger than
+   the text, sitting on its baseline as a font's emoji would. A message of only emoji: 40 px. */
+.ts-emoji {
+  display: inline-block;
+  width: 1.375em;
+  height: 1.375em;
+  margin: 0 0.05em;
+  vertical-align: -0.3em;
+  object-fit: contain;
+}
+.ts-emoji-big {
+  width: 40px;
+  height: 40px;
+  margin: 2px 2px 0 0;
+  vertical-align: bottom;
+}
