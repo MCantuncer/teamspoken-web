@@ -10,6 +10,10 @@ export type User = {
   id: string
   nickname: string
   color: string
+  /** Their photo; null shows their Aurora tile. Changes with every upload. Hidden while on hold. */
+  avatarUrl: string | null
+  /** Picks their Aurora tile's light: 0 is the one drawn from their id, others a "Shuffle". */
+  avatarSeed: number
   createdAt: string
 }
 
@@ -93,6 +97,7 @@ export type Report = {
 
 /** Someone with open reports, and those reports, newest first. */
 export type ReportedPerson = {
+  /** `avatarUrl` is shown to site admins even while the account is on hold. */
   user: User & { email: string | null; heldAt: string | null }
   reports: Report[]
 }

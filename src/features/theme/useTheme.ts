@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { getSettings, updateSettings, useSettings } from '@/features/settings/settingsStore'
 import { dayOf, type Occasion, occasionOn } from './calendar'
-import { THEMES, type Theme, type ThemeId } from './themes'
+import { THEMES, type Theme, type ThemeId, tintOf } from './themes'
 
 /**
  * The theme in use: a special day's, taken from its suggestion, until that day is over; otherwise
@@ -34,6 +34,17 @@ export function useApplyTheme(theme: Theme) {
     root.setProperty('--ts-accent', theme.accent)
     root.setProperty('--ts-accent-glow', `color-mix(in srgb, ${theme.accent} 35%, transparent)`)
     root.setProperty('--ts-accent-soft', `color-mix(in srgb, ${theme.accent} 30%, transparent)`)
+    // The panels take a little of the theme's deep colour, so the whole room sits in its light.
+    // Plain colours, worked out here: the glass kit's page copy reads computed colours and knows
+    // only the plain forms.
+    const tint = tintOf(theme)
+    const bg = tint([11, 11, 12], 3)
+    root.setProperty('--ts-bg', bg)
+    // The browser's own bar (a phone's top bar, an installed app's title bar) takes it too.
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg)
+    root.setProperty('--ts-surface', tint([19, 19, 22], 5, 0.8))
+    root.setProperty('--ts-surface-solid', tint([19, 19, 22], 5))
+    root.setProperty('--ts-raised', tint([27, 27, 31], 6))
     document.documentElement.dataset.theme = theme.id
   }, [theme])
   // A day theme that has run out is dropped, so Settings shows the theme in use.

@@ -10,6 +10,7 @@ import { AlertsSetting } from './AlertsSetting'
 import { AudioDevices } from './AudioDevices'
 import { DrawingsSetting } from './DrawingsSetting'
 import { NicknameField } from './NicknameField'
+import { ProfilePhoto } from './ProfilePhoto'
 import { PushToTalkSetting } from './PushToTalkSetting'
 import { ShortcutsSetting } from './ShortcutsSetting'
 import { ThemeSetting } from './ThemeSetting'
@@ -30,8 +31,11 @@ export function SettingsDialog({ controller }: Props) {
     <GlassDialog controller={controller}>
       <DialogContent className="w-[min(30rem,calc(100%-2rem))] text-[13px]">
         <DialogTitle>Settings</DialogTitle>
-        <DialogDescription>Saved on this device, except your nickname, email and password.</DialogDescription>
+        <DialogDescription>
+          Saved on this device, except your photo, nickname, email and password.
+        </DialogDescription>
         <div className="-mx-3 flex min-h-0 flex-col gap-6 overflow-x-hidden overflow-y-auto px-3 pb-1">
+          <ProfilePhoto />
           <NicknameField />
           <AccountSettings />
           <ThemeSetting />

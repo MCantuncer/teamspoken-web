@@ -23,12 +23,14 @@ const failed = (title: string) => (error: Error) => toast.error(title, { descrip
 /**
  * Open reports, one row per person reported, newest first. The only place anyone sees a reported
  * message's text (the API logs each look). An admin dismisses the reports (and lifts any hold),
- * puts the person on hold or lets them go, or bans them: the account goes and its email stays out.
+ * puts the person on hold or lets them go, takes their photo down, or bans them: the account goes
+ * and its email stays out. A photo stays visible here while the account is on hold (it is hidden
+ * from everyone else).
  * Nothing shows while there are no open reports.
  */
 export function Reports() {
   const { data: people = [] } = useAdminReports()
-  const { hold, dismiss, ban } = useAdminMutations()
+  const { hold, dismiss, ban, removePhoto } = useAdminMutations()
   const [confirmBan] = useState(() => createConfirm())
   const [target, setTarget] = useState<ReportedPerson | null>(null)
   if (people.length === 0) return null
@@ -54,7 +56,12 @@ export function Reports() {
           return (
             <li key={person.user.id} className="border-b border-(--ts-line) py-3 last:border-b-0">
               <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2">
-                <Face userId={person.user.id} name={person.user.nickname} size={32} />
+                <Face
+                  userId={person.user.id}
+                  name={person.user.nickname}
+                  size={32}
+                  look={{ photo: person.user.avatarUrl, seed: person.user.avatarSeed }}
+                />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="flex min-w-0 items-start text-[15px] leading-5">
                     <span className="truncate">{person.user.nickname}</span>
@@ -94,6 +101,18 @@ export function Reports() {
                   >
                     {held ? 'Release' : 'Hold'}
                   </RowButton>
+                  {person.user.avatarUrl && (
+                    <RowButton
+                      onClick={() =>
+                        removePhoto.mutate(person.user.id, {
+                          onSuccess: () => toast.success(`${person.user.nickname}’s photo was removed`),
+                          onError: failed('Photo not removed'),
+                        })
+                      }
+                    >
+                      Remove photo
+                    </RowButton>
+                  )}
                   <RowButton danger onClick={() => void askBan(person)}>
                     Ban
                   </RowButton>

@@ -79,8 +79,12 @@ export const api = {
   /** Sets the first password, or changes it (then `currentPassword` is needed). Signs out other devices. */
   setPassword: (body: { currentPassword?: string; newPassword: string }) =>
     request<{ ok: true }>('PUT', '/me/password', body),
-  updateMe: async (patch: { nickname?: string; color?: string }) =>
+  updateMe: async (patch: { nickname?: string; color?: string; avatarSeed?: number }) =>
     (await request<{ user: User }>('PATCH', '/me', patch)).user,
+  /** My profile photo: a square image (see `squareIcon`). */
+  setAvatar: async (image: Blob) =>
+    (await upload<{ user: User }>('/me/avatar', image, image.type, undefined, 'PUT')).user,
+  removeAvatar: async () => (await request<{ user: User }>('DELETE', '/me/avatar')).user,
   reorderChannels: async (channelIds: string[]) =>
     (await request<{ channels: MyChannel[] }>('PUT', '/me/channels/order', { channelIds })).channels,
 
@@ -196,6 +200,9 @@ export const api = {
   adminReports: async () => (await request<{ people: ReportedPerson[] }>('GET', '/admin/reports')).people,
   setOnHold: async (userId: string, onHold: boolean) =>
     (await request<{ user: AdminUser }>('POST', `/admin/users/${userId}/hold`, { onHold })).user,
+  /** Takes a reported photo down; they go back to their Aurora tile. */
+  removeUserAvatar: async (userId: string) =>
+    (await request<{ user: AdminUser }>('DELETE', `/admin/users/${userId}/avatar`)).user,
   dismissReports: (userId: string) => request<{ ok: true }>('POST', `/admin/users/${userId}/dismiss-reports`),
   /** Removes the account like `removeAccount`, and its email can never sign up again. */
   banAccount: (userId: string) => request<{ ok: true }>('POST', `/admin/users/${userId}/ban`),
