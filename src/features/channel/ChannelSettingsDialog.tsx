@@ -342,7 +342,7 @@ function BanRow({ ban, lifting, onToggle }: { ban: ChannelBan; lifting: boolean;
         type="button"
         aria-label={lifting ? `Keep ${ban.user.nickname} banned` : `Unban ${ban.user.nickname}`}
         aria-pressed={lifting}
-        className="ts-row -mr-3 h-10 shrink-0 cursor-pointer rounded-full px-3 text-[13px] font-medium text-(--ts-text-2) outline-none hover:text-(--ts-text) focus-visible:ring-2 focus-visible:ring-(--ts-accent)"
+        className="ts-row -mr-3 h-10 shrink-0 cursor-pointer rounded-full px-3 text-[13px] font-medium text-(--ts-text-2) outline-none hover:text-(--ts-text) focus-visible:ring-2 focus-visible:ring-(--ts-accent) focus-visible:ring-inset"
         onClick={onToggle}
       >
         {lifting ? 'Undo' : 'Unban'}
