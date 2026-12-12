@@ -1,6 +1,8 @@
+import { ArrowDown01Icon } from '@hugeicons/core-free-icons'
 import { type ReactNode, useEffect } from 'react'
 import { hasVoice } from '@/api/queries'
 import type { MyChannel, Room } from '@/api/types'
+import { Icon } from '@/components/Icon'
 import { ChatBody, ChatPanel, RoomHash } from '@/features/chat/ChatPanel'
 import { RoomMenu } from '@/features/chat/RoomMenu'
 import { ChannelMark } from '@/features/dock/ChannelMark'
@@ -112,13 +114,24 @@ function PhoneHeader({ channel, room, children }: { channel: MyChannel; room: Ro
         label={`Channels and rooms${otherUnread ? ', another channel has unread messages' : ''}`}
         onClick={shell.openNavigation}
       />
-      <div className="flex min-w-0 flex-col">
-        <span className="truncate text-[13px] leading-4 text-(--ts-text-3)">{channel.name}</span>
-        <h1 className="flex min-w-0 items-center gap-1 text-[15px] leading-5 font-medium">
-          {!hasVoice(room) && <RoomHash />}
-          <span className="truncate">{room.name}</span>
-        </h1>
-      </div>
+      {/* Where you are opens the channels and rooms too: the mark alone was hard to find. */}
+      <h1 className="min-w-0 flex-1">
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={shell.openNavigation}
+          className="-mx-2 inline-flex max-w-[calc(100%+16px)] min-w-0 flex-col items-start rounded-lg px-2 py-1 text-left outline-none transition-[background-color,scale] duration-150 hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-(--ts-accent) active:scale-[0.98] motion-reduce:active:scale-100"
+        >
+          <span className="max-w-full truncate text-[13px] leading-4 text-(--ts-text-3)">{channel.name}</span>
+          <span className="flex max-w-full min-w-0 items-center gap-1 text-[15px] leading-5 font-medium">
+            {!hasVoice(room) && <RoomHash />}
+            <span className="truncate">{room.name}</span>
+            <span className="grid shrink-0 text-(--ts-text-3)">
+              <Icon icon={ArrowDown01Icon} size={14} />
+            </span>
+          </span>
+        </button>
+      </h1>
       <span className="ml-auto flex shrink-0 items-center gap-1">{children}</span>
     </header>
   )
@@ -141,7 +154,8 @@ function PhoneChatRoom({ channel, room }: { channel: MyChannel; room: Room }) {
  * Phone: the dock folds into the channel's own mark, top left; tapping it opens the channels and
  * rooms. Its dot says another channel has unread messages. The room runs across the top (the
  * stream 16:9 with the people under it, or the people's portraits alone), then chat; the controls
- * are pinned to the bottom, in thumb reach.
+ * are pinned to the bottom, in thumb reach. While the keyboard is up the chat takes all of it but
+ * the header (`data-phone-band`, see visibleViewport.ts).
  */
 function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
   // Joining turns the stage behind the button's ring: until it has, the stage stays as it was.
@@ -167,7 +181,7 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
         <RoomMenu channel={channel} room={room} />
       </PhoneHeader>
       {live && stage.hero ? (
-        <>
+        <div data-phone-band className="contents">
           {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the button in the header does the same. */}
           <div
             ref={fullscreen.ref}
@@ -193,14 +207,17 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
             )}
           </div>
           <PeopleStrip people={stage.people} adjustable={stage.here} compact />
-        </>
+        </div>
       ) : (
-        <div className="shrink-0 pt-2 pb-4">
+        <div data-phone-band className="shrink-0 pt-2 pb-4">
           <RoomStage stage={stage} compact />
         </div>
       )}
       <PhoneChat channel={channel} room={room} className="" />
-      <div className="flex min-h-[72px] shrink-0 flex-col items-center justify-center px-4 pt-2">
+      <div
+        data-phone-band
+        className="flex min-h-[72px] shrink-0 flex-col items-center justify-center px-4 pt-2"
+      >
         <StageNotices stage={stage} />
         {stage.here && stage.mode !== 'connecting' && !turn.turning ? (
           <CallControls compact arrival={stage.arrival} />

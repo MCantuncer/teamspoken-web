@@ -79,6 +79,51 @@
     --ts-glow-r 1.2s var(--ts-ease);
 }
 
+/* A handheld's app sits on what is visible (see visibleViewport.ts): above the keyboard while it
+   is up, and back in place once it has gone. */
+.ts[data-pinned] {
+  top: var(--ts-vv-top);
+  bottom: auto;
+  height: var(--ts-vv-height);
+}
+
+/* On a phone with the keyboard up, the chat takes the room's place: its people, its stream and
+   the call's controls come back when the keyboard goes. */
+.ts[data-keyboard] [data-phone-band] {
+  display: none;
+}
+.ts[data-keyboard] [data-panel] {
+  margin-bottom: 8px;
+}
+
+/* Safari on iOS zooms the page in when a field under 16 px takes focus, and leaves it zoomed:
+   the app then runs off the screen's edges. Fields are 16 px wherever touch is the pointer. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/* Everything that can be pressed shows the hand. Tailwind's reset leaves buttons with the arrow,
+   and a control that forgot `cursor-pointer` read as dead (the dock's profile button). In the base
+   layer, so a control's own cursor (zoom, resize, grab) still wins. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="menuitem"]:not([aria-disabled="true"]),
+  [role="option"]:not([aria-disabled="true"]),
+  [role="tab"],
+  [role="switch"]:not(:disabled),
+  summary,
+  select:not(:disabled),
+  input:is([type="checkbox"], [type="radio"], [type="file"]):not(:disabled),
+  label:has(> input:is([type="checkbox"], [type="radio"]):not(:disabled)) {
+    cursor: pointer;
+  }
+}
+
 /* A theme's motif: fine lines high on the canvas, under every panel, fading out downwards. */
 .ts-motif {
   position: absolute;

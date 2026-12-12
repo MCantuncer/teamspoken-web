@@ -11,11 +11,12 @@ import {
 import { Icon } from '@/components/Icon'
 import { GlassDialog } from '@/components/liquid-glass/glass-dialog'
 import type { DialogController } from '@/lib/dialog'
+import { useIsPhone } from '@/lib/media'
 import { formatDuration } from './recorder'
 
 export const fileUrl = (id: string) => `/api/files/${encodeURIComponent(id)}`
 
-/** The box an image takes in the history: its own shape, at most 320 × 240. */
+/** The box an image takes in the history: its own shape, at most 320 × 240 (240 × 180 on a phone). */
 export function thumbSize(width: number | null, height: number | null, maxWidth = 320, maxHeight = 240) {
   if (!width || !height) return { width: maxWidth, height: maxHeight }
   const scale = Math.min(1, maxWidth / width, maxHeight / height)
@@ -40,7 +41,8 @@ export function Attachment({
 }
 
 function ImageThumb({ file, from, onOpen }: { file: FileInfo; from: string; onOpen: () => void }) {
-  const size = thumbSize(file.width, file.height)
+  const phone = useIsPhone()
+  const size = phone ? thumbSize(file.width, file.height, 240, 180) : thumbSize(file.width, file.height)
   const [failed, setFailed] = useState(false)
   return (
     <button
