@@ -28,7 +28,7 @@ const GLASS_FROM = 40
 
 /**
  * A person's portrait: their photo, or their own light (see `portrait.ts`) with the first letter of
- * their name set as a pane of glass, lit along its top edge. Either way a rounded square with 30%
+ * their name set as a pane of glass, lit along its top edge. Either way a rounded square with 22%
  * corners; the accent ring breathes around a speaker and follows them. A photo that cannot be
  * loaded (taken down a moment ago) falls back to the light.
  *

@@ -14,7 +14,7 @@ type Props = {
 /**
  * A channel's tile: its own icon, or its own light. The light is an Aurora tile like a person's,
  * lit from the channel's colour, with its initials set as glass over it (two or three letters, so
- * a channel never reads as a person). The shape is a person's too: a rounded square, 30% corners.
+ * a channel never reads as a person). The shape is a person's too: a rounded square, 22% corners.
  */
 export function ChannelTile({ channel, size, preview, className = '' }: Props) {
   const image = preview ?? channel.iconUrl ?? null

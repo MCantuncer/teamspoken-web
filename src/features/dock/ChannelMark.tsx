@@ -21,7 +21,7 @@ type Props = {
 
 /** The mark's square: 40 px, the channel's initials, monochrome; current is lighter. */
 export function markClass(current: boolean) {
-  return `relative grid size-10 shrink-0 place-items-center rounded-[10px] border text-[13px] leading-none font-medium transition-colors duration-150 ${
+  return `relative grid size-10 shrink-0 place-items-center rounded-[8.8px] border text-[13px] leading-none font-medium transition-colors duration-150 ${
     current
       ? 'border-white/[0.14] bg-[#232327] text-(--ts-text)'
       : 'border-white/[0.07] bg-[#141416] text-(--ts-text-2) hover:bg-[#1C1C1F] hover:text-(--ts-text)'
@@ -44,7 +44,7 @@ export function ChannelMark({
 }: Props) {
   const name =
     label ?? `${channel.name}${unread ? ', unread messages' : ''}${inCall ? ', you are in voice' : ''}`
-  const className = `group relative block size-10 shrink-0 rounded-[30%] ${markFocus}`
+  const className = `group relative block size-10 shrink-0 rounded-[8.8px] ${markFocus}`
   const content = (
     <>
       <ChannelTile
