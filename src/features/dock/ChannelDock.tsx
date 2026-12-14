@@ -122,7 +122,7 @@ export function ChannelDock({ currentId }: { currentId?: string }) {
         aria-label="Create or join a channel"
         title="Create or join a channel"
         onClick={shell.openAddChannel}
-        className={`grid size-10 place-items-center rounded-[10px] border border-white/[0.07] text-(--ts-text-3) transition-colors duration-150 hover:bg-[#1C1C1F] hover:text-(--ts-text) ${markFocus}`}
+        className={`grid size-10 place-items-center rounded-[8.8px] border border-white/[0.07] text-(--ts-text-3) transition-colors duration-150 hover:bg-[#1C1C1F] hover:text-(--ts-text) ${markFocus}`}
       >
         <Icon icon={PlusSignIcon} />
       </button>
@@ -133,7 +133,7 @@ export function ChannelDock({ currentId }: { currentId?: string }) {
           aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}
           title={`Go to a room (${isMac ? '⌘K' : 'Ctrl+K'})`}
           onClick={shell.openSwitcher}
-          className={`mt-3 grid size-10 place-items-center rounded-[10px] border border-white/[0.07] text-(--ts-text-3) transition-colors duration-150 hover:bg-[#1C1C1F] hover:text-(--ts-text) ${markFocus}`}
+          className={`mt-3 grid size-10 place-items-center rounded-[8.8px] border border-white/[0.07] text-(--ts-text-3) transition-colors duration-150 hover:bg-[#1C1C1F] hover:text-(--ts-text) ${markFocus}`}
         >
           <Icon icon={Search01Icon} />
         </button>

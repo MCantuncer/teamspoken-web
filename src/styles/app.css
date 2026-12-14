@@ -277,11 +277,11 @@
   }
 }
 
-/* Portraits: a rounded square (30% corners at any size), with a hairline so the tile's edge
+/* Portraits: a rounded square (22% corners at any size), with a hairline so the tile's edge
    holds on the dark and a faint top light, like the glass it sits among. */
 .ts-tile {
   /* In px, from the tile's own side: the kit's page copy reads a corner as px, not as a share. */
-  border-radius: calc(var(--ts-tile, 40px) * 0.3);
+  border-radius: calc(var(--ts-tile, 40px) * 0.22);
 }
 .ts-face {
   border-radius: inherit;
@@ -337,7 +337,7 @@
 .ts-ring {
   position: absolute;
   inset: -3px;
-  border-radius: calc(var(--ts-tile, 40px) * 0.3 + 3px);
+  border-radius: calc(var(--ts-tile, 40px) * 0.22 + 3px);
   border: 2px solid var(--ts-accent);
   pointer-events: none;
   opacity: calc(0.5 + var(--ts-level) * 0.5);
@@ -348,7 +348,7 @@
 /* The stage's large portraits: the same ring, set further out, with a wider glow. */
 .ts-ring-lg {
   inset: -5px;
-  border-radius: calc(var(--ts-tile, 40px) * 0.3 + 5px);
+  border-radius: calc(var(--ts-tile, 40px) * 0.22 + 5px);
   box-shadow: 0 0 calc(var(--ts-level) * 28px) calc(var(--ts-level) * 2px) var(--ts-accent-soft);
 }
 
