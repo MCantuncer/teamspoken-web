@@ -73,8 +73,16 @@ export function WeekGrid({ weekStart, meetings, members, now, selectedId, onSele
   const scroller = useRef<HTMLDivElement>(null)
   const thisWeek = days.some((day) => sameDate(day, now))
 
-  // Each week opens at the same place: an hour before now, or 08:00.
-  const firstHour = thisWeek ? Math.max(0, now.getHours() - 1) : 8
+  // A week opens on its first meeting of interest, never cutting it at the top: this week, the
+  // hour before now or today's first meeting if earlier; another week, 08:00 or its first meeting.
+  const earliest = (list: Meeting[]) =>
+    list.reduce((hour, meeting) => Math.min(hour, new Date(meeting.startsAt).getHours()), 24)
+  const firstHour = thisWeek
+    ? Math.min(
+        Math.max(0, now.getHours() - 1),
+        earliest(meetings.filter((meeting) => sameDate(new Date(meeting.startsAt), now))),
+      )
+    : Math.min(8, earliest(meetings.filter((meeting) => new Date(meeting.startsAt) >= weekStart)))
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new week moves the scroll, not the clock.
   useLayoutEffect(() => {
     scroller.current?.scrollTo({ top: Math.min(firstHour, 15) * HOUR_PX })
