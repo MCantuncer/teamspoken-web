@@ -4,6 +4,7 @@ import {
   Delete02Icon,
   EyeIcon,
   PencilEdit02Icon,
+  RepeatIcon,
 } from '@hugeicons/core-free-icons'
 import { useId, useState } from 'react'
 import type { Member, MyChannel, Room } from '@/api/types'
@@ -15,6 +16,10 @@ import { Panel } from '@/components/Panel'
 import { ChatContents } from '@/features/chat/ChatPanel'
 import { type Answer, type Meeting, useDeclineReasons } from './api'
 import { duration } from './MeetingDialog'
+import { everyLabel } from './repeat'
+
+const shortDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' })
+
 import { type MeetingState, myAnswer, startsIn } from './WeekGrid'
 import { sameDate, timeValue } from './week'
 
@@ -152,6 +157,16 @@ export function MeetingDetails({
             </h2>
             <p className="text-[13px] leading-5 text-(--ts-text-2)">{whenLine(meeting)}</p>
             <p className="text-[13px] leading-5 text-(--ts-text-3)">{duration(minutes)}</p>
+            {meeting.repeat && (
+              <p
+                className="flex items-center gap-1.5 text-[13px] leading-5 text-(--ts-text-2)"
+                data-repeat-line
+              >
+                <Icon icon={RepeatIcon} size={13} />
+                {everyLabel(meeting.repeat.every, new Date(meeting.startsAt))}
+                {meeting.repeat.until && `, until ${shortDay.format(new Date(meeting.repeat.until))}`}
+              </p>
+            )}
           </div>
           {meeting.endedAt && (
             <AfterMeeting meeting={meeting} onRead={() => setReading(true)} onMeetAgain={onMeetAgain} />

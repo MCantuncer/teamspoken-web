@@ -1,5 +1,6 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request } from '@/api/client'
+import type { Every, Repeat } from './repeat'
 import { addDays } from './week'
 
 export type Answer = 'going' | 'maybe' | 'declined'
@@ -24,11 +25,25 @@ export type Meeting = {
   /** The first join of its call, and when its room closed. */
   startedAt: string | null
   endedAt: string | null
+  /** The series it repeats in, if any. */
+  repeat: Repeat | null
   createdAt: string
   updatedAt: string
 }
 
-export type MeetingInput = { title: string; startsAt: string; endsAt: string; invited: string[] }
+/** How to repeat, sent with the asker's time zone; null stops repeating from this meeting on. */
+export type RepeatInput = { every: Every; until?: string; timeZone: string } | null
+
+export type MeetingInput = {
+  title: string
+  startsAt: string
+  endsAt: string
+  invited: string[]
+  repeat?: RepeatInput
+}
+
+/** For a repeating meeting: this one alone, or this and the later ones. */
+export type Scope = 'one' | 'following'
 
 export type MeetingEvent =
   | { type: 'meeting.created'; data: Meeting }
@@ -48,6 +63,7 @@ const whole = (meeting: Meeting): Meeting => ({
   came: meeting.came ?? [],
   startedAt: meeting.startedAt ?? null,
   endedAt: meeting.endedAt ?? null,
+  repeat: meeting.repeat ?? null,
 })
 
 export const calendarApi = {
@@ -66,10 +82,12 @@ export const calendarApi = {
         input,
       )
     ).meeting,
-  update: async (id: string, patch: Partial<MeetingInput>) =>
-    (await request<{ meeting: Meeting }>('PATCH', `/meetings/${encodeURIComponent(id)}`, patch)).meeting,
-  cancel: async (id: string) => {
-    await request('DELETE', `/meetings/${encodeURIComponent(id)}`)
+  update: async (id: string, patch: Partial<MeetingInput> & { scope?: Scope }) =>
+    whole(
+      (await request<{ meeting: Meeting }>('PATCH', `/meetings/${encodeURIComponent(id)}`, patch)).meeting,
+    ),
+  cancel: async (id: string, scope: Scope = 'one') => {
+    await request('DELETE', `/meetings/${encodeURIComponent(id)}?scope=${scope}`)
   },
   answer: async (id: string, answer: Answer, reason?: string) =>
     whole(
@@ -161,12 +179,20 @@ export function useMeetingMutations(channelId: string) {
   return {
     create: useMutation({
       mutationFn: async (input: MeetingInput) => whole(await calendarApi.create(channelId, input)),
-      onSuccess: settle,
+      onSuccess: (meeting) => {
+        settle(meeting)
+        if (meeting.repeat) void client.invalidateQueries({ queryKey: meetingKeys.channel(channelId) })
+      },
     }),
     update: useMutation({
-      mutationFn: async ({ id, patch }: { id: string; patch: Partial<MeetingInput> }) =>
+      mutationFn: async ({ id, patch }: { id: string; patch: Partial<MeetingInput> & { scope?: Scope } }) =>
         whole(await calendarApi.update(id, patch)),
-      onSuccess: settle,
+      onSuccess: (meeting, { patch }) => {
+        settle(meeting)
+        // A series change made and removed meetings besides this one: read the weeks again.
+        if (meeting.repeat || patch.repeat !== undefined)
+          void client.invalidateQueries({ queryKey: meetingKeys.channel(channelId) })
+      },
     }),
     answer: useMutation({
       mutationFn: ({ id, answer, reason }: { id: string; answer: Answer; reason?: string }) =>
@@ -174,8 +200,11 @@ export function useMeetingMutations(channelId: string) {
       onSuccess: settle,
     }),
     cancel: useMutation({
-      mutationFn: (id: string) => calendarApi.cancel(id),
-      onSuccess: (_, id) => place(client, channelId, null, id),
+      mutationFn: ({ id, scope = 'one' }: { id: string; scope?: Scope }) => calendarApi.cancel(id, scope),
+      onSuccess: (_, { id, scope }) => {
+        place(client, channelId, null, id)
+        if (scope === 'following') void client.invalidateQueries({ queryKey: meetingKeys.channel(channelId) })
+      },
     }),
   }
 }

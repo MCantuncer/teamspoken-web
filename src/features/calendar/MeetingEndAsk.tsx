@@ -35,7 +35,7 @@ export function MeetingEndAsk() {
         .flatMap(([, rooms]) => rooms ?? [])
         .find((each) => each.id === was.roomId)
       const meeting = room?.meeting
-      if (!room || !meeting || !meeting.guests.includes(meId)) return
+      if (!room || !meeting?.guests.includes(meId)) return
       if (room.voice.some((userId) => userId !== meId)) return
       // After the end time an empty room closes by itself: nothing to ask.
       if (new Date(meeting.endsAt).getTime() <= Date.now()) return
