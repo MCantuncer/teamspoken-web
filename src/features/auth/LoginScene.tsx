@@ -135,7 +135,7 @@ export function LoginScene({ onLight }: { onLight: (wash: Wash) => void }) {
   const [round, setRound] = useState(0)
   const win = useRef<HTMLDivElement>(null)
   const buttonId = useId()
-  const [cursor, setCursor] = useState({ x: 0, y: 0, shown: false, glide: false })
+  const [cursor, setCursor] = useState({ x: 0, y: 0, shown: false, glide: false, clicked: false })
   const [pressing, setPressing] = useState(false)
   /** The stage leans in towards the button while the stream starts. */
   const [leaning, setLeaning] = useState(false)
@@ -154,7 +154,7 @@ export function LoginScene({ onLight }: { onLight: (wash: Wash) => void }) {
       const outer = box.getBoundingClientRect()
       const target = button.getBoundingClientRect()
       // It comes in from the stage's right, then glides to the button's middle.
-      setCursor({ x: outer.width * 0.82, y: outer.height * 0.3, shown: true, glide: false })
+      setCursor({ x: outer.width * 0.82, y: outer.height * 0.3, shown: true, glide: false, clicked: false })
       const timer = window.setTimeout(
         () =>
           setCursor({
@@ -162,6 +162,7 @@ export function LoginScene({ onLight }: { onLight: (wash: Wash) => void }) {
             y: target.top - outer.top + target.height * 0.55,
             shown: true,
             glide: true,
+            clicked: false,
           }),
         80,
       )
@@ -169,6 +170,7 @@ export function LoginScene({ onLight }: { onLight: (wash: Wash) => void }) {
     }
     if (beat.act === 'press') {
       setPressing(true)
+      setCursor((at) => ({ ...at, clicked: true }))
       const click = window.setTimeout(() => button.click(), 140)
       const up = window.setTimeout(() => setPressing(false), 260)
       const away = window.setTimeout(() => setCursor((at) => ({ ...at, shown: false })), 900)
@@ -313,14 +315,20 @@ export function LoginScene({ onLight }: { onLight: (wash: Wash) => void }) {
             </li>
           ))}
         </ol>
-        <svg
-          aria-hidden
-          className={`ls-cursor${cursor.shown ? ' ls-on' : ''}${cursor.glide ? ' ls-glide' : ''}${pressing ? ' ls-press' : ''}`}
-          style={{ transform: `translate(${cursor.x}px, ${cursor.y}px)` }}
-          viewBox="0 0 16 20"
+        {/* Leo's pointer, as a shared cursor is drawn: the arrow, his name beside it, a ripple on
+            the click. X and Y glide on different curves, so it travels in an arc as a hand does. */}
+        <span
+          className={`ls-cursor${cursor.shown ? ' ls-on' : ''}${cursor.glide ? ' ls-glide' : ''}${pressing ? ' ls-press' : ''}${cursor.clicked ? ' ls-clicked' : ''}`}
+          style={{ transform: `translateX(${cursor.x}px)` }}
         >
-          <path className="ls-tip" d="M1.5 1.5v14.2l3.9-3.6 2.6 6 2.5-1.1-2.6-5.9h5.4z" />
-        </svg>
+          <span className="ls-cursor-y" style={{ transform: `translateY(${cursor.y}px)` }}>
+            <span className="ls-click" />
+            <svg aria-hidden className="ls-arrow" viewBox="0 0 18 22">
+              <path className="ls-arrow-shape" d="M1 1v16.5l4.2-3.8 2.7 6.1 2.6-1.1-2.6-6h5.8z" />
+            </svg>
+            <span className="ls-tag">Leo</span>
+          </span>
+        </span>
         <p className={beat.typing ? 'ls-typing ls-on' : 'ls-typing'}>
           {lastTyper(index)} is typing
           <span className="ts-typing-dots">
