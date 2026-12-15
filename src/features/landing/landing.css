@@ -132,8 +132,8 @@
   pointer-events: none;
   background: radial-gradient(
     closest-side,
-    color-mix(in srgb, var(--ld-acc) 16%, transparent),
-    color-mix(in srgb, var(--ld-acc) 5%, transparent) 55%,
+    color-mix(in srgb, var(--ld-acc) 9%, transparent),
+    color-mix(in srgb, var(--ld-acc) 3%, transparent) 55%,
     transparent
   );
 }
@@ -175,22 +175,20 @@
   border-radius: 999px;
   font-size: 17px;
   font-weight: 600;
-  color: #06231c;
-  background: radial-gradient(
-    120% 140% at 50% 0%,
-    color-mix(in srgb, var(--ld-acc) 55%, white) 0%,
-    var(--ld-acc) 45%,
-    color-mix(in srgb, var(--ld-acc) 85%, black) 100%
+  color: color-mix(in srgb, var(--ld-acc) 30%, white);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ld-acc) 24%, transparent),
+    color-mix(in srgb, var(--ld-acc) 15%, transparent)
   );
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.45),
-    inset 0 -2px 6px rgb(0 30 30 / 0.18),
-    0 8px 26px color-mix(in srgb, var(--ld-acc) 26%, transparent),
-    0 0 0 1px color-mix(in srgb, var(--ld-acc) 45%, transparent);
+    inset 0 1px 0 color-mix(in srgb, var(--ld-acc) 22%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--ld-acc) 34%, transparent);
   transition: transform 0.15s var(--ts-ease);
 }
 .ld-drop:hover {
   transform: translateY(-1px);
+  background: color-mix(in srgb, var(--ld-acc) 28%, transparent);
 }
 .ld-ghost {
   display: inline-flex;
@@ -328,7 +326,7 @@
   right: 8%;
   bottom: -40px;
   height: 160px;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--ld-acc) 18%, transparent), transparent);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--ld-acc) 10%, transparent), transparent);
   filter: blur(30px);
 }
 .ld-win {
@@ -820,7 +818,7 @@
 }
 .ld-step.ld-lit::before {
   background: var(--ld-acc);
-  box-shadow: 0 0 10px var(--ld-acc);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--ld-acc) 45%, transparent);
 }
 .ld-step .ld-step-n,
 .ld-n {
