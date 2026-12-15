@@ -277,6 +277,19 @@ async function audit(
           const box = el.getBoundingClientRect()
           if (!box.width || !box.height || el.closest('[inert], [aria-hidden=true], [data-glass-toast]'))
             continue
+          // Scrolled wholly out of its scroller (a week's early meetings): nobody sees its ring there,
+          // and focusing it from the keyboard scrolls it into sight first.
+          const scroller = (() => {
+            for (let node = el.parentElement; node; node = node.parentElement) {
+              const s = getComputedStyle(node)
+              if (/auto|scroll/.test(s.overflowY) && node.scrollHeight > node.clientHeight + 1) return node
+            }
+            return null
+          })()
+          if (scroller) {
+            const view = scroller.getBoundingClientRect()
+            if (box.bottom <= view.top || box.top >= view.bottom) continue
+          }
           el.focus({ preventScroll: true })
           if (document.activeElement !== el || !el.matches(':focus-visible')) continue
           const result = ringProblem(el)
@@ -519,6 +532,36 @@ async function main() {
       })
     }
     await alex.post(`/invites/${data.weekendCode}/accept`)
+    // Alex in Weekend crew's meetings now: asked to Warm-up games and Check-in (no answer yet),
+    // going to Map vote, and the owner of Stream setup, which Leo declined with a reason.
+    {
+      const day = 86_400_000
+      const from = new Date(Date.now() - 2 * day).toISOString()
+      const to = new Date(Date.now() + 6 * day).toISOString()
+      const { meetings } = await alex.get(`/channels/${weekend}/meetings?from=${from}&to=${to}`)
+      const byTitle = (title) => meetings.find((meeting) => meeting.title === title)
+      for (const title of ['Warm-up games', 'Check-in', 'Map vote']) {
+        const meeting = byTitle(title)
+        const owner = [maya, data.leo, data.bart].find((client) => client.user.id === meeting.ownerId)
+        await owner.patch(`/meetings/${meeting.id}`, { invited: [...meeting.invited, alex.user.id] })
+      }
+      await alex.put(`/meetings/${byTitle('Map vote').id}/answer`, { answer: 'going' })
+      await data.leo.put(`/meetings/${byTitle('Map vote').id}/answer`, { answer: 'maybe' })
+      const start = new Date(Date.now() + 2 * day)
+      start.setHours(18, 0, 0, 0)
+      const { meeting: setup } = await alex.post(`/channels/${weekend}/meetings`, {
+        title: 'Stream setup',
+        startsAt: start.toISOString(),
+        endsAt: new Date(start.getTime() + 60 * 60_000).toISOString(),
+        invited: [maya.user.id, data.leo.user.id, data.bart.user.id],
+      })
+      await data.leo.put(`/meetings/${setup.id}/answer`, {
+        answer: 'declined',
+        reason: 'Work runs late on Thursdays. I will read the notes after.',
+      })
+      await maya.put(`/meetings/${setup.id}/answer`, { answer: 'maybe' })
+      await data.bart.put(`/meetings/${setup.id}/answer`, { answer: 'going' })
+    }
 
     for (const viewport of viewports) {
       const phone = viewport.phone
@@ -1063,6 +1106,30 @@ async function main() {
           setup: async (page) => {
             await page.locator('[data-meeting][data-state=live]').first().click()
             await page.locator('[data-panel=meeting]').waitFor({ timeout: 5000 })
+            await settle(page, 300)
+          },
+        })
+        // Answers: my own meeting with a decline and its reason; an invite, Decline pressed.
+        await screen('calendar my meeting with answers', viewport, {
+          who: alex,
+          path: calendarPath,
+          check: { headers },
+          shot: 'calendar-answers.png',
+          setup: async (page) => {
+            await page.getByRole('button', { name: /^Stream setup/ }).click()
+            await page.getByText('Work runs late').waitFor({ timeout: 5000 })
+            await settle(page, 300)
+          },
+        })
+        await screen('calendar decline with a reason', viewport, {
+          who: alex,
+          path: calendarPath,
+          check: { headers },
+          shot: 'calendar-decline.png',
+          setup: async (page) => {
+            await page.getByRole('button', { name: /^Check-in/ }).click()
+            await page.locator('[data-panel=meeting]').getByRole('button', { name: 'Decline' }).click()
+            await page.getByRole('textbox', { name: 'Reason (optional)' }).fill('Away that morning.')
             await settle(page, 300)
           },
         })

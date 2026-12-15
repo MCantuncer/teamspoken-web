@@ -9,7 +9,7 @@ import {
 } from 'react'
 import type { Member } from '@/api/types'
 import { Face } from '@/components/Face'
-import type { Meeting } from './api'
+import type { Answer, Meeting } from './api'
 import { addDays, lanes, minutesInto, sameDate, timeValue } from './week'
 
 /** One hour's height: a 45 minute meeting has room for its title and its time on two lines. */
@@ -17,6 +17,12 @@ export const HOUR_PX = 56
 /** The least a meeting is drawn: room for its title and a comfortable target. */
 const MIN_PX = 34
 const MIN_MINUTES = Math.ceil((MIN_PX / HOUR_PX) * 60)
+/**
+ * Where the week scrolls to show an hour first: a little above its line, so the hour's label reads
+ * whole and a meeting starting on it keeps its focus ring in sight.
+ */
+const hourTop = (hour: number) => Math.max(0, hour * HOUR_PX - 12)
+
 /** The hour gutter on the left. */
 const GUTTER = 'w-14'
 
@@ -53,6 +59,8 @@ export function startsIn(meeting: Meeting, now: Date): string | null {
 
 type Props = {
   weekStart: Date
+  /** Me: my own answers mark the cards (dashed to answer, struck when declined). */
+  meId: string
   meetings: Meeting[]
   members: Map<string, Member>
   now: Date
@@ -67,7 +75,16 @@ type Props = {
  * tone; mint marks only what is live or next. Opens scrolled to just before the working day, or
  * to the hour before now in this week.
  */
-export function WeekGrid({ weekStart, meetings, members, now, selectedId, onSelect, onPickSlot }: Props) {
+export function WeekGrid({
+  weekStart,
+  meId,
+  meetings,
+  members,
+  now,
+  selectedId,
+  onSelect,
+  onPickSlot,
+}: Props) {
   const days = useMemo(() => Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)), [weekStart])
   const states = useMemo(() => meetingStates(meetings, now), [meetings, now])
   const scroller = useRef<HTMLDivElement>(null)
@@ -85,7 +102,7 @@ export function WeekGrid({ weekStart, meetings, members, now, selectedId, onSele
     : Math.min(8, earliest(meetings.filter((meeting) => new Date(meeting.startsAt) >= weekStart)))
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new week moves the scroll, not the clock.
   useLayoutEffect(() => {
-    scroller.current?.scrollTo({ top: Math.min(firstHour, 15) * HOUR_PX })
+    scroller.current?.scrollTo({ top: hourTop(Math.min(firstHour, 15)) })
   }, [weekStart.getTime()])
 
   return (
@@ -109,13 +126,18 @@ export function WeekGrid({ weekStart, meetings, members, now, selectedId, onSele
           )
         })}
       </div>
-      <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
+      <div
+        ref={scroller}
+        data-week-scroller
+        className="relative min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]"
+      >
         <div className="relative flex" style={{ height: 24 * HOUR_PX }}>
           <HourGutter />
           {days.map((day) => (
             <DayColumn
               key={day.toISOString()}
               day={day}
+              meId={meId}
               meetings={meetings}
               states={states}
               members={members}
@@ -149,7 +171,17 @@ function HourGutter() {
 
 type DayProps = Omit<Props, 'weekStart'> & { day: Date; states: Map<string, MeetingState> }
 
-function DayColumn({ day, meetings, states, members, now, selectedId, onSelect, onPickSlot }: DayProps) {
+function DayColumn({
+  day,
+  meId,
+  meetings,
+  states,
+  members,
+  now,
+  selectedId,
+  onSelect,
+  onPickSlot,
+}: DayProps) {
   const dayEnd = addDays(day, 1)
   const today = sameDate(day, now)
   const mine = meetings.filter(
@@ -192,6 +224,7 @@ function DayColumn({ day, meetings, states, members, now, selectedId, onSelect, 
           <MeetingCard
             key={meeting.id}
             meeting={meeting}
+            mine={myAnswer(meeting, meId)}
             state={states.get(meeting.id) ?? 'later'}
             members={members}
             now={now}
@@ -224,8 +257,15 @@ function NowLine({ minutes }: { minutes: number }) {
   )
 }
 
+/** My answer to a meeting I am invited to: 'none' while unanswered; null when not invited. */
+export function myAnswer(meeting: Meeting, meId: string): Answer | 'none' | null {
+  if (!meeting.invited.includes(meId)) return null
+  return meeting.answers[meId] ?? 'none'
+}
+
 function MeetingCard({
   meeting,
+  mine,
   state,
   members,
   now,
@@ -234,6 +274,7 @@ function MeetingCard({
   style,
 }: {
   meeting: Meeting
+  mine: Answer | 'none' | null
   state: MeetingState
   members: Map<string, Member>
   now: Date
@@ -247,10 +288,20 @@ function MeetingCard({
   const people = [meeting.ownerId, ...meeting.invited]
   const soon = state === 'next' ? startsIn(meeting, now) : null
   const lit = state === 'live' || state === 'next'
+  const declined = mine === 'declined'
+  // Waiting on my answer, while it can still be given.
+  const toAnswer = mine === 'none' && state !== 'past'
+  const faded = state === 'past' || declined
 
-  // A meeting picked from elsewhere (a link, the keyboard) is brought into sight.
+  // A picked meeting not wholly in sight is brought in, the week snapped to the hour before it.
   useEffect(() => {
-    if (selected) ref.current?.scrollIntoView({ block: 'nearest' })
+    const card = ref.current
+    const scroller = card?.closest<HTMLElement>('[data-week-scroller]')
+    if (!selected || !card || !scroller) return
+    const top = card.offsetTop
+    const bottom = top + card.offsetHeight
+    if (top >= scroller.scrollTop && bottom <= scroller.scrollTop + scroller.clientHeight) return
+    scroller.scrollTo({ top: hourTop(Math.floor(top / HOUR_PX) - 1) })
   }, [selected])
 
   const onKey = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -267,7 +318,7 @@ function MeetingCard({
       data-meeting={meeting.id}
       data-state={state}
       aria-pressed={selected}
-      aria-label={`${meeting.title}, ${timeValue(new Date(meeting.startsAt))} to ${timeValue(new Date(meeting.endsAt))}${state === 'live' ? ', now' : soon ? `, ${soon.toLowerCase()}` : ''}`}
+      aria-label={`${meeting.title}, ${timeValue(new Date(meeting.startsAt))} to ${timeValue(new Date(meeting.endsAt))}${state === 'live' ? ', now' : soon ? `, ${soon.toLowerCase()}` : ''}${toAnswer ? ', waiting for your answer' : declined ? ', you declined' : ''}`}
       onClick={() => onSelect(meeting)}
       onKeyDown={onKey}
       className={`@container absolute flex cursor-pointer flex-col overflow-hidden rounded-lg border px-2 text-left outline-none transition-[background-color,border-color] duration-150 focus-visible:ring-2 focus-visible:ring-(--ts-accent) ${
@@ -276,14 +327,12 @@ function MeetingCard({
         // Opaque, so a meeting laid over another one hides it.
         lit
           ? `border-(--ts-accent)/70 shadow-[0_0_14px_rgb(79_227_193/0.18)] ${selected ? 'bg-[color-mix(in_srgb,var(--ts-accent)_16%,var(--ts-raised))]' : 'bg-[color-mix(in_srgb,var(--ts-accent)_9%,var(--ts-raised))]'}`
-          : selected
-            ? 'border-(--ts-line-lit) bg-[#26262b]'
-            : 'border-(--ts-line) bg-(--ts-raised) hover:bg-[#222226]'
+          : `${toAnswer ? 'border-dashed border-[#f5c26b]/55' : selected ? 'border-(--ts-line-lit)' : 'border-(--ts-line)'} ${selected ? 'bg-[#26262b]' : 'bg-(--ts-raised) hover:bg-[#222226]'}`
       }`}
       style={style}
     >
       <span
-        className={`truncate text-[13px] leading-4 font-medium ${state === 'past' ? 'text-(--ts-text-3)' : 'text-(--ts-text)'}`}
+        className={`truncate text-[13px] leading-4 font-medium ${faded ? 'text-(--ts-text-3)' : 'text-(--ts-text)'} ${declined ? 'line-through decoration-(--ts-text-3)' : ''}`}
       >
         {meeting.title}
       </span>
@@ -296,9 +345,12 @@ function MeetingCard({
         </span>
         {state === 'live' && !oneLine && <Lit label="Now" />}
         {soon && !oneLine && <Lit label={soon} />}
+        {toAnswer && !lit && !oneLine && (
+          <span className="ml-auto hidden text-[11px] leading-4 text-[#f5c26b] @[7rem]:inline">Reply</span>
+        )}
       </span>
       {height >= 64 && (
-        <span className={`mt-auto flex items-center pb-0.5 ${state === 'past' ? 'opacity-50' : ''}`}>
+        <span className={`mt-auto flex items-center pb-0.5 ${faded ? 'opacity-50' : ''}`}>
           {people.slice(0, 3).map((userId, index) => (
             <span key={userId} className={index ? '-ml-1' : ''}>
               <Face userId={userId} name={members.get(userId)?.nickname} size={18} />

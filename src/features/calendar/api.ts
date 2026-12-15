@@ -2,7 +2,12 @@ import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tansta
 import { request } from '@/api/client'
 import { addDays } from './week'
 
-/** A meeting as the API sends it. `invited` leaves out the owner. Times are ISO, in UTC. */
+export type Answer = 'going' | 'maybe' | 'declined'
+
+/**
+ * A meeting as the API sends it. `invited` leaves out the owner; `answers` holds what invited
+ * people answered (missing: not yet). Times are ISO, in UTC.
+ */
 export type Meeting = {
   id: string
   channelId: string
@@ -11,6 +16,7 @@ export type Meeting = {
   startsAt: string
   endsAt: string
   invited: string[]
+  answers: Record<string, Answer>
   createdAt: string
   updatedAt: string
 }
@@ -22,6 +28,9 @@ export type MeetingEvent =
   | { type: 'meeting.updated'; data: Meeting }
   | { type: 'meeting.deleted'; data: { id: string; channelId: string } }
 
+/** A server one release behind sends no answers: they read as none. */
+const whole = (meeting: Meeting): Meeting => ({ ...meeting, answers: meeting.answers ?? {} })
+
 export const calendarApi = {
   meetings: async (channelId: string, from: Date, to: Date) =>
     (
@@ -29,7 +38,7 @@ export const calendarApi = {
         'GET',
         `/channels/${encodeURIComponent(channelId)}/meetings?from=${from.toISOString()}&to=${to.toISOString()}`,
       )
-    ).meetings,
+    ).meetings.map(whole),
   create: async (channelId: string, input: MeetingInput) =>
     (
       await request<{ meeting: Meeting }>(
@@ -43,9 +52,26 @@ export const calendarApi = {
   cancel: async (id: string) => {
     await request('DELETE', `/meetings/${encodeURIComponent(id)}`)
   },
+  answer: async (id: string, answer: Answer, reason?: string) =>
+    whole(
+      (
+        await request<{ meeting: Meeting }>('PUT', `/meetings/${encodeURIComponent(id)}/answer`, {
+          answer,
+          ...(reason ? { reason } : {}),
+        })
+      ).meeting,
+    ),
+  reasons: async (id: string) =>
+    (
+      await request<{ reasons: { userId: string; reason: string }[] }>(
+        'GET',
+        `/meetings/${encodeURIComponent(id)}/reasons`,
+      )
+    ).reasons,
 }
 
 export const meetingKeys = {
+  reasons: (meetingId: string) => ['meeting-reasons', meetingId] as const,
   channel: (channelId: string) => ['meetings', channelId] as const,
   week: (channelId: string, weekStart: Date) => ['meetings', channelId, weekStart.toISOString()] as const,
 }
@@ -80,7 +106,21 @@ function place(client: QueryClient, channelId: string, meeting: Meeting | null, 
 
 export function applyMeetingEvent(client: QueryClient, event: MeetingEvent) {
   if (event.type === 'meeting.deleted') place(client, event.data.channelId, null, event.data.id)
-  else place(client, event.data.channelId, event.data)
+  else {
+    place(client, event.data.channelId, whole(event.data))
+    // An answer may have come with a reason, for the owner's eyes.
+    void client.invalidateQueries({ queryKey: meetingKeys.reasons(event.data.id) })
+  }
+}
+
+/** Why people declined the meeting: asked for only by its owner. */
+export function useDeclineReasons(meetingId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: meetingKeys.reasons(meetingId),
+    queryFn: () => calendarApi.reasons(meetingId),
+    enabled,
+    staleTime: 60_000,
+  })
 }
 
 export function useMeetingMutations(channelId: string) {
@@ -88,12 +128,17 @@ export function useMeetingMutations(channelId: string) {
   const settle = (meeting: Meeting) => place(client, channelId, meeting)
   return {
     create: useMutation({
-      mutationFn: (input: MeetingInput) => calendarApi.create(channelId, input),
+      mutationFn: async (input: MeetingInput) => whole(await calendarApi.create(channelId, input)),
       onSuccess: settle,
     }),
     update: useMutation({
-      mutationFn: ({ id, patch }: { id: string; patch: Partial<MeetingInput> }) =>
-        calendarApi.update(id, patch),
+      mutationFn: async ({ id, patch }: { id: string; patch: Partial<MeetingInput> }) =>
+        whole(await calendarApi.update(id, patch)),
+      onSuccess: settle,
+    }),
+    answer: useMutation({
+      mutationFn: ({ id, answer, reason }: { id: string; answer: Answer; reason?: string }) =>
+        calendarApi.answer(id, answer, reason),
       onSuccess: settle,
     }),
     cancel: useMutation({
