@@ -143,6 +143,9 @@ const STREAM_VOLUMES_KEY = 'teamspoken.streamVolumes'
 /** How often the speaking rings read the audio levels, and how much they smooth them. */
 const LEVEL_TICK_MS = 50
 const LEVEL_SMOOTHING_MS = 80
+/** Every face shown for a person (see `Face`), where their speaking ring reads their level. */
+const facesOf = (identity: string) =>
+  document.querySelectorAll<HTMLElement>(`[data-face="${CSS.escape(identity)}"]`)
 /**
  * How long the sound of a shared screen takes to come up once it starts playing. It joins in the
  * middle of whatever is playing (a match, a song), and its first packets are partly made up by
@@ -493,16 +496,20 @@ class VoiceSession {
   }
 
   /**
-   * Writes each person's audio level (0–1, ~80 ms smoothing) to a CSS variable on the document,
-   * so the speaking rings breathe without a React render. Under reduced motion the ring is a
-   * static on, so the level stays at 1.
+   * Writes each person's audio level (0–1, ~80 ms smoothing) to a CSS variable on their faces
+   * (`[data-face]`), so the speaking rings breathe without a React render. Under reduced motion
+   * the ring is a static on, so the level stays at 1.
+   *
+   * Not on the document: a style change there restyles the whole page and makes every piece of
+   * glass read its colours and draw again (the glass engine watches the root's style for theme
+   * changes), 20 times a second for as long as the call lasts. That kept the graphics card busy
+   * beside a game. A hidden tab shows no rings, so it skips the work.
    */
   private startLevels() {
     this.stopLevels()
-    const root = document.documentElement
     this.levelTimer = setInterval(() => {
       const room = this.room
-      if (!room) return
+      if (!room || document.hidden) return
       const still = reducedMotion()
       const blend = 1 - Math.exp(-LEVEL_TICK_MS / LEVEL_SMOOTHING_MS)
       for (const participant of [room.localParticipant, ...room.remoteParticipants.values()]) {
@@ -511,7 +518,10 @@ class VoiceSession {
         const previous = this.levels.get(participant.identity) ?? 0
         const level = previous + (target - previous) * blend
         this.levels.set(participant.identity, level)
-        root.style.setProperty(levelVar(participant.identity), still ? '1' : level.toFixed(3))
+        const name = levelVar(participant.identity)
+        const value = still ? '1' : level.toFixed(2)
+        for (const face of facesOf(participant.identity))
+          if (face.style.getPropertyValue(name) !== value) face.style.setProperty(name, value)
       }
     }, LEVEL_TICK_MS)
   }
@@ -519,7 +529,7 @@ class VoiceSession {
   private stopLevels() {
     clearInterval(this.levelTimer)
     for (const identity of this.levels.keys())
-      document.documentElement.style.removeProperty(levelVar(identity))
+      for (const face of facesOf(identity)) face.style.removeProperty(levelVar(identity))
     this.levels.clear()
   }
 
