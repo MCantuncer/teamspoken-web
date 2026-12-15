@@ -1,6 +1,6 @@
 import { HeadphonesIcon, Mic01Icon, VolumeHighIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { type CSSProperties, useEffect, useId, useRef, useState } from 'react'
 import { Face } from '@/components/Face'
 import { Icon, LeaveIcon, NudgeArrow } from '@/components/Icon'
 import { GlassActionButton } from '@/components/liquid-glass'
@@ -13,12 +13,10 @@ import './login-scene.css'
  * Beside the login form: a glimpse of what waits inside. One room, Game night, plays a quiet
  * evening on a loop: friends talk (the ring follows whoever speaks), someone joins, messages
  * arrive, then a cursor goes to the call's Share screen and presses it. The button is the app's
- * own glass action button: it starts, and the first time round its ring turns the whole page
- * onto the shared game, as it does in a call. Friends chat over the game at 1080p60, Maya circles
+ * own glass action button: while it starts, the stage leans in towards it, and a ring in the
+ * theme's colours opens out of it onto the shared game, inside the room's frame only (the page
+ * around it, the form included, never moves). Friends chat over the game at 1080p60, Maya circles
  * the lighthouse with her pen, the stream ends and the room settles where it began.
- *
- * The page turn plays once, and only while both fields are empty: never under someone typing.
- * Later rounds press the button the same way, and the game opens inside the room alone.
  *
  * Made-up people, drawn with the app's own parts (portraits, ring, live dot, wash, call bar);
  * nothing here talks to the server. Under reduced motion it holds one still frame: the stream live.
@@ -128,7 +126,7 @@ function usePlayback() {
   return { ...state, still }
 }
 
-export function LoginScene({ onLight, busy }: { onLight: (wash: Wash) => void; busy: boolean }) {
+export function LoginScene({ onLight }: { onLight: (wash: Wash) => void }) {
   const { beat: index, posted, still } = usePlayback()
   const beat = BEATS[index] ?? (BEATS[0] as Beat)
   const theme = useTheme()
@@ -139,13 +137,8 @@ export function LoginScene({ onLight, busy }: { onLight: (wash: Wash) => void; b
   const buttonId = useId()
   const [cursor, setCursor] = useState({ x: 0, y: 0, shown: false, glide: false })
   const [pressing, setPressing] = useState(false)
-  /** The page turn has played: it is a once-a-visit surprise, not a loop to sit through. */
-  const turned = useRef(false)
-  /** This press turns the page. Read when the button is pressed, so it holds for that press. */
-  const [turning, setTurning] = useState(false)
-  // Read at the press, not followed: typing never restarts the cursor's part.
-  const typing = useRef(busy)
-  typing.current = busy
+  /** The stage leans in towards the button while the stream starts. */
+  const [leaning, setLeaning] = useState(false)
 
   useEffect(() => {
     onLight(live ? LIT_STREAM : LIT_PEOPLE)
@@ -175,9 +168,6 @@ export function LoginScene({ onLight, busy }: { onLight: (wash: Wash) => void; b
       return () => window.clearTimeout(timer)
     }
     if (beat.act === 'press') {
-      const turn = !turned.current && !typing.current && !document.hidden
-      if (turn) turned.current = true
-      setTurning(turn)
       setPressing(true)
       const click = window.setTimeout(() => button.click(), 140)
       const up = window.setTimeout(() => setPressing(false), 260)
@@ -194,11 +184,14 @@ export function LoginScene({ onLight, busy }: { onLight: (wash: Wash) => void; b
     }
   }, [beat.act, buttonId, still])
 
-  const share = () =>
-    new Promise<void>((done) => window.setTimeout(done, PICK_MS)).then(() => {
-      // With the page turn, the stream comes in behind its ring (`change`); without it, here.
-      if (!turning) setLive(true)
+  const share = () => {
+    setLeaning(true)
+    return new Promise<void>((done) => window.setTimeout(done, PICK_MS)).then(() => {
+      setLeaning(false)
+      setLive(true)
     })
+  }
+  const [deep, vivid, light, pale] = theme.ring
 
   // The last lines posted, oldest first; each keeps its number as its key, so only a new line
   // arrives and the others move up.
@@ -226,8 +219,17 @@ export function LoginScene({ onLight, busy }: { onLight: (wash: Wash) => void; b
           </span>
         </div>
 
-        {/* Without the page turn, the game opens inside the room from the button, as a ring would. */}
-        <div className={`ls-stage${live ? ' ls-streaming' : ''}${turning ? '' : ' ls-ringed'}`}>
+        <div
+          className={`ls-stage${live ? ' ls-streaming' : ''}${leaning ? ' ls-lean' : ''}`}
+          style={
+            {
+              '--ls-deep': deep,
+              '--ls-vivid': vivid,
+              '--ls-light': light,
+              '--ls-pale': pale,
+            } as CSSProperties
+          }
+        >
           <div className="ls-people">
             {PEOPLE.map((name) => (
               <span key={name} className={beat.in.includes(name) ? 'ls-person ls-in' : 'ls-person'}>
@@ -273,6 +275,7 @@ export function LoginScene({ onLight, busy }: { onLight: (wash: Wash) => void; b
               ))}
             </span>
           </div>
+          <span className="ls-wave" />
         </div>
 
         <div className="ls-bar">
@@ -291,7 +294,6 @@ export function LoginScene({ onLight, busy }: { onLight: (wash: Wash) => void; b
             successLabel="Sharing"
             icon={<NudgeArrow />}
             onAction={share}
-            sweep={turning && { from: 'center', colors: theme.ring, change: () => setLive(true) }}
           >
             {compact ? 'Share' : 'Share screen'}
           </GlassActionButton>

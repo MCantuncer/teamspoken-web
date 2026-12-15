@@ -141,29 +141,76 @@
   }
 }
 
-/* The shared screen: it fades in over the stage and lights the canvas behind the page. */
+/*
+ * Share screen, inside the room's frame alone: while the stream starts, the stage leans in
+ * towards the button (it sits under the stage's middle); then a ring in the theme's colours opens
+ * out of the button, the game behind its front, deep to pale as the app's ring is. Only the
+ * stage repaints: one registered length drives the clip and the ring together.
+ */
+@property --ls-r {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+.ls-stage {
+  --ls-at: 50% calc(100% + 30px);
+  transform-origin: 50% 100%;
+  transition:
+    scale 700ms cubic-bezier(0.3, 0, 0.2, 1),
+    filter 700ms ease-out;
+}
+.ls-stage.ls-lean {
+  scale: 0.965;
+  filter: brightness(0.82);
+}
 .ls-screen {
   position: absolute;
   inset: 0;
   opacity: 0;
-  transform: scale(1.015);
-  transition:
-    opacity 700ms var(--ts-ease),
-    transform 900ms var(--ts-ease);
+  transition: opacity 500ms var(--ts-ease);
 }
 .ls-streaming .ls-screen {
   opacity: 1;
-  transform: none;
+  clip-path: circle(var(--ls-r) at var(--ls-at));
+  animation: ls-ring-open 1100ms cubic-bezier(0.55, 0, 0.25, 1) both;
+  transition: none;
 }
-.ls-ringed .ls-screen {
-  clip-path: circle(0% at 50% 118%);
-  transition:
-    clip-path 900ms cubic-bezier(0.65, 0, 0.35, 1),
-    opacity 300ms var(--ts-ease),
-    transform 900ms var(--ts-ease);
+.ls-wave {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
 }
-.ls-ringed.ls-streaming .ls-screen {
-  clip-path: circle(130% at 50% 118%);
+.ls-streaming .ls-wave {
+  background: radial-gradient(
+    circle at var(--ls-at),
+    transparent calc(var(--ls-r) - 64px),
+    color-mix(in srgb, var(--ls-deep) 70%, transparent) calc(var(--ls-r) - 44px),
+    var(--ls-vivid) calc(var(--ls-r) - 20px),
+    var(--ls-light) calc(var(--ls-r) - 7px),
+    var(--ls-pale) calc(var(--ls-r) - 1px),
+    transparent var(--ls-r)
+  );
+  animation:
+    ls-ring-open 1100ms cubic-bezier(0.55, 0, 0.25, 1) both,
+    ls-wave-fade 1100ms ease-in both;
+}
+@keyframes ls-ring-open {
+  from {
+    --ls-r: 0px;
+  }
+  to {
+    --ls-r: 560px;
+  }
+}
+@keyframes ls-wave-fade {
+  0%,
+  55% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 .ls-screen img {
   display: block;
@@ -348,8 +395,13 @@
 @media (prefers-reduced-motion: reduce) {
   .ls .ts-ring,
   .ls .ls-line,
-  .ls .ls-line-in {
+  .ls .ls-line-in,
+  .ls .ls-wave {
     animation: none;
+  }
+  .ls .ls-screen {
+    animation: none;
+    clip-path: none;
   }
 }
 
