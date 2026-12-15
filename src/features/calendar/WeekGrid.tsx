@@ -40,7 +40,8 @@ export function meetingStates(meetings: Meeting[], now: Date): Map<string, Meeti
   for (const meeting of meetings) {
     const start = new Date(meeting.startsAt)
     const end = new Date(meeting.endsAt)
-    if (end <= now) out.set(meeting.id, 'past')
+    // Ended early ("Is the meeting over?" Yes): past from then.
+    if (end <= now || meeting.endedAt) out.set(meeting.id, 'past')
     else if (start <= now) out.set(meeting.id, 'live')
     else {
       out.set(meeting.id, 'later')

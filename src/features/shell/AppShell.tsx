@@ -7,6 +7,7 @@ import { createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { useAlerts } from '@/features/alerts/useAlerts'
 import { KnockCards } from '@/features/calendar/KnockCards'
+import { MeetingEndAsk } from '@/features/calendar/MeetingEndAsk'
 import { useMeetingReminders } from '@/features/calendar/meetingRoom'
 import { RoomSidebar } from '@/features/channel/RoomSidebar'
 import { ChatWindowHost } from '@/features/chat/ChatWindowHost'
@@ -161,6 +162,7 @@ export function AppShell() {
       <QuickSwitcher controller={switcher} />
       <AddChannelDialog controller={addChannel} />
       <ChatWindowHost />
+      <MeetingEndAsk />
     </ShellContext.Provider>
   )
 }

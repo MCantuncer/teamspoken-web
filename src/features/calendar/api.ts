@@ -17,6 +17,13 @@ export type Meeting = {
   endsAt: string
   invited: string[]
   answers: Record<string, Answer>
+  /** Its one-time room once it has had one: where its chat stays after it ends. */
+  room: { id: string; closed: boolean } | null
+  /** Who joined its call, first join first. */
+  came: string[]
+  /** The first join of its call, and when its room closed. */
+  startedAt: string | null
+  endedAt: string | null
   createdAt: string
   updatedAt: string
 }
@@ -34,7 +41,14 @@ export type MeetingEvent =
 export type MeetingKnock = { meetingId: string; channelId: string; roomId: string; userId: string }
 
 /** A server one release behind sends no answers: they read as none. */
-const whole = (meeting: Meeting): Meeting => ({ ...meeting, answers: meeting.answers ?? {} })
+const whole = (meeting: Meeting): Meeting => ({
+  ...meeting,
+  answers: meeting.answers ?? {},
+  room: meeting.room ?? null,
+  came: meeting.came ?? [],
+  startedAt: meeting.startedAt ?? null,
+  endedAt: meeting.endedAt ?? null,
+})
 
 export const calendarApi = {
   meetings: async (channelId: string, from: Date, to: Date) =>
@@ -66,6 +80,8 @@ export const calendarApi = {
         })
       ).meeting,
     ),
+  end: async (id: string) =>
+    whole((await request<{ meeting: Meeting }>('POST', `/meetings/${encodeURIComponent(id)}/end`)).meeting),
   knock: async (id: string) => {
     await request('POST', `/meetings/${encodeURIComponent(id)}/knock`)
   },
