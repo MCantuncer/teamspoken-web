@@ -4,7 +4,7 @@
    the eyes. */
 
 .ld {
-  --ld-acc: color-mix(in oklab, #4fe3c1 72%, #7d8a87);
+  --ld-acc: color-mix(in oklab, #4fe3c1 78%, #7d8a87);
   --ld-floor: #0b0c0e;
   --ld-hall: #101114;
   --ld-raised: #17181c;
@@ -108,10 +108,10 @@
   color: color-mix(in srgb, var(--ld-acc) 35%, white);
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--ld-acc) 20%, transparent),
-    color-mix(in srgb, var(--ld-acc) 10%, transparent)
+    color-mix(in srgb, var(--ld-acc) 28%, transparent),
+    color-mix(in srgb, var(--ld-acc) 17%, transparent)
   );
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ld-acc) 28%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ld-acc) 36%, transparent);
   transition: background 0.15s;
 }
 .ld-soft:hover {
@@ -177,15 +177,16 @@
   border-radius: 999px;
   font-size: 17px;
   font-weight: 600;
-  color: color-mix(in srgb, var(--ld-acc) 22%, white);
+  color: color-mix(in srgb, var(--ld-acc) 10%, white);
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--ld-acc) 38%, transparent),
-    color-mix(in srgb, var(--ld-acc) 27%, transparent)
+    color-mix(in srgb, var(--ld-acc) 60%, transparent),
+    color-mix(in srgb, var(--ld-acc) 45%, transparent)
   );
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ld-acc) 30%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--ld-acc) 44%, transparent);
+    inset 0 1px 0 color-mix(in srgb, var(--ld-acc) 38%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--ld-acc) 62%, transparent),
+    0 6px 22px color-mix(in srgb, var(--ld-acc) 16%, transparent);
   transition: transform 0.15s var(--ts-ease);
 }
 .ld-drop:hover {
@@ -611,15 +612,15 @@
   border-radius: 999px;
   font-size: 14px;
   font-weight: 500;
-  color: color-mix(in srgb, var(--ld-acc) 22%, white);
+  color: color-mix(in srgb, var(--ld-acc) 16%, white);
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--ld-acc) 38%, transparent),
-    color-mix(in srgb, var(--ld-acc) 27%, transparent)
+    color-mix(in srgb, var(--ld-acc) 48%, transparent),
+    color-mix(in srgb, var(--ld-acc) 35%, transparent)
   );
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ld-acc) 30%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--ld-acc) 44%, transparent);
+    inset 0 1px 0 color-mix(in srgb, var(--ld-acc) 38%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--ld-acc) 52%, transparent);
 }
 .ld-rb {
   display: grid;
@@ -629,15 +630,15 @@
   border-radius: 50%;
 }
 .ld-rb-acc {
-  color: color-mix(in srgb, var(--ld-acc) 22%, white);
+  color: color-mix(in srgb, var(--ld-acc) 16%, white);
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--ld-acc) 38%, transparent),
-    color-mix(in srgb, var(--ld-acc) 27%, transparent)
+    color-mix(in srgb, var(--ld-acc) 48%, transparent),
+    color-mix(in srgb, var(--ld-acc) 35%, transparent)
   );
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ld-acc) 30%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--ld-acc) 44%, transparent);
+    inset 0 1px 0 color-mix(in srgb, var(--ld-acc) 38%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--ld-acc) 52%, transparent);
 }
 .ld-rb-leave {
   color: var(--ts-danger);
