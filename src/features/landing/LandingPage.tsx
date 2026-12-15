@@ -8,7 +8,6 @@ import {
   HeadphonesIcon,
   Logout02Icon,
   Mic01Icon,
-  PictureInPictureOnIcon,
   PlusSignIcon,
   SentIcon,
   Shield01Icon,
@@ -648,20 +647,22 @@ function Bento() {
           </div>
         </Tilecard>
         <Tilecard
-          title="Chat in its own window"
-          text="Sharing a game in full screen? Pop the chat out and keep it beside the game."
+          title="Your graphics card does the work"
+          text="Where your computer can, Speik encodes the share on its graphics chip, so the game keeps its frame rate while friends watch."
         >
-          <div className="ld-b-pop">
-            <span className="ld-b-popmain" />
-            <span className="ld-b-popwin">
-              <span className="ld-b-popbar">
-                <Ico icon={PictureInPictureOnIcon} size={12} />
-                Game night
-              </span>
-              <i />
-              <i />
-              <i className="ld-b-short" />
+          <div className="ld-b-gpu">
+            <span className="ld-b-gpurow">
+              <span>Encoder</span>
+              <b>Hardware H.264</b>
             </span>
+            <span className="ld-b-gpurow">
+              <span>Sending</span>
+              <b className="ld-mono">1080p60</b>
+            </span>
+            <span className="ld-b-meter" aria-hidden>
+              <i />
+            </span>
+            <span className="ld-b-gpunote">Light on your processor</span>
           </div>
         </Tilecard>
       </div>

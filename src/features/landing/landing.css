@@ -1223,57 +1223,39 @@
 .ld-b-fsp {
   flex: 1;
 }
-.ld-b-pop {
-  position: absolute;
-  inset: 0;
-}
-.ld-b-popmain {
-  position: absolute;
-  left: 8%;
-  top: 14%;
-  width: 62%;
-  height: 72%;
-  border-radius: 8px;
-  background: url("./stream.webp") center / cover;
-  opacity: 0.85;
-  box-shadow: 0 0 0 1px var(--ld-edge);
-}
-.ld-b-popwin {
-  position: absolute;
-  right: 8%;
-  top: 22%;
-  width: 34%;
-  height: 64%;
+.ld-b-gpu {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 0 10px 10px;
-  border-radius: 9px;
-  background: #15171b;
-  box-shadow:
-    0 0 0 1px var(--ld-edge),
-    0 14px 30px rgb(0 0 0 / 0.6);
+  gap: 9px;
+  width: 74%;
+  font-size: 12.5px;
 }
-.ld-b-popbar {
+.ld-b-gpurow {
   display: flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  margin: 0 -10px 4px;
-  padding: 0 8px;
-  border-bottom: 1px solid var(--ld-hair);
-  font-size: 10.5px;
-  color: var(--ld-t2);
+  justify-content: space-between;
+  color: var(--ld-t3);
 }
-.ld-b-popwin i {
-  display: block;
+.ld-b-gpurow b {
+  font-weight: 500;
+  color: var(--ld-t1);
+}
+.ld-b-meter {
   height: 6px;
+  margin-top: 4px;
   border-radius: 3px;
-  background: rgb(255 255 255 / 0.14);
+  background: rgb(255 255 255 / 0.08);
 }
-.ld-b-popwin i.ld-b-short {
-  width: 60%;
-  background: color-mix(in srgb, var(--ld-acc) 45%, transparent);
+.ld-b-meter i {
+  display: block;
+  width: 18%;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--ld-acc);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--ld-acc) 40%, transparent);
+}
+.ld-b-gpunote {
+  font-size: 11.5px;
+  color: var(--ld-acc);
 }
 @media (max-width: 900px) {
   .ld-bento {
