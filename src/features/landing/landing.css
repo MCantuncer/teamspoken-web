@@ -1,8 +1,10 @@
 /* The landing page (speik.app before logging in). Its own small sheet, loaded with the page's chunk,
-   so the app's first visit carries none of it. The accent follows the theme in use. */
+   so the app's first visit carries none of it. The accent is Speik's own mint for every visitor,
+   whatever theme their browser has saved, muted toward grey so a whole page of it stays easy on
+   the eyes. */
 
 .ld {
-  --ld-acc: var(--ts-accent);
+  --ld-acc: color-mix(in oklab, #4fe3c1 78%, #7d8a87);
   --ld-floor: #0b0c0e;
   --ld-hall: #101114;
   --ld-raised: #17181c;
@@ -106,10 +108,10 @@
   color: color-mix(in srgb, var(--ld-acc) 35%, white);
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--ld-acc) 20%, transparent),
-    color-mix(in srgb, var(--ld-acc) 10%, transparent)
+    color-mix(in srgb, var(--ld-acc) 28%, transparent),
+    color-mix(in srgb, var(--ld-acc) 17%, transparent)
   );
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ld-acc) 28%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ld-acc) 36%, transparent);
   transition: background 0.15s;
 }
 .ld-soft:hover {
@@ -175,20 +177,20 @@
   border-radius: 999px;
   font-size: 17px;
   font-weight: 600;
-  color: color-mix(in srgb, var(--ld-acc) 30%, white);
+  color: color-mix(in srgb, var(--ld-acc) 10%, white);
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--ld-acc) 24%, transparent),
-    color-mix(in srgb, var(--ld-acc) 15%, transparent)
+    color-mix(in srgb, var(--ld-acc) 60%, transparent),
+    color-mix(in srgb, var(--ld-acc) 45%, transparent)
   );
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ld-acc) 22%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--ld-acc) 34%, transparent);
+    inset 0 1px 0 color-mix(in srgb, var(--ld-acc) 38%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--ld-acc) 62%, transparent),
+    0 6px 22px color-mix(in srgb, var(--ld-acc) 16%, transparent);
   transition: transform 0.15s var(--ts-ease);
 }
 .ld-drop:hover {
   transform: translateY(-1px);
-  background: color-mix(in srgb, var(--ld-acc) 28%, transparent);
 }
 .ld-ghost {
   display: inline-flex;
@@ -610,8 +612,15 @@
   border-radius: 999px;
   font-size: 14px;
   font-weight: 500;
-  color: #06281f;
-  background: color-mix(in srgb, var(--ld-acc) 88%, black);
+  color: color-mix(in srgb, var(--ld-acc) 16%, white);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ld-acc) 48%, transparent),
+    color-mix(in srgb, var(--ld-acc) 35%, transparent)
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ld-acc) 38%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--ld-acc) 52%, transparent);
 }
 .ld-rb {
   display: grid;
@@ -621,8 +630,15 @@
   border-radius: 50%;
 }
 .ld-rb-acc {
-  color: #06281f;
-  background: color-mix(in srgb, var(--ld-acc) 88%, black);
+  color: color-mix(in srgb, var(--ld-acc) 16%, white);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ld-acc) 48%, transparent),
+    color-mix(in srgb, var(--ld-acc) 35%, transparent)
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ld-acc) 38%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--ld-acc) 52%, transparent);
 }
 .ld-rb-leave {
   color: var(--ts-danger);
@@ -1413,8 +1429,7 @@
   font-weight: 600;
   letter-spacing: -0.035em;
   line-height: 1.05;
-  color: var(--ld-acc);
-  text-shadow: 0 0 28px color-mix(in srgb, var(--ld-acc) 35%, transparent);
+  color: color-mix(in srgb, var(--ld-acc) 45%, white);
 }
 .ld-edge h3 {
   margin-top: 18px;

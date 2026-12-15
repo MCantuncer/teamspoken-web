@@ -15,7 +15,7 @@ import { type Meeting, useMeetingMutations, useWeekMeetings } from './api'
 import { MeetingDetails, whenLine } from './MeetingDetails'
 import { MeetingDialog, type MeetingDraft, newMeetingDraft } from './MeetingDialog'
 import { meetingStates, myAnswer, startsIn, WeekGrid } from './WeekGrid'
-import { addDays, isoWeek, sameDate, startOfWeek, timeValue } from './week'
+import { addDays, isoWeek, nextSlot, sameDate, startOfWeek, timeValue } from './week'
 
 /** The clock, to the minute: what is live, next and past moves on its own. */
 function useNow() {
@@ -199,6 +199,11 @@ export function CalendarScreen({ channel }: { channel: MyChannel }) {
       members={members}
       canChange={canChange(selected)}
       onEdit={() => openEdit(selected)}
+      onMeetAgain={() => {
+        setDraft({ start: nextSlot(new Date()), again: selected })
+        void dialog.open()
+      }}
+      channel={channel}
       onCancel={() => void askCancel(selected)}
       onClose={() => setSelectedId(null)}
     />
@@ -299,7 +304,7 @@ function WeekList({
     .filter((each) => each.items.length)
   if (!days.length) return <ToolEmpty title="No meetings this week" body="Press New meeting to plan one." />
   return (
-    <div className="-mx-3 mt-4 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3">
+    <div className="-mx-3 mt-4 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto scroll-py-2 px-3 pb-2">
       {days.map(({ day, items }) => (
         <section key={day.toISOString()} className="flex flex-col gap-1">
           <h2 className={`text-[13px] ${sameDate(day, now) ? 'text-(--ts-accent)' : 'text-(--ts-text-3)'}`}>

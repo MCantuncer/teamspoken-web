@@ -16,7 +16,8 @@ import type { Meeting, MeetingInput } from './api'
 import { atTime, dateValue, fromDateValue, nextSlot, timeValue } from './week'
 
 /** What the form starts from: a meeting to change, or a start time for a new one. */
-export type MeetingDraft = { meeting: Meeting } | { start: Date }
+/** Editing a meeting, or a new one: from a time, or again (`again`: same title, people, length). */
+export type MeetingDraft = { meeting: Meeting } | { start: Date; again?: Meeting }
 
 type Props = {
   controller: DialogController
@@ -66,12 +67,15 @@ function MeetingForm({
       return { title: draft.meeting.title, day: dateValue(start), start, end, invited: draft.meeting.invited }
     }
     const start = draft.start
+    const again = draft.again
+    const length = again ? new Date(again.endsAt).getTime() - new Date(again.startsAt).getTime() : 30 * 60_000
     return {
-      title: '',
+      title: again?.title ?? '',
       day: dateValue(start),
       start,
-      end: new Date(start.getTime() + 30 * 60_000),
-      invited: [],
+      end: new Date(start.getTime() + length),
+      // Everyone who was in it, me aside (I make the new one).
+      invited: again ? [again.ownerId, ...again.invited].filter((id) => id !== meId) : [],
     }
   })()
   const [title, setTitle] = useState(initial.title)

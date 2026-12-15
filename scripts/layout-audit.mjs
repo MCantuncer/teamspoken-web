@@ -15,7 +15,7 @@ import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { focusRingProblem, headerLines, measurePage } from './audit/measure.mjs'
-import { seed } from './audit/seed.mjs'
+import { seed, voiceEvent } from './audit/seed.mjs'
 import { startStack } from './audit/stack.mjs'
 
 function loadPlaywright() {
@@ -199,7 +199,8 @@ async function audit(
     const rows = await page.locator(selector).all()
     for (const row of rows) {
       if (!(await row.isVisible())) continue
-      await row.hover()
+      // Near the top left: overlapping calendar cards cover the middle of the ones under them.
+      await row.hover({ position: { x: 8, y: 8 } })
       await sleep(180)
       const handle = await row.elementHandle()
       await handle.evaluate((el) => el.setAttribute('data-audit-hovered', ''))
@@ -277,8 +278,8 @@ async function audit(
           const box = el.getBoundingClientRect()
           if (!box.width || !box.height || el.closest('[inert], [aria-hidden=true], [data-glass-toast]'))
             continue
-          // Scrolled wholly out of its scroller (a week's early meetings): nobody sees its ring there,
-          // and focusing it from the keyboard scrolls it into sight first.
+          // Scrolled wholly or partly out of its scroller (a week's early meetings, the last of a
+          // long list): focusing it from the keyboard scrolls it into sight first, ring and all.
           const scroller = (() => {
             for (let node = el.parentElement; node; node = node.parentElement) {
               const s = getComputedStyle(node)
@@ -288,7 +289,7 @@ async function audit(
           })()
           if (scroller) {
             const view = scroller.getBoundingClientRect()
-            if (box.bottom <= view.top || box.top >= view.bottom) continue
+            if (box.top < view.top - 0.5 || box.bottom > view.bottom + 0.5) continue
           }
           el.focus({ preventScroll: true })
           if (document.activeElement !== el || !el.matches(':focus-visible')) continue
@@ -532,6 +533,7 @@ async function main() {
       })
     }
     await alex.post(`/invites/${data.weekendCode}/accept`)
+    let standupId = ''
     // Alex in Weekend crew's meetings now: asked to Warm-up games and Check-in (no answer yet),
     // going to Map vote, and the owner of Stream setup, which Leo declined with a reason.
     {
@@ -561,6 +563,38 @@ async function main() {
       })
       await maya.put(`/meetings/${setup.id}/answer`, { answer: 'maybe' })
       await data.bart.put(`/meetings/${setup.id}/answer`, { answer: 'going' })
+      // Alex's Standup, live now: Maya has not come, Leo declined with a reason, Bart (not invited)
+      // will knock.
+      const { meeting: standup } = await alex.post(`/channels/${weekend}/meetings`, {
+        title: 'Standup',
+        startsAt: new Date(Date.now() - 2 * 60_000).toISOString(),
+        endsAt: new Date(Date.now() + 28 * 60_000).toISOString(),
+        invited: [maya.user.id, data.leo.user.id],
+      })
+      await data.leo.put(`/meetings/${standup.id}/answer`, {
+        answer: 'declined',
+        reason: 'At the dentist until 11.',
+      })
+      standupId = standup.id
+      // Alex's Retro, ended early: Alex and Maya came (Leo did not) and left notes in its chat.
+      const { meeting: retro } = await alex.post(`/channels/${weekend}/meetings`, {
+        title: 'Retro',
+        startsAt: new Date(Date.now() - 50 * 60_000).toISOString(),
+        endsAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+        invited: [maya.user.id, data.leo.user.id],
+      })
+      const { rooms: withRetro } = await alex.get(`/channels/${weekend}/rooms`)
+      const retroRoom = withRetro.find((room) => room.meeting?.id === retro.id)
+      const voice = (event, who) => voiceEvent(stack.api, stack.webhook, event, retroRoom.id, who.user.id)
+      await voice('participant_joined', alex)
+      await voice('participant_joined', maya)
+      await maya.post(`/rooms/${retroRoom.id}/messages`, {
+        body: 'Notes: keep the bracket draw on Friday, move warm-ups to 19:00.',
+      })
+      await alex.post(`/rooms/${retroRoom.id}/messages`, { body: 'Agreed. I will update the calendar.' })
+      await voice('participant_left', maya)
+      await voice('participant_left', alex)
+      await alex.post(`/meetings/${retro.id}/end`)
     }
 
     for (const viewport of viewports) {
@@ -1119,6 +1153,52 @@ async function main() {
             },
           })
         }
+        // Pressed: Ask to join, then the words while waiting.
+        await screen('meeting room (asked to join)', viewport, {
+          who: alex,
+          path: roomPath(weekend, meetingRoom('Bracket draw')),
+          check: { headers },
+          shot: phone ? undefined : 'meeting-asked.png',
+          setup: async (page) => {
+            await page.getByRole('button', { name: /Ask (to join|again)/ }).click()
+            await page.getByText(/to let you in/).waitFor({ timeout: 5000 })
+            await settle(page, 300)
+          },
+        })
+        // Alex's own Standup: who has not come (Leo's decline opened for its reason), and Bart
+        // knocking, with Alex's card to answer.
+        const standup = meetingRoom('Standup')
+        if (!standup) throw new Error('No room for the meeting Standup')
+        if (!phone)
+          await screen('meeting room (who has not come)', viewport, {
+            who: alex,
+            path: roomPath(weekend, standup),
+            check: { headers },
+            shot: 'meeting-absent.png',
+            setup: async (page) => {
+              await page.locator('[data-meeting-absent]').getByRole('button', { name: /Leo/ }).click()
+              await page.getByText('At the dentist').waitFor({ timeout: 5000 })
+              await settle(page, 300)
+            },
+          })
+        await screen('meeting room (someone asks to join)', viewport, {
+          who: alex,
+          path: roomPath(weekend, standup),
+          check: { headers },
+          shot: phone ? 'meeting-knock-phone.png' : 'meeting-knock.png',
+          setup: async (page) => {
+            await page.locator('[data-room-stage]').first().waitFor({ timeout: 5000 })
+            await settle(page, 500)
+            // A knock left from the last size is cleared first: a second one would be taken quietly.
+            await alex
+              .put(`/meetings/${standupId}/knocks/${data.bart.user.id}`, { letIn: false })
+              .catch(() => {})
+            await data.bart.post(`/meetings/${standupId}/knock`)
+            await page.locator('[data-knock]').waitFor({ timeout: 5000 })
+            await settle(page, 400)
+            return '[data-knock]'
+          },
+        })
       }
       if (!phone) {
         await screen('calendar meeting picked', viewport, {
@@ -1127,7 +1207,10 @@ async function main() {
           check: { headers },
           shot: 'calendar-meeting.png',
           setup: async (page) => {
-            await page.locator('[data-meeting][data-state=live]').first().click()
+            await page
+              .locator('[data-meeting][data-state=live]')
+              .first()
+              .click({ position: { x: 8, y: 8 } })
             await page.locator('[data-panel=meeting]').waitFor({ timeout: 5000 })
             await settle(page, 300)
           },
@@ -1153,6 +1236,30 @@ async function main() {
             await page.getByRole('button', { name: /^Check-in/ }).click()
             await page.locator('[data-panel=meeting]').getByRole('button', { name: 'Decline' }).click()
             await page.getByRole('textbox', { name: 'Reason (optional)' }).fill('Away that morning.')
+            await settle(page, 300)
+          },
+        })
+        // After a meeting: how it ran, then its chat, kept to read.
+        await screen('calendar after a meeting', viewport, {
+          who: alex,
+          path: calendarPath,
+          check: { headers },
+          shot: 'calendar-after.png',
+          setup: async (page) => {
+            await page.getByRole('button', { name: /^Retro/ }).click({ position: { x: 8, y: 8 } })
+            await page.locator('[data-meeting-after]').waitFor({ timeout: 5000 })
+            await settle(page, 300)
+          },
+        })
+        await screen('calendar meeting chat kept', viewport, {
+          who: alex,
+          path: calendarPath,
+          check: { headers },
+          shot: 'calendar-after-chat.png',
+          setup: async (page) => {
+            await page.getByRole('button', { name: /^Retro/ }).click({ position: { x: 8, y: 8 } })
+            await page.getByRole('button', { name: 'Read the chat' }).click()
+            await page.getByText('Agreed. I will update').waitFor({ timeout: 5000 })
             await settle(page, 300)
           },
         })

@@ -6,6 +6,8 @@ import type { Account, MyChannel } from '@/api/types'
 import { createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { useAlerts } from '@/features/alerts/useAlerts'
+import { KnockCards } from '@/features/calendar/KnockCards'
+import { MeetingEndAsk } from '@/features/calendar/MeetingEndAsk'
 import { useMeetingReminders } from '@/features/calendar/meetingRoom'
 import { RoomSidebar } from '@/features/channel/RoomSidebar'
 import { ChatWindowHost } from '@/features/chat/ChatWindowHost'
@@ -135,6 +137,7 @@ export function AppShell() {
         >
           <ThemeMotif motif={motif} />
           <Outlet />
+          <KnockCards />
           {navOpen && <NavigationSheet channelId={channelId} onClose={() => setNavOpen(false)} />}
         </div>
       ) : (
@@ -151,6 +154,7 @@ export function AppShell() {
           )}
           <ChannelDock currentId={channelId} />
           <Outlet />
+          <KnockCards />
         </div>
       )}
       <SettingsDialog controller={settings} />
@@ -158,6 +162,7 @@ export function AppShell() {
       <QuickSwitcher controller={switcher} />
       <AddChannelDialog controller={addChannel} />
       <ChatWindowHost />
+      <MeetingEndAsk />
     </ShellContext.Provider>
   )
 }

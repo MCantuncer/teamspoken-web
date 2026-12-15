@@ -132,6 +132,8 @@ export type RoomMeeting = {
   endsAt: string
   /** The owner first, then the invited people: who may enter. */
   guests: string[]
+  /** What the invited answered (missing: not yet; older servers send none). */
+  answers?: Record<string, 'going' | 'maybe' | 'declined'>
 }
 
 export type Message = {

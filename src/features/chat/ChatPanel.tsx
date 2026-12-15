@@ -65,13 +65,22 @@ export function ChatBody({ channel, room }: { channel: MyChannel; room: Room }) 
 }
 
 /** The chat itself: here, or in its own window. */
-export function ChatContents({ channel, room }: { channel: MyChannel; room: Room }) {
+export function ChatContents({
+  channel,
+  room,
+  closed = false,
+}: {
+  channel: MyChannel
+  room: Room
+  /** A meeting that has ended: its chat is kept to read, not to add to. */
+  closed?: boolean
+}) {
   const members = useMemberMap(channel.id)
   const me = useMe().data
   const meId = me?.id
   const onHold = me?.account?.onHold === true
   const timedOutUntil = (meId && members.get(meId)?.timedOutUntil) || null
-  const canWrite = !onHold && !timedOutUntil && (room.chatEnabled || canModerate(channel.role))
+  const canWrite = !closed && !onHold && !timedOutUntil && (room.chatEnabled || canModerate(channel.role))
   const features = useFeatures().data
   const [dropping, setDropping] = useState(false)
   /** The message being answered or edited, for the room it is in: another room starts clean. */
@@ -119,7 +128,11 @@ export function ChatContents({ channel, room }: { channel: MyChannel; room: Room
         onEdit={(message) => setDraft({ roomId: room.id, draft: { edit: message } })}
       />
       <TypingLine roomId={room.id} members={members} />
-      {onHold ? (
+      {closed ? (
+        <p className="shrink-0 pt-3 text-center text-[13px] leading-5 text-(--ts-text-3)">
+          The meeting has ended. Its chat is kept here.
+        </p>
+      ) : onHold ? (
         <LockedNotice onHold />
       ) : timedOutUntil ? (
         <LockedNotice until={timedOutUntil} />

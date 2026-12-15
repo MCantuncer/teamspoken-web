@@ -17,6 +17,13 @@ export type Meeting = {
   endsAt: string
   invited: string[]
   answers: Record<string, Answer>
+  /** Its one-time room once it has had one: where its chat stays after it ends. */
+  room: { id: string; closed: boolean } | null
+  /** Who joined its call, first join first. */
+  came: string[]
+  /** The first join of its call, and when its room closed. */
+  startedAt: string | null
+  endedAt: string | null
   createdAt: string
   updatedAt: string
 }
@@ -27,9 +34,21 @@ export type MeetingEvent =
   | { type: 'meeting.created'; data: Meeting }
   | { type: 'meeting.updated'; data: Meeting }
   | { type: 'meeting.deleted'; data: { id: string; channelId: string } }
+  | { type: 'meeting.knocked'; data: MeetingKnock }
+  | { type: 'meeting.knockAnswered'; data: MeetingKnock & { letIn: boolean; by: string } }
+
+/** Someone not invited asking to join a meeting's room. */
+export type MeetingKnock = { meetingId: string; channelId: string; roomId: string; userId: string }
 
 /** A server one release behind sends no answers: they read as none. */
-const whole = (meeting: Meeting): Meeting => ({ ...meeting, answers: meeting.answers ?? {} })
+const whole = (meeting: Meeting): Meeting => ({
+  ...meeting,
+  answers: meeting.answers ?? {},
+  room: meeting.room ?? null,
+  came: meeting.came ?? [],
+  startedAt: meeting.startedAt ?? null,
+  endedAt: meeting.endedAt ?? null,
+})
 
 export const calendarApi = {
   meetings: async (channelId: string, from: Date, to: Date) =>
@@ -61,6 +80,16 @@ export const calendarApi = {
         })
       ).meeting,
     ),
+  end: async (id: string) =>
+    whole((await request<{ meeting: Meeting }>('POST', `/meetings/${encodeURIComponent(id)}/end`)).meeting),
+  knock: async (id: string) => {
+    await request('POST', `/meetings/${encodeURIComponent(id)}/knock`)
+  },
+  answerKnock: async (id: string, userId: string, letIn: boolean) => {
+    await request('PUT', `/meetings/${encodeURIComponent(id)}/knocks/${encodeURIComponent(userId)}`, {
+      letIn,
+    })
+  },
   reasons: async (id: string) =>
     (
       await request<{ reasons: { userId: string; reason: string }[] }>(
@@ -104,7 +133,10 @@ function place(client: QueryClient, channelId: string, meeting: Meeting | null, 
   }
 }
 
-export function applyMeetingEvent(client: QueryClient, event: MeetingEvent) {
+export function applyMeetingEvent(
+  client: QueryClient,
+  event: Extract<MeetingEvent, { type: 'meeting.created' | 'meeting.updated' | 'meeting.deleted' }>,
+) {
   if (event.type === 'meeting.deleted') place(client, event.data.channelId, null, event.data.id)
   else {
     place(client, event.data.channelId, whole(event.data))

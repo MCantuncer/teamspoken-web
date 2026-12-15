@@ -1,10 +1,18 @@
-import { Cancel01Icon, Delete02Icon, EyeIcon, PencilEdit02Icon } from '@hugeicons/core-free-icons'
+import {
+  ArrowLeft01Icon,
+  Cancel01Icon,
+  Delete02Icon,
+  EyeIcon,
+  PencilEdit02Icon,
+} from '@hugeicons/core-free-icons'
 import { useId, useState } from 'react'
-import type { Member } from '@/api/types'
+import type { Member, MyChannel, Room } from '@/api/types'
+import { listButton } from '@/components/Dialog'
 import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
 import { type MenuAction, MoreMenu } from '@/components/Menu'
 import { Panel } from '@/components/Panel'
+import { ChatContents } from '@/features/chat/ChatPanel'
 import { type Answer, type Meeting, useDeclineReasons } from './api'
 import { duration } from './MeetingDialog'
 import { type MeetingState, myAnswer, startsIn } from './WeekGrid'
@@ -58,6 +66,9 @@ type Props = {
   members: Map<string, Member>
   canChange: boolean
   onEdit: () => void
+  /** A new meeting with the same title, people and length, at the next free quarter hour. */
+  onMeetAgain: () => void
+  channel: MyChannel
   onCancel: () => void
   onClose: () => void
 }
@@ -73,9 +84,12 @@ export function MeetingDetails({
   members,
   canChange,
   onEdit,
+  onMeetAgain,
+  channel,
   onCancel,
   onClose,
 }: Props) {
+  const [reading, setReading] = useState(false)
   const mine = myAnswer(meeting, meId)
   const isOwner = meeting.ownerId === meId
   const anyDeclined = meeting.invited.some((id) => meeting.answers[id] === 'declined')
@@ -90,7 +104,9 @@ export function MeetingDetails({
   const minutes = Math.round(
     (new Date(meeting.endsAt).getTime() - new Date(meeting.startsAt).getTime()) / 60_000,
   )
-  const actions: MenuAction[] = canChange
+  // An ended meeting is history: it is no longer edited or cancelled (that would take its chat).
+  const changeable = canChange && !meeting.endedAt
+  const actions: MenuAction[] = changeable
     ? [{ label: 'Cancel meeting', icon: Delete02Icon, onSelect: onCancel }]
     : []
   return (
@@ -103,7 +119,7 @@ export function MeetingDetails({
           <span className="truncate">{status.text}</span>
         </span>
         <span className="-mr-3 flex items-center">
-          {canChange && (
+          {changeable && (
             <button
               type="button"
               aria-label="Edit meeting"
@@ -114,7 +130,7 @@ export function MeetingDetails({
               <Icon icon={PencilEdit02Icon} />
             </button>
           )}
-          <MoreMenu label="Meeting options" actions={actions} />
+          {actions.length > 0 && <MoreMenu label="Meeting options" actions={actions} />}
           <button
             type="button"
             aria-label="Close meeting"
@@ -126,46 +142,144 @@ export function MeetingDetails({
           </button>
         </span>
       </header>
-      <div className="-mx-3 mt-2 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-3 [scrollbar-width:thin]">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-[22px] leading-7 font-semibold tracking-[-0.01em] text-pretty break-words text-(--ts-text)">
-            {meeting.title}
-          </h2>
-          <p className="text-[13px] leading-5 text-(--ts-text-2)">{whenLine(meeting)}</p>
-          <p className="text-[13px] leading-5 text-(--ts-text-3)">{duration(minutes)}</p>
+      {reading && meeting.room ? (
+        <MeetingChat meeting={meeting} channel={channel} onBack={() => setReading(false)} />
+      ) : (
+        <div className="-mx-3 mt-2 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-3 [scrollbar-width:thin]">
+          <div className="flex flex-col gap-1">
+            <h2 className="text-[22px] leading-7 font-semibold tracking-[-0.01em] text-pretty break-words text-(--ts-text)">
+              {meeting.title}
+            </h2>
+            <p className="text-[13px] leading-5 text-(--ts-text-2)">{whenLine(meeting)}</p>
+            <p className="text-[13px] leading-5 text-(--ts-text-3)">{duration(minutes)}</p>
+          </div>
+          {meeting.endedAt && (
+            <AfterMeeting meeting={meeting} onRead={() => setReading(true)} onMeetAgain={onMeetAgain} />
+          )}
+          {mine && state !== 'past' && !meeting.endedAt && (
+            <AnswerBox
+              key={meeting.id}
+              mine={mine}
+              ownerName={owner?.nickname ?? 'the owner'}
+              onAnswer={onAnswer}
+            />
+          )}
+          <section className="flex flex-col gap-2" aria-label="People">
+            <span className="flex items-baseline justify-between text-[13px]">
+              <span className="text-(--ts-text-2)">People</span>
+              <span className="text-(--ts-text-3) tabular-nums">
+                {meeting.endedAt ? null : answerSummary(meeting)}
+              </span>
+            </span>
+            <ul className="flex flex-col">
+              <PersonRow userId={meeting.ownerId} name={owner?.nickname ?? 'Someone who left'} note="Owner" />
+              {meeting.invited.map((userId) => (
+                <PersonRow
+                  key={userId}
+                  userId={userId}
+                  name={members.get(userId)?.nickname ?? 'Someone'}
+                  answer={
+                    meeting.endedAt
+                      ? meeting.came.includes(userId)
+                        ? 'came'
+                        : 'away'
+                      : (meeting.answers[userId] ?? 'none')
+                  }
+                  reason={reasons.get(userId)}
+                />
+              ))}
+            </ul>
+          </section>
         </div>
-        {mine && state !== 'past' && (
-          <AnswerBox
-            key={meeting.id}
-            mine={mine}
-            ownerName={owner?.nickname ?? 'the owner'}
-            onAnswer={onAnswer}
-          />
-        )}
-        <section className="flex flex-col gap-2" aria-label="People">
-          <span className="flex items-baseline justify-between text-[13px]">
-            <span className="text-(--ts-text-2)">People</span>
-            <span className="text-(--ts-text-3) tabular-nums">{answerSummary(meeting)}</span>
-          </span>
-          <ul className="flex flex-col">
-            <PersonRow userId={meeting.ownerId} name={owner?.nickname ?? 'Someone who left'} note="Owner" />
-            {meeting.invited.map((userId) => (
-              <PersonRow
-                key={userId}
-                userId={userId}
-                name={members.get(userId)?.nickname ?? 'Someone'}
-                answer={meeting.answers[userId] ?? 'none'}
-                reason={reasons.get(userId)}
-              />
-            ))}
-          </ul>
-        </section>
-      </div>
+      )}
     </Panel>
   )
 }
 
-const ANSWER_NOTE: Record<Answer | 'none', { text: string; className: string }> = {
+/** How it really went: how long it ran, who came, and its chat, kept. */
+function AfterMeeting({
+  meeting,
+  onRead,
+  onMeetAgain,
+}: {
+  meeting: Meeting
+  onRead: () => void
+  onMeetAgain: () => void
+}) {
+  const people = 1 + meeting.invited.length
+  const came = meeting.came.filter((id) => id === meeting.ownerId || meeting.invited.includes(id)).length
+  const ran =
+    meeting.startedAt && meeting.endedAt
+      ? Math.max(
+          1,
+          Math.round((new Date(meeting.endedAt).getTime() - new Date(meeting.startedAt).getTime()) / 60_000),
+        )
+      : null
+  return (
+    <section aria-label="After the meeting" data-meeting-after className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <span className="text-[13px] text-(--ts-text-2)">After the meeting</span>
+        <p className="text-[15px] leading-5 text-(--ts-text)">
+          {ran === null ? 'Nobody joined the call' : `Ran ${duration(ran)} · ${came} of ${people} came`}
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {meeting.room && (
+          <button type="button" className={listButton} onClick={onRead}>
+            Read the chat
+          </button>
+        )}
+        <button type="button" className={listButton} onClick={onMeetAgain}>
+          Meet again
+        </button>
+      </div>
+    </section>
+  )
+}
+
+/** The ended meeting's chat, kept to read, in place of its details. */
+function MeetingChat({
+  meeting,
+  channel,
+  onBack,
+}: {
+  meeting: Meeting
+  channel: MyChannel
+  onBack: () => void
+}) {
+  if (!meeting.room) return null
+  const room: Room = {
+    id: meeting.room.id,
+    channelId: meeting.channelId,
+    name: meeting.title,
+    position: 0,
+    // As it was: a room with a call, whose chat stays after the call ends.
+    chatEnabled: true,
+    voiceEnabled: true,
+    createdAt: meeting.startsAt,
+    voice: [],
+    meeting: null,
+  }
+  return (
+    <div className="mt-2 flex min-h-0 flex-1 flex-col" data-meeting-chat>
+      <button
+        type="button"
+        onClick={onBack}
+        className="-ml-2 flex h-10 shrink-0 cursor-pointer items-center gap-1 self-start rounded-lg px-2 text-[13px] text-(--ts-text-2) outline-none hover:text-(--ts-text) focus-visible:ring-2 focus-visible:ring-(--ts-accent)"
+      >
+        <Icon icon={ArrowLeft01Icon} size={14} />
+        Details
+      </button>
+      <ChatContents channel={channel} room={room} closed />
+    </div>
+  )
+}
+
+type Note = Answer | 'none' | 'came' | 'away'
+
+const ANSWER_NOTE: Record<Note, { text: string; className: string }> = {
+  came: { text: 'Came', className: 'text-(--ts-text-2)' },
+  away: { text: 'Didn’t come', className: 'text-(--ts-text-3)' },
   going: { text: 'Going', className: 'text-(--ts-text-2)' },
   maybe: { text: 'Maybe', className: 'text-(--ts-text-2)' },
   declined: { text: 'Declined', className: 'text-[#f5c26b]' },
@@ -182,7 +296,7 @@ function PersonRow({
   userId: string
   name: string
   note?: string
-  answer?: Answer | 'none'
+  answer?: Note
   /** Why they declined: shown to the meeting's owner only. */
   reason?: string | undefined
 }) {
@@ -190,7 +304,7 @@ function PersonRow({
   return (
     <li className="flex flex-col">
       <span className="flex h-10 items-center gap-3">
-        <span className={answer === 'declined' || answer === 'none' ? 'opacity-60' : ''}>
+        <span className={answer === 'declined' || answer === 'none' || answer === 'away' ? 'opacity-60' : ''}>
           <Face userId={userId} name={name} size={24} />
         </span>
         <span className="min-w-0 flex-1 truncate text-[15px] text-(--ts-text)">{name}</span>
