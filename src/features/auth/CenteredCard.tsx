@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { colorWash } from '@/lib/wash'
+import { colorWash, type Wash } from '@/lib/wash'
 
 type Props = {
   title: ReactNode
@@ -8,24 +8,38 @@ type Props = {
   lead?: ReactNode
   /** A channel's colour: the canvas behind the panel takes its light. */
   color?: string
+  /** The canvas's light, as it is now; crossfades when it changes. Wins over `color`. */
+  wash?: Wash
+  /** Beside the panel on wide screens, above it on narrow ones: the login page's room. */
+  beside?: ReactNode
   children?: ReactNode
 }
 
 /** One plain panel in the middle of the canvas, for screens with one task. */
-export function CenteredCard({ title, description, lead, color, children }: Props) {
-  const wash = color ? colorWash(color) : null
+export function CenteredCard({ title, description, lead, color, wash: light, beside, children }: Props) {
+  const wash = light ?? (color ? colorWash(color) : null)
   const style =
     wash && ({ '--ts-wash-l': wash.left, '--ts-wash-r': wash.right, '--ts-wash-y': '50%' } as CSSProperties)
+  const panel = (
+    <section className="ts-panel flex w-full max-w-[380px] flex-col gap-4 rounded-[14px] p-6">
+      {lead}
+      <div className="flex flex-col gap-1">
+        <h1 className="text-[20px] leading-7 font-medium">{title}</h1>
+        {description && <p className="text-[13px] leading-5 text-(--ts-text-2)">{description}</p>}
+      </div>
+      {children}
+    </section>
+  )
   return (
     <main className="ts grid place-items-center overflow-y-auto p-4" style={style ?? undefined}>
-      <section className="ts-panel flex w-full max-w-[380px] flex-col gap-4 rounded-[14px] p-6">
-        {lead}
-        <div className="flex flex-col gap-1">
-          <h1 className="text-[20px] leading-7 font-medium">{title}</h1>
-          {description && <p className="text-[13px] leading-5 text-(--ts-text-2)">{description}</p>}
+      {beside ? (
+        <div className="flex w-full flex-col items-center gap-4 min-[960px]:w-auto min-[960px]:flex-row min-[960px]:gap-16">
+          {beside}
+          {panel}
         </div>
-        {children}
-      </section>
+      ) : (
+        panel
+      )}
     </main>
   )
 }

@@ -1,0 +1,343 @@
+/* The login page's room: a quiet window into Speik beside the form (LoginScene.tsx). */
+
+.ls {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: none;
+  width: 460px;
+  max-width: 100%;
+  margin: 0;
+}
+
+.ls-win {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 14px 10px;
+  border-radius: 18px;
+  background: rgb(19 19 22 / 0.62);
+  border: 1px solid var(--ts-line);
+  border-top-color: var(--ts-line-lit);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.03),
+    0 1px 2px rgb(0 0 0 / 0.35),
+    0 24px 60px -24px rgb(0 0 0 / 0.6);
+  user-select: none;
+}
+
+/* The room's row: speaker, name, and who is in it or Live. */
+.ls-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  padding: 0 2px;
+  color: var(--ts-text-2);
+  font-size: 13px;
+}
+.ls-head b {
+  color: var(--ts-text);
+  font-weight: 500;
+}
+.ls-state {
+  display: grid;
+  margin-left: auto;
+  justify-items: end;
+}
+.ls-state > * {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  transition: opacity 400ms var(--ts-ease);
+}
+.ls-state > .ls-on {
+  opacity: 1;
+}
+.ls-live {
+  color: var(--ts-accent);
+  font-weight: 500;
+}
+.ls-count {
+  color: var(--ts-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The stage: the room's people, until a screen goes live over them. */
+.ls-stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 0.02);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.04);
+}
+.ls-people {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    opacity 500ms var(--ts-ease),
+    transform 600ms var(--ts-ease);
+}
+.ls-streaming .ls-people {
+  opacity: 0;
+  transform: scale(0.96);
+}
+
+/* A person opens their own space as they join and closes it as they leave. */
+.ls-person {
+  display: grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-columns 520ms var(--ts-ease),
+    opacity 360ms var(--ts-ease);
+}
+.ls-person.ls-in {
+  grid-template-columns: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-columns 520ms var(--ts-ease),
+    opacity 420ms var(--ts-ease) 160ms;
+}
+.ls-person-in {
+  min-width: 0;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+}
+.ls-person:not(.ls-in) .ls-person-in {
+  overflow: hidden;
+}
+.ls-name {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ts-text-2);
+}
+
+/* The speaking ring breathes as a voice would, instead of following a microphone. */
+.ls .ts-ring {
+  animation: ls-voice 1.1s ease-in-out infinite alternate;
+}
+@keyframes ls-voice {
+  from {
+    opacity: 0.6;
+    transform: scale(1.01);
+    box-shadow: 0 0 2px 0 var(--ts-accent-glow);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.05);
+    box-shadow: 0 0 9px 1px var(--ts-accent-glow);
+  }
+}
+
+/* The shared screen: it fades in over the stage and lights the canvas behind the page. */
+.ls-screen {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: scale(1.015);
+  transition:
+    opacity 700ms var(--ts-ease),
+    transform 900ms var(--ts-ease);
+}
+.ls-streaming .ls-screen {
+  opacity: 1;
+  transform: none;
+}
+.ls-screen img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ls-chip {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #fff;
+  background: rgb(10 10 12 / 0.55);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.ls-chip-who {
+  left: 8px;
+  bottom: 8px;
+}
+.ls-chip-q {
+  right: 8px;
+  top: 8px;
+  font-family: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+.ls-faces {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 9px;
+  background: rgb(10 10 12 / 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.ls-faces .ts-ring {
+  inset: -2px;
+  border-width: 1.5px;
+  border-radius: calc(var(--ts-tile, 22px) * 0.22 + 2px);
+}
+
+/* Maya's pen: drawn around the lighthouse, then it fades on its own. */
+.ls-pen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.ls-pen path {
+  fill: none;
+  stroke: var(--ts-accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition: opacity 700ms var(--ts-ease);
+}
+.ls-pen.ls-on path {
+  opacity: 1;
+  stroke-dashoffset: 0;
+  transition:
+    stroke-dashoffset 1.1s cubic-bezier(0.45, 0, 0.25, 1) 500ms,
+    opacity 0s;
+}
+
+/* The chat: three lines; a new one opens at the bottom and the rest move up. */
+.ls-chat {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 84px;
+  margin: 0;
+  padding: 0 2px;
+  list-style: none;
+  overflow: hidden;
+  mask-image: linear-gradient(180deg, transparent 0, #000 22px);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 22px);
+}
+.ls-line {
+  display: grid;
+  grid-template-rows: 1fr;
+  flex: none;
+  animation: ls-open 420ms var(--ts-ease) both;
+}
+@keyframes ls-open {
+  from {
+    grid-template-rows: 0fr;
+  }
+}
+.ls-line-in {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+  overflow: hidden;
+  height: 28px;
+  font-size: 13px;
+  white-space: nowrap;
+  animation: ls-rise 420ms var(--ts-ease) 80ms both;
+}
+@keyframes ls-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.ls-line b {
+  font-weight: 500;
+}
+.ls-line-in > span:last-child {
+  color: var(--ts-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ls-typing {
+  height: 16px;
+  margin: -6px 0 0;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ts-text-3);
+  opacity: 0;
+  transition: opacity 240ms var(--ts-ease);
+}
+.ls-typing.ls-on {
+  opacity: 1;
+}
+
+.ls-caption {
+  padding: 0 4px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ts-text-3);
+}
+
+/* Phones: the stage and its latest line only, above the form. */
+@media (max-width: 959px) {
+  .ls {
+    width: 100%;
+    max-width: 380px;
+    gap: 0;
+  }
+  .ls-win {
+    gap: 10px;
+    padding: 10px;
+    border-radius: 14px;
+  }
+  .ls-stage {
+    aspect-ratio: 2 / 1;
+    border-radius: 9px;
+  }
+  .ls-person-in {
+    padding: 0 6px;
+  }
+  .ls-chat {
+    height: 28px;
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+  .ls-typing,
+  .ls-caption {
+    display: none;
+  }
+}
+
+/* Reduced motion: LoginScene holds one still frame, so only the loops need stopping. */
+@media (prefers-reduced-motion: reduce) {
+  .ls .ts-ring,
+  .ls .ls-line,
+  .ls .ls-line-in {
+    animation: none;
+  }
+}

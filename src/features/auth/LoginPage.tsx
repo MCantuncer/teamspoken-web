@@ -6,8 +6,10 @@ import { api } from '@/api/endpoints'
 import { keys, useMe } from '@/api/queries'
 import { fieldClass } from '@/components/Dialog'
 import { GlassButton } from '@/components/liquid-glass'
+import type { Wash } from '@/lib/wash'
 import { CenteredCard, FormProblem, inlineLink, primaryButton, textAction } from './CenteredCard'
 import { describeAuthError } from './errors'
+import { LoginScene } from './LoginScene'
 import { PasswordInput } from './PasswordInput'
 
 /** Where to go after logging in: a path of this app from `?next=`, never another site. */
@@ -23,6 +25,7 @@ export function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [missing, setMissing] = useState<'email' | 'password' | null>(null)
+  const [light, setLight] = useState<Wash | undefined>(undefined)
 
   const login = useMutation({
     mutationFn: () => api.login(email.trim(), password),
@@ -61,7 +64,12 @@ export function LoginPage() {
   const forgot = `/forgot-password${email.trim() ? `?email=${encodeURIComponent(email.trim())}` : ''}`
 
   return (
-    <CenteredCard title="Log in to Speik" description="Use the email and password you joined with.">
+    <CenteredCard
+      title="Log in to Speik"
+      description="Use the email and password you joined with."
+      wash={light}
+      beside={<LoginScene onLight={setLight} />}
+    >
       <form className="flex flex-col gap-3" noValidate onSubmit={submit}>
         <label htmlFor="login-email" className="sr-only">
           Email
