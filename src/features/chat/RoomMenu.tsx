@@ -31,7 +31,8 @@ export function RoomMenu({
   const [rename] = useState(() => createDialogController())
   const [confirmDelete] = useState(() => createConfirm())
   const [confirmVoiceOff] = useState(() => createConfirm())
-  if (!canManage(channel.role)) return null
+  // A meeting's room follows its meeting: it is changed from the Calendar.
+  if (!canManage(channel.role) || room.meeting) return null
   const voice = hasVoice(room)
 
   /** Chat only ends the room's call, so with people in it that is asked first. */

@@ -6,6 +6,7 @@ import type { Account, MyChannel } from '@/api/types'
 import { createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { useAlerts } from '@/features/alerts/useAlerts'
+import { useMeetingReminders } from '@/features/calendar/meetingRoom'
 import { RoomSidebar } from '@/features/channel/RoomSidebar'
 import { ChatWindowHost } from '@/features/chat/ChatWindowHost'
 import { AddChannelDialog } from '@/features/dock/AddChannelDialog'
@@ -60,6 +61,7 @@ export function AppShell() {
   const day = useDayOccasion(theme)
   const motif = day && theme.motif === 'crescent' ? null : theme.motif
   useDaySuggestion(!!me)
+  useMeetingReminders()
 
   const onChannelGone = useCallback(
     (goneId: string, reason: 'kicked' | 'banned' | 'left' | 'deleted') => {

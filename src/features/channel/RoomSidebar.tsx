@@ -1,4 +1,10 @@
-import { HashtagIcon, PlusSignIcon, SquareLock01Icon, VolumeHighIcon } from '@hugeicons/core-free-icons'
+import {
+  Calendar03Icon,
+  HashtagIcon,
+  PlusSignIcon,
+  SquareLock01Icon,
+  VolumeHighIcon,
+} from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 import { Link, useMatch, useNavigate } from 'react-router'
 import {
@@ -16,6 +22,7 @@ import { Icon } from '@/components/Icon'
 import { createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { Panel, rowClass, rowList } from '@/components/Panel'
+import { meetingGate, meetingTag, useClock } from '@/features/calendar/meetingRoom'
 import { JOIN_ON_ARRIVAL } from '@/features/stage/useJoinOnArrival'
 import { useArrivals } from '@/lib/useArrivals'
 import { useUnreadRooms } from '@/realtime/unread'
@@ -36,6 +43,11 @@ export function RoomSidebar({ channelId }: { channelId: string }) {
   const [addRoom] = useState(() => createDialogController())
   const { create } = useRoomMutations(channelId)
   const navigate = useNavigate()
+  // A meeting's one-time room stands above the channel's own rooms, soonest first.
+  const meetings = rooms
+    .filter((room) => room.meeting)
+    .sort((a, b) => (a.meeting?.startsAt ?? '').localeCompare(b.meeting?.startsAt ?? ''))
+  const channelRooms = rooms.filter((room) => !room.meeting)
 
   if (!channel || !me)
     return (
@@ -52,8 +64,25 @@ export function RoomSidebar({ channelId }: { channelId: string }) {
       </header>
       <div className={`mt-2 ${rowList}`}>
         <ToolRows channel={channel} />
+        {meetings.length > 0 && (
+          <div className="mb-2 flex flex-col">
+            <ul className="flex flex-col gap-2" aria-label="Meetings">
+              {meetings.map((room) => (
+                <RoomItem
+                  key={room.id}
+                  room={room}
+                  current={room.id === openId}
+                  unread={unread.has(room.id) && room.id !== openId}
+                  members={members}
+                  meId={me.id}
+                />
+              ))}
+            </ul>
+            <div aria-hidden className="mx-3 mt-2 h-px bg-(--ts-line)" />
+          </div>
+        )}
         <ul className="flex flex-col gap-2">
-          {rooms.map((room) => (
+          {channelRooms.map((room) => (
             <RoomItem
               key={room.id}
               room={room}
@@ -69,7 +98,7 @@ export function RoomSidebar({ channelId }: { channelId: string }) {
             type="button"
             onClick={() => void addRoom.open()}
             data-row
-            className={`${rowClass} ${rooms.length ? 'mt-2' : ''} text-[13px] text-(--ts-text-3) hover:bg-(--ts-raised)/60 hover:text-(--ts-text-2)`}
+            className={`${rowClass} ${channelRooms.length ? 'mt-2' : ''} text-[13px] text-(--ts-text-3) hover:bg-(--ts-raised)/60 hover:text-(--ts-text-2)`}
           >
             <Icon icon={PlusSignIcon} size={14} />
             Add room
@@ -96,7 +125,11 @@ function RoomItem({ room, current, unread, members, meId }: ItemProps) {
   const arrivals = useArrivals(people.map((row) => row.userId))
   return (
     <li>
-      <RoomRow room={room} current={current} unread={unread} count={people.length} />
+      {room.meeting ? (
+        <MeetingRow room={room} current={current} unread={unread} meId={meId} />
+      ) : (
+        <RoomRow room={room} current={current} unread={unread} count={people.length} />
+      )}
       {people.length > 0 && (
         <ul aria-label={`In voice in ${room.name}`}>
           {people.map((row) => (
@@ -157,6 +190,78 @@ function RoomRow({
       <span className="flex items-center gap-2 text-(--ts-text-3)">
         {count > 0 && <span className="text-[13px] font-normal tabular-nums">{count}</span>}
         {!room.chatEnabled && (
+          <span className="flex" aria-hidden>
+            <Icon icon={SquareLock01Icon} size={14} />
+          </span>
+        )}
+      </span>
+    </Link>
+  )
+}
+
+/**
+ * A meeting's one-time room: its title, then when it starts ("in 12 min", mint from 5 minutes out)
+ * or that it is live. Someone not invited sees a lock and no unread dot: its chat is not theirs.
+ */
+function MeetingRow({
+  room,
+  current,
+  unread,
+  meId,
+}: {
+  room: Room
+  current: boolean
+  unread: boolean
+  meId: string
+}) {
+  const now = useClock(true, 15_000)
+  const gate = meetingGate(room, meId, now)
+  if (gate.kind === 'none') return null
+  const tag = meetingTag(gate.meeting, now)
+  const locked = gate.kind === 'locked'
+  const lit = !locked && (tag.live || tag.soon)
+  const label = `${room.name}, meeting ${tag.live ? 'live now' : `starts ${tag.text}`}${locked ? ', invite only' : ''}${unread && !locked ? ', unread messages' : ''}`
+  return (
+    <Link
+      to={`/c/${room.channelId}/r/${room.id}`}
+      // A guest's click joins the call too, once it is open.
+      state={gate.kind === 'open' ? JOIN_ON_ARRIVAL : undefined}
+      aria-current={current ? 'page' : undefined}
+      aria-label={label}
+      data-row
+      data-meeting-row={gate.kind}
+      className={`${rowClass} justify-between text-[15px] ${
+        current
+          ? 'bg-(--ts-raised) font-medium text-(--ts-text) shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]'
+          : lit
+            ? 'text-(--ts-text) hover:bg-(--ts-raised)/60'
+            : 'text-(--ts-text-2) hover:bg-(--ts-raised)/60'
+      }`}
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        <span
+          aria-hidden
+          className={`flex shrink-0 ${lit ? 'text-(--ts-accent)' : current ? 'text-(--ts-text-2)' : 'text-(--ts-text-3)'}`}
+        >
+          <Icon icon={Calendar03Icon} size={16} />
+        </span>
+        <span className="truncate">{room.name}</span>
+        {unread && !locked && (
+          <span
+            aria-hidden
+            data-testid="room-unread"
+            className="size-1.5 shrink-0 rounded-full bg-(--ts-accent)"
+          />
+        )}
+      </span>
+      {/* No head count: the people in its call are listed under it, and the title needs the room. */}
+      <span className="flex shrink-0 items-center gap-2 text-(--ts-text-3)">
+        <span
+          className={`text-[13px] font-normal whitespace-nowrap tabular-nums ${lit ? 'text-(--ts-accent)' : ''}`}
+        >
+          {tag.text}
+        </span>
+        {locked && (
           <span className="flex" aria-hidden>
             <Icon icon={SquareLock01Icon} size={14} />
           </span>

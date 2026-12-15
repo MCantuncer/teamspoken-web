@@ -2,6 +2,7 @@ import { lazy, type ReactNode, Suspense, useEffect } from 'react'
 import type { MyChannel, Room } from '@/api/types'
 import { Face } from '@/components/Face'
 import { LiveDot } from '@/components/Panel'
+import { MeetingGateWords, useMeetingGate } from '@/features/calendar/meetingRoom'
 import { ShowChat } from '@/features/shell/ChatToggle'
 import { useShortcut } from '@/features/shortcuts/useShortcuts'
 import { voice } from '@/features/voice/session'
@@ -35,6 +36,7 @@ export function Stage({ channel, room, wide = false }: { channel: MyChannel; roo
   useStageShortcuts(stage, fullscreen.supported && !turn.turning ? fullscreen.toggle : undefined)
   const inCall = stage.here && stage.mode !== 'connecting' && !turn.turning
   const joinId = useJoinOnArrival(room.id)
+  const gate = useMeetingGate(room)
   return (
     // Top and bottom rows line up with the side panels: the header with theirs (border + 16 px),
     // the controls with the composer.
@@ -43,7 +45,8 @@ export function Stage({ channel, room, wide = false }: { channel: MyChannel; roo
       aria-label={`${room.name} stage`}
       className={`relative flex min-h-0 flex-col py-[17px] [container-type:size] ${wide ? 'col-span-2' : ''}`}
     >
-      {wide && <ShowChat roomId={room.id} />}
+      {/* Someone not invited to a meeting has no chat to bring back. */}
+      {wide && gate.kind !== 'locked' && <ShowChat roomId={room.id} />}
       {stage.mode === 'live' && stage.hero && !turn.turning ? (
         // As wide as the column allows, and never so tall that it pushes the controls off.
         <div
@@ -79,8 +82,11 @@ export function Stage({ channel, room, wide = false }: { channel: MyChannel; roo
       ) : (
         <RoomStage
           stage={stage}
+          quiet={!inCall && (gate.kind === 'locked' || gate.kind === 'soon')}
           action={
-            inCall ? null : (
+            inCall ? null : gate.kind === 'locked' || gate.kind === 'soon' ? (
+              <MeetingGateWords gate={gate} channelId={channel.id} />
+            ) : (
               <JoinVoice
                 id={joinId}
                 channelId={channel.id}
@@ -312,12 +318,15 @@ export function RoomStage({
   stage,
   action = null,
   compact = false,
+  quiet = false,
 }: {
   stage: StageModel
   action?: ReactNode
   compact?: boolean
+  /** No words of the call's own: what stands in the action's place says it all (a meeting room). */
+  quiet?: boolean
 }) {
-  const copy = stageCopy(stage)
+  const copy = quiet ? null : stageCopy(stage)
   const people = stage.people.length > 0
   const words = copy && (
     <div
