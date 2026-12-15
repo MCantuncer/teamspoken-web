@@ -158,17 +158,20 @@ function report(screen, viewport, problems) {
 }
 
 /** Every check that runs on a screen; `scope` limits them to a dialog or a menu. */
-async function audit(page, { scope, hover = [], headers = false, focus = true, phone = false } = {}) {
+async function audit(
+  page,
+  { scope, hover = [], headers = false, focus = true, phone = false, tall = false } = {},
+) {
   const problems = await page.evaluate(measurePage, { ...RULES, scope })
 
   // A phone: nothing runs past the screen's edges (the browser would let the page pan and
-  // shrink), and no field is under 16 px (Safari on iOS zooms in on it and stays zoomed).
+  // shrink; a `tall` page, the landing, scrolls down as a web page does), and no field is under 16 px (Safari on iOS zooms in on it and stays zoomed).
   if (phone)
     problems.push(
-      ...(await page.evaluate(() => {
+      ...(await page.evaluate((tall) => {
         const out = []
         const page = document.documentElement
-        if (page.scrollWidth > window.innerWidth || page.scrollHeight > window.innerHeight)
+        if (page.scrollWidth > window.innerWidth || (!tall && page.scrollHeight > window.innerHeight))
           out.push({
             rule: 'phone',
             where: 'page',
@@ -188,7 +191,7 @@ async function audit(page, { scope, hover = [], headers = false, focus = true, p
             })
         }
         return out
-      })),
+      }, tall)),
     )
 
   // Hover states: each row's highlight, measured while the pointer is on it.
@@ -432,8 +435,9 @@ async function main() {
           await settle(page, 900)
         },
       })
-      // No session: the login page, its errors, and the ways back in.
-      await screen('login', viewport, { path: '/' })
+      // No session: speik.app itself is the landing page; the login page, its errors, and the ways back in.
+      await screen('landing', viewport, { path: '/', check: { tall: true } })
+      await screen('login', viewport, { path: '/login' })
       await screen('login (wrong password)', viewport, {
         path: '/login',
         setup: async (page) => {
