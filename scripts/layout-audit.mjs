@@ -1234,7 +1234,10 @@ async function main() {
           check: { headers },
           shot: 'calendar-decline.png',
           setup: async (page) => {
-            await page.getByRole('button', { name: /^Check-in/ }).first().click()
+            await page
+              .getByRole('button', { name: /^Check-in/ })
+              .first()
+              .click()
             await page.locator('[data-panel=meeting]').getByRole('button', { name: 'Decline' }).click()
             await page.getByRole('textbox', { name: 'Reason (optional)' }).fill('Away that morning.')
             await settle(page, 300)
@@ -1284,7 +1287,8 @@ async function main() {
           await screen(label, viewport, {
             who: alex,
             path: calendarPath,
-            shot: label.includes('change') ? 'calendar-repeat-scope.png' : undefined,
+            shot: label.includes('change') ? 'calendar-repeat-scope.png' : 'calendar-repeat-cancel.png',
+            pointer: '[data-scope=following]',
             setup: async (page) => {
               await page
                 .getByRole('button', { name: /^Stream setup/ })

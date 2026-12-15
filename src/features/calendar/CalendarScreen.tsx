@@ -243,14 +243,16 @@ export function CalendarScreen({ channel }: { channel: MyChannel }) {
       <ScopeDialog
         controller={editScope}
         title="Change a repeating meeting"
-        description="Change only this meeting, or this one and the ones after it?"
-        following="This and following meetings"
+        description="Which meetings should the change reach?"
+        meeting={'meeting' in draft ? draft.meeting : null}
+        tone="change"
       />
       <ScopeDialog
         controller={cancelScope}
         title={`Cancel ${selected?.title ?? 'a repeating meeting'}?`}
-        description="It goes from everyone’s Calendar. You can’t undo this."
-        following="This and following meetings"
+        description="They go from everyone’s Calendar. You can’t undo this."
+        meeting={selected ?? null}
+        tone="cancel"
       />
       <ConfirmDialog
         controller={confirmCancel.controller}
