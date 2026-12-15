@@ -1004,6 +1004,14 @@ async function main() {
             await page.getByRole('radio', { name: 'Everyone' }).check({ force: true })
             await page.getByRole('radio', { name: '30 seconds' }).check({ force: true })
             await page.getByRole('radio', { name: 'Amber' }).check({ force: true })
+            // Both switches on: their lines say what each turns on.
+            for (const toggle of await page.locator('[role=dialog] [role=switch]').all()) await toggle.click()
+            // Clicking them scrolls the form; back to its top, where the other picks were checked.
+            await page
+              .locator('[role=dialog] form > div')
+              .first()
+              .evaluate((el) => el.scrollTo(0, 0))
+            await settle(page, 400)
           },
         ],
         ['invite dialog', 'Invite people', 'channel'],
@@ -1037,6 +1045,29 @@ async function main() {
           },
         })
       }
+      // Calendar and Tasks (on in Weekend crew only): their rows above the rooms, and the panel
+      // each opens in the stage's and chat's place. On a phone the rows are in the sheet.
+      for (const [label, tool] of [
+        ['calendar (empty)', 'calendar'],
+        ['tasks (empty)', 'tasks'],
+      ])
+        await screen(label, viewport, {
+          who: alex,
+          path: `/c/${weekend}/${tool}`,
+          check: { headers, hover: phone ? [] : ['[data-tool]'] },
+          shot: phone ? undefined : `calendar-tasks-${tool}.png`,
+        })
+      if (phone)
+        await screen('calendar and tasks rows (phone sheet)', viewport, {
+          who: alex,
+          path: `/c/${weekend}/calendar`,
+          check: { hover: [] },
+          setup: async (page) => {
+            await page.getByRole('button', { name: /Channels and rooms/ }).click()
+            await settle(page, 400)
+            return '[role=dialog][aria-label="Channels and rooms"]'
+          },
+        })
       await screen('quick switcher', viewport, {
         who: alex,
         path: roomPath(friday, rooms.gameNight),

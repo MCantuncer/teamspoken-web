@@ -16,8 +16,10 @@ import {
   listButton,
 } from '@/components/Dialog'
 import { Face } from '@/components/Face'
+import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { GlassDialog } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
+import { useTheme } from '@/features/theme/useTheme'
 import type { DialogController } from '@/lib/dialog'
 import { formatDate, formatFull } from '@/lib/format'
 import { hueOf, portrait } from '@/lib/portrait/portrait'
@@ -57,7 +59,7 @@ type Props = { controller: DialogController; channel: MyChannel }
 
 /**
  * Channel settings, for admins and the owner: the channel's icon, name and colour, who may invite,
- * slow mode for its chat, and who is banned. Nothing is saved until Save; then each change goes in
+ * slow mode for its chat, Calendar and Tasks, and who is banned. Nothing is saved until Save; then each change goes in
  * turn.
  */
 export function ChannelSettingsDialog({ controller, channel }: Props) {
@@ -82,6 +84,8 @@ function SettingsForm({ channel }: { channel: MyChannel }) {
   const [icon, setIcon] = useState<IconDraft>(channel.iconUrl ? { kind: 'saved' } : { kind: 'none' })
   const [invitePolicy, setInvitePolicy] = useState<InvitePolicy>(channel.invitePolicy ?? 'admins')
   const [slowMode, setSlowMode] = useState(channel.slowModeSeconds ?? 0)
+  const [calendarOn, setCalendarOn] = useState(channel.calendarEnabled === true)
+  const [tasksOn, setTasksOn] = useState(channel.tasksEnabled === true)
   const bans = useBans(channel.id)
   /** Bans to lift on Save. */
   const [unbans, setUnbans] = useState<ReadonlySet<string>>(new Set())
@@ -114,6 +118,8 @@ function SettingsForm({ channel }: { channel: MyChannel }) {
       ...(color !== channel.color ? { color } : {}),
       ...(invitePolicy !== channel.invitePolicy ? { invitePolicy } : {}),
       ...(slowMode !== channel.slowModeSeconds ? { slowModeSeconds: slowMode } : {}),
+      ...(calendarOn !== (channel.calendarEnabled === true) ? { calendarEnabled: calendarOn } : {}),
+      ...(tasksOn !== (channel.tasksEnabled === true) ? { tasksEnabled: tasksOn } : {}),
     }
     if (!trimmed) event.preventDefault()
     const iconChange =
@@ -147,7 +153,7 @@ function SettingsForm({ channel }: { channel: MyChannel }) {
 
   return (
     <form method="dialog" className="flex min-h-0 flex-col gap-4" onSubmit={save}>
-      <div className="-mx-3 flex min-h-0 flex-col gap-6 overflow-x-hidden overflow-y-auto px-3 pb-1">
+      <div className="-mx-3 flex min-h-0 scroll-py-2 flex-col gap-6 overflow-x-hidden overflow-y-auto px-3 pb-1">
         {/* Icon: the tile as it will look; beside it, what it is and the ways to change it. */}
         <div className="flex items-center gap-4">
           <ChannelTile channel={shown} preview={preview} size={88} />
@@ -282,6 +288,29 @@ function SettingsForm({ channel }: { channel: MyChannel }) {
           <Choice options={SLOW_MODES} value={slowMode} onChange={setSlowMode} labelledBy={ids.slow} />
         </div>
 
+        <div className="flex flex-col gap-2">
+          <ToolSwitch
+            title="Calendar"
+            body={
+              calendarOn
+                ? 'Members plan meetings, each with a room of its own.'
+                : 'Turn on to plan meetings in this channel.'
+            }
+            checked={calendarOn}
+            onChange={setCalendarOn}
+          />
+          <ToolSwitch
+            title="Tasks"
+            body={
+              tasksOn
+                ? 'Members track work in projects and sprints.'
+                : 'Turn on to track work in this channel.'
+            }
+            checked={tasksOn}
+            onChange={setTasksOn}
+          />
+        </div>
+
         <section aria-labelledby={ids.bans} className="flex flex-col gap-2">
           <span className="flex flex-col">
             <span className="text-[15px] leading-5 text-(--ts-text)" id={ids.bans}>
@@ -316,6 +345,31 @@ function SettingsForm({ channel }: { channel: MyChannel }) {
         <DialogMain type="submit">Save</DialogMain>
       </DialogFooter>
     </form>
+  )
+}
+
+/** Calendar or Tasks for the whole channel: a row above the rooms when on. Saved with Save. */
+function ToolSwitch({
+  title,
+  body,
+  checked,
+  onChange,
+}: {
+  title: string
+  body: string
+  checked: boolean
+  onChange: (checked: boolean) => void
+}) {
+  const { accent } = useTheme()
+  return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the kit's Switch renders a button[role=switch] inside, which this label names.
+    <label className="flex min-h-10 cursor-pointer items-center justify-between gap-4">
+      <span className="flex flex-col">
+        <span className="text-[15px] leading-5 text-(--ts-text)">{title}</span>
+        <span className="text-[13px] leading-5 text-pretty text-(--ts-text-2)">{body}</span>
+      </span>
+      <Switch label="" checked={checked} onChange={onChange} color={accent} theme="dark" />
+    </label>
   )
 }
 

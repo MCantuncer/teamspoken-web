@@ -8,8 +8,11 @@ import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
 import { SignInPage } from '@/features/auth/SignInPage'
 import { SignUpPage } from '@/features/auth/SignUpPage'
 import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage'
+import { CalendarScreen } from '@/features/calendar/CalendarScreen'
+import { ToolRoute } from '@/features/channel/ToolScreen'
 import { ChannelIndex, ChannelLayout, HomeRedirect, RoomRoute } from '@/features/room/routes'
 import { AppShell } from '@/features/shell/AppShell'
+import { TasksScreen } from '@/features/tasks/TasksScreen'
 
 export const router = createBrowserRouter([
   { path: '/invite/:code', element: <InvitePage /> },
@@ -35,6 +38,14 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <ChannelIndex /> },
           { path: 'r/:roomId', element: <RoomRoute /> },
+          {
+            path: 'calendar',
+            element: <ToolRoute tool="calendar" render={(channel) => <CalendarScreen channel={channel} />} />,
+          },
+          {
+            path: 'tasks',
+            element: <ToolRoute tool="tasks" render={(channel) => <TasksScreen channel={channel} />} />,
+          },
           { path: '*', element: <Navigate to=".." replace /> },
         ],
       },

@@ -33,6 +33,8 @@ export type ChannelPatch = {
   color?: string
   invitePolicy?: InvitePolicy
   slowModeSeconds?: number
+  calendarEnabled?: boolean
+  tasksEnabled?: boolean
 }
 
 /** Every route of the API v1 the app uses, typed. */

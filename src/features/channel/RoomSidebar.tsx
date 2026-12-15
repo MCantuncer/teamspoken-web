@@ -21,6 +21,7 @@ import { useArrivals } from '@/lib/useArrivals'
 import { useUnreadRooms } from '@/realtime/unread'
 import { ChannelMenu } from './ChannelMenu'
 import { NewRoomDialog } from './NewRoomDialog'
+import { ToolRows } from './ToolRows'
 import { useRoomVoice, type VoiceRow } from './useRoomVoice'
 import { VoiceMemberState } from './VoiceMemberState'
 
@@ -50,6 +51,7 @@ export function RoomSidebar({ channelId }: { channelId: string }) {
         <ChannelMenu channel={channel} meId={me.id} />
       </header>
       <div className={`mt-2 ${rowList}`}>
+        <ToolRows channel={channel} />
         <ul className="flex flex-col gap-2">
           {rooms.map((room) => (
             <RoomItem

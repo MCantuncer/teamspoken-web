@@ -131,7 +131,7 @@ function EmptyCenter({
  * Phone, with no room open: the same top bar as a room's, so the channels, Add a channel and the
  * profile (all in the navigation sheet) stay one tap away.
  */
-function PhoneBar({ channel }: { channel?: MyChannel }) {
+export function PhoneBar({ channel }: { channel?: MyChannel }) {
   const shell = useShell()
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 px-4">
