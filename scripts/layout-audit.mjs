@@ -556,6 +556,7 @@ async function main() {
         startsAt: start.toISOString(),
         endsAt: new Date(start.getTime() + 60 * 60_000).toISOString(),
         invited: [maya.user.id, data.leo.user.id, data.bart.user.id],
+        repeat: { every: 'week', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' },
       })
       await data.leo.put(`/meetings/${setup.id}/answer`, {
         answer: 'declined',
@@ -1233,7 +1234,7 @@ async function main() {
           check: { headers },
           shot: 'calendar-decline.png',
           setup: async (page) => {
-            await page.getByRole('button', { name: /^Check-in/ }).click()
+            await page.getByRole('button', { name: /^Check-in/ }).first().click()
             await page.locator('[data-panel=meeting]').getByRole('button', { name: 'Decline' }).click()
             await page.getByRole('textbox', { name: 'Reason (optional)' }).fill('Away that morning.')
             await settle(page, 300)
@@ -1263,6 +1264,39 @@ async function main() {
             await settle(page, 300)
           },
         })
+        // A repeating meeting of Alex's: Save and Cancel ask "this one, or this and following?".
+        for (const [label, press] of [
+          [
+            'calendar repeating meeting (change which)',
+            async (page) => {
+              await page.getByRole('button', { name: 'Edit meeting' }).click()
+              await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+            },
+          ],
+          [
+            'calendar repeating meeting (cancel which)',
+            async (page) => {
+              await page.getByRole('button', { name: 'Meeting options' }).click()
+              await page.getByRole('menuitem', { name: 'Cancel meeting' }).click()
+            },
+          ],
+        ])
+          await screen(label, viewport, {
+            who: alex,
+            path: calendarPath,
+            shot: label.includes('change') ? 'calendar-repeat-scope.png' : undefined,
+            setup: async (page) => {
+              await page
+                .getByRole('button', { name: /^Stream setup/ })
+                .first()
+                .click()
+              await page.locator('[data-repeat-line]').waitFor({ timeout: 5000 })
+              await press(page)
+              await page.locator('[data-scope-choices]').waitFor({ timeout: 5000 })
+              await settle(page)
+              return '[role=alertdialog]'
+            },
+          })
         // Pressed: the other week (Today appears) and back.
         await screen('calendar next week', viewport, {
           who: alex,
@@ -1284,6 +1318,14 @@ async function main() {
             await page.getByRole('dialog').locator('label:has(input[type=checkbox])').first().click()
           },
         ],
+        [
+          'new meeting dialog (repeating)',
+          async (page) => {
+            await page.getByRole('button', { name: /New meeting/ }).click()
+            await page.getByRole('combobox', { name: 'Repeat' }).selectOption('week')
+            await page.getByLabel('Repeat until (optional)').waitFor({ timeout: 5000 })
+          },
+        ],
       ])
         await screen(label, viewport, {
           who: alex,
@@ -1294,6 +1336,8 @@ async function main() {
             else await open(page)
             if (phone && label.includes('picked'))
               await page.getByRole('dialog').locator('label:has(input[type=checkbox])').first().click()
+            if (phone && label.includes('repeating'))
+              await page.getByRole('combobox', { name: 'Repeat' }).selectOption('week')
             await settle(page)
             return '[role=dialog]'
           },

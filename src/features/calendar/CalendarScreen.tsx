@@ -11,9 +11,11 @@ import { ToolEmpty, ToolScreen } from '@/features/channel/ToolScreen'
 import { PhoneBar } from '@/features/room/routes'
 import { isTyping } from '@/features/shortcuts/keys'
 import { useIsPhone } from '@/lib/media'
+import type { Scope } from './api'
 import { type Meeting, useMeetingMutations, useWeekMeetings } from './api'
 import { MeetingDetails, whenLine } from './MeetingDetails'
 import { MeetingDialog, type MeetingDraft, newMeetingDraft } from './MeetingDialog'
+import { askScope, createScopeAsk, ScopeDialog } from './ScopeDialog'
 import { meetingStates, myAnswer, startsIn, WeekGrid } from './WeekGrid'
 import { addDays, isoWeek, nextSlot, sameDate, startOfWeek, timeValue } from './week'
 
@@ -50,6 +52,8 @@ export function CalendarScreen({ channel }: { channel: MyChannel }) {
   const { create, update, cancel, answer } = useMeetingMutations(channel.id)
   const [dialog] = useState(() => createDialogController())
   const [confirmCancel] = useState(() => createConfirm())
+  const [editScope] = useState(createScopeAsk)
+  const [cancelScope] = useState(createScopeAsk)
   const [draft, setDraft] = useState<MeetingDraft>(() => newMeetingDraft(new Date()))
   const thisWeek = sameDate(weekStart, startOfWeek(now))
 
@@ -62,14 +66,22 @@ export function CalendarScreen({ channel }: { channel: MyChannel }) {
     void dialog.open()
   }
   const askCancel = async (meeting: Meeting) => {
-    if (!(await confirmCancel())) return
-    cancel.mutate(meeting.id, {
-      onSuccess: () => {
-        setSelectedId(null)
-        toast.success('Meeting cancelled')
+    let scope: Scope = 'one'
+    if (meeting.repeat) {
+      const picked = await askScope(cancelScope)
+      if (!picked) return
+      scope = picked
+    } else if (!(await confirmCancel())) return
+    cancel.mutate(
+      { id: meeting.id, scope },
+      {
+        onSuccess: () => {
+          setSelectedId(null)
+          toast.success('Meeting cancelled')
+        },
+        onError: (error) => toast.error('Meeting not cancelled', { description: error.message }),
       },
-      onError: (error) => toast.error('Meeting not cancelled', { description: error.message }),
-    })
+    )
   }
 
   // N: a new meeting, from anywhere on the Calendar but a field or an open popup.
@@ -98,10 +110,19 @@ export function CalendarScreen({ channel }: { channel: MyChannel }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [selectedId])
 
-  const submit = (input: Parameters<typeof create.mutate>[0]) => {
+  const submit = async (input: Parameters<typeof create.mutate>[0]) => {
     if ('meeting' in draft) {
+      const meeting = draft.meeting
+      // A repeating meeting: this one, or this and the later ones? A new repeat reaches the later
+      // ones anyway.
+      let scope: Scope = 'one'
+      if (meeting.repeat && input.repeat === undefined) {
+        const picked = await askScope(editScope)
+        if (!picked) return
+        scope = picked
+      }
       update.mutate(
-        { id: draft.meeting.id, patch: input },
+        { id: meeting.id, patch: { ...input, scope } },
         { onError: (error) => toast.error('Meeting not saved', { description: error.message }) },
       )
       return
@@ -217,7 +238,19 @@ export function CalendarScreen({ channel }: { channel: MyChannel }) {
         channelName={channel.name}
         members={memberList}
         meId={me?.id ?? ''}
-        onSubmit={submit}
+        onSubmit={(input) => void submit(input)}
+      />
+      <ScopeDialog
+        controller={editScope}
+        title="Change a repeating meeting"
+        description="Change only this meeting, or this one and the ones after it?"
+        following="This and following meetings"
+      />
+      <ScopeDialog
+        controller={cancelScope}
+        title={`Cancel ${selected?.title ?? 'a repeating meeting'}?`}
+        description="It goes from everyone’s Calendar. You can’t undo this."
+        following="This and following meetings"
       />
       <ConfirmDialog
         controller={confirmCancel.controller}

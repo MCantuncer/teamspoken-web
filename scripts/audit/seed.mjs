@@ -293,7 +293,14 @@ export async function seed({ api, ownerInviteCode, webhook, emailToken }) {
     tomorrowAt(1, 11, 30),
     [maya.user.id],
   )
-  await meeting(leo, 'Check-in', tomorrowAt(2, 9), tomorrowAt(2, 9, 15), [])
+  // Check-in repeats every weekday.
+  await leo.post(`/channels/${weekend}/meetings`, {
+    title: 'Check-in',
+    startsAt: tomorrowAt(2, 9).toISOString(),
+    endsAt: tomorrowAt(2, 9, 15).toISOString(),
+    invited: [],
+    repeat: { every: 'weekday', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' },
+  })
 
   // A long history (more than one page of 50) in Weekend crew's Lounge.
   const writers = [maya, leo, bart]

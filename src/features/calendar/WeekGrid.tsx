@@ -1,3 +1,4 @@
+import { RepeatIcon } from '@hugeicons/core-free-icons'
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -9,6 +10,7 @@ import {
 } from 'react'
 import type { Member } from '@/api/types'
 import { Face } from '@/components/Face'
+import { Icon } from '@/components/Icon'
 import type { Answer, Meeting } from './api'
 import { addDays, lanes, minutesInto, sameDate, timeValue } from './week'
 
@@ -319,7 +321,7 @@ function MeetingCard({
       data-meeting={meeting.id}
       data-state={state}
       aria-pressed={selected}
-      aria-label={`${meeting.title}, ${timeValue(new Date(meeting.startsAt))} to ${timeValue(new Date(meeting.endsAt))}${state === 'live' ? ', now' : soon ? `, ${soon.toLowerCase()}` : ''}${toAnswer ? ', waiting for your answer' : declined ? ', you declined' : ''}`}
+      aria-label={`${meeting.title}, ${timeValue(new Date(meeting.startsAt))} to ${timeValue(new Date(meeting.endsAt))}${state === 'live' ? ', now' : soon ? `, ${soon.toLowerCase()}` : ''}${meeting.repeat ? ', repeats' : ''}${toAnswer ? ', waiting for your answer' : declined ? ', you declined' : ''}`}
       onClick={() => onSelect(meeting)}
       onKeyDown={onKey}
       className={`@container absolute flex cursor-pointer flex-col overflow-hidden rounded-lg border px-2 text-left outline-none transition-[background-color,border-color] duration-150 focus-visible:ring-2 focus-visible:ring-(--ts-accent) ${
@@ -344,6 +346,11 @@ function MeetingCard({
         <span className="ts-mono shrink-0 text-[11px] leading-4 text-(--ts-text-3) tabular-nums">
           {timeValue(new Date(meeting.startsAt))}
         </span>
+        {meeting.repeat && (
+          <span aria-hidden className="flex shrink-0 text-(--ts-text-3)" data-repeat-mark>
+            <Icon icon={RepeatIcon} size={11} />
+          </span>
+        )}
         {state === 'live' && !oneLine && <Lit label="Now" />}
         {soon && !oneLine && <Lit label={soon} />}
         {toAnswer && !lit && !oneLine && (
