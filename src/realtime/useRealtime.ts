@@ -21,6 +21,7 @@ import {
 } from '@/api/queries'
 import type { Member, Message, MyChannel, Room, User, WsEvent } from '@/api/types'
 import { messageArrived, voiceChanged } from '@/features/alerts/alerts'
+import { applyMeetingEvent } from '@/features/calendar/api'
 import { connectSocket, type SocketStatus } from './socket'
 import { noteTyping, stopTyping } from './typing'
 import { noteMessage } from './unread'
@@ -88,6 +89,11 @@ export function applyEvent(client: QueryClient, event: WsEvent, handlers: Realti
       }
       break
     }
+    case 'meeting.created':
+    case 'meeting.updated':
+    case 'meeting.deleted':
+      applyMeetingEvent(client, event)
+      break
     case 'room.created':
     case 'room.updated':
       upsertRoom(client, event.data)

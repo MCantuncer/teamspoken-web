@@ -258,6 +258,35 @@ export async function seed({ api, ownerInviteCode, webhook, emailToken }) {
   await voiceEvent(api, webhook, 'participant_joined', longRoom.id, bart.user.id)
   await voiceEvent(api, webhook, 'participant_joined', longRoom.id, maya.user.id)
 
+  // Calendar meetings in Weekend crew, around now: one live, one next, one over, two side by side
+  // tomorrow, one short. Alex joins the channel later and sees them all.
+  const minutes = (n) => new Date(Date.now() + n * 60_000)
+  const tomorrowAt = (days, hour, minute = 0) => {
+    const day = new Date()
+    day.setDate(day.getDate() + days)
+    day.setHours(hour, minute, 0, 0)
+    return day
+  }
+  const meeting = (who, title, start, end, invited) =>
+    who.post(`/channels/${weekend}/meetings`, {
+      title,
+      startsAt: start.toISOString(),
+      endsAt: end.toISOString(),
+      invited,
+    })
+  await meeting(maya, 'Bracket draw', minutes(-20), minutes(25), [leo.user.id, bart.user.id])
+  await meeting(leo, 'Warm-up games', minutes(50), minutes(110), [maya.user.id])
+  await meeting(maya, 'Snack plan', minutes(-240), minutes(-195), [leo.user.id])
+  await meeting(maya, 'Map vote', tomorrowAt(1, 10), tomorrowAt(1, 11), [leo.user.id, bart.user.id])
+  await meeting(
+    bart,
+    'Saturday tournament final rehearsal with everyone',
+    tomorrowAt(1, 10, 30),
+    tomorrowAt(1, 11, 30),
+    [maya.user.id],
+  )
+  await meeting(leo, 'Check-in', tomorrowAt(2, 9), tomorrowAt(2, 9, 15), [])
+
   // A long history (more than one page of 50) in Weekend crew's Lounge.
   const writers = [maya, leo, bart]
   for (let index = 1; index <= 64; index++) {
