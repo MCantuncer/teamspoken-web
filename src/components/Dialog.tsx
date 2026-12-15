@@ -93,17 +93,25 @@ type ConfirmProps = {
   title: ReactNode
   description: ReactNode
   confirmLabel: string
+  /** The answer that leaves things as they are; Cancel unless the question needs its own word. */
+  cancelLabel?: string
 }
 
 /** A question that must be answered ("Remove Sam?"), for `createConfirm()`. */
-export function ConfirmDialog({ controller, title, description, confirmLabel }: ConfirmProps) {
+export function ConfirmDialog({
+  controller,
+  title,
+  description,
+  confirmLabel,
+  cancelLabel = 'Cancel',
+}: ConfirmProps) {
   return (
     <GlassDialog alert controller={controller}>
       <DialogContent>
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
         <DialogFooter>
-          <DialogCancel>Cancel</DialogCancel>
+          <DialogCancel>{cancelLabel}</DialogCancel>
           <DialogMain value="confirm">{confirmLabel}</DialogMain>
         </DialogFooter>
       </DialogContent>
