@@ -55,7 +55,7 @@ export function Face({ userId, name, size, speaking = false, ring = 'sm', look, 
     '--ts-level': `var(${levelVar(userId)}, 1)`,
   } as CSSProperties
   return (
-    <span data-face className={`ts-tile relative block shrink-0 ${className}`} style={style}>
+    <span data-face={userId} className={`ts-tile relative block shrink-0 ${className}`} style={style}>
       {showPhoto ? (
         <img
           src={photo}
