@@ -44,6 +44,10 @@ export type Channel = {
   invitePolicy: InvitePolicy
   /** Seconds a member waits between messages in a room; 0 is off. Managers and up never wait. */
   slowModeSeconds: number
+  /** The channel shows Calendar. Off until an admin turns it on; a server one release behind sends none. */
+  calendarEnabled?: boolean
+  /** The channel shows Tasks. Off until an admin turns it on; a server one release behind sends none. */
+  tasksEnabled?: boolean
   createdAt: string
 }
 

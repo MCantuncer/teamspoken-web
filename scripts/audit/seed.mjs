@@ -212,8 +212,9 @@ export async function seed({ api, ownerInviteCode, webhook, emailToken }) {
   }
 
   // A removed message in the Lounge: Jon's spam, answered by Noor, then removed by Sam (a manager).
-  const spam = (await jon.post(`/rooms/${lounge.id}/messages`, { body: 'Cheap game keys at example.com/deals' }))
-    .message
+  const spam = (
+    await jon.post(`/rooms/${lounge.id}/messages`, { body: 'Cheap game keys at example.com/deals' })
+  ).message
   await noor.post(`/rooms/${lounge.id}/messages`, { body: 'is that legit?', replyToId: spam.id })
   await sam.del(`/messages/${spam.id}`)
   // Rex joined Friday crew and was banned (Channel settings lists him).
@@ -232,6 +233,8 @@ export async function seed({ api, ownerInviteCode, webhook, emailToken }) {
   const longRoom = (
     await maya.post(`/channels/${weekend}/rooms`, { name: 'Saturday tournament planning and strategy talk' })
   ).room
+  // Calendar and Tasks are on here only, so their rows and screens are checked beside rooms.
+  await maya.patch(`/channels/${weekend}`, { calendarEnabled: true, tasksEnabled: true })
   const weekendCode = await invite(maya, weekend, 20)
   const bart = await join(api, weekendCode, 'Bartholomew Featherstonehaugh')
   await leo.post(`/invites/${weekendCode}/accept`)
