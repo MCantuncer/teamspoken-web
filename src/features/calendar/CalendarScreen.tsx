@@ -1,5 +1,5 @@
 import { ArrowLeft01Icon, ArrowRight01Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
-import { useEffect, useMemo, useState } from 'react'
+import { cloneElement, useEffect, useMemo, useState } from 'react'
 import { useMe, useMemberMap, useMembers } from '@/api/queries'
 import type { Member, MyChannel } from '@/api/types'
 import { ConfirmDialog } from '@/components/Dialog'
@@ -8,12 +8,13 @@ import { Icon } from '@/components/Icon'
 import { createConfirm, createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { ToolEmpty, ToolScreen } from '@/features/channel/ToolScreen'
+import { PhoneBar } from '@/features/room/routes'
 import { isTyping } from '@/features/shortcuts/keys'
 import { useIsPhone } from '@/lib/media'
 import { type Meeting, useMeetingMutations, useWeekMeetings } from './api'
 import { MeetingDetails, whenLine } from './MeetingDetails'
 import { MeetingDialog, type MeetingDraft, newMeetingDraft } from './MeetingDialog'
-import { meetingStates, startsIn, WeekGrid } from './WeekGrid'
+import { meetingStates, myAnswer, startsIn, WeekGrid } from './WeekGrid'
 import { addDays, isoWeek, sameDate, startOfWeek, timeValue } from './week'
 
 /** The clock, to the minute: what is live, next and past moves on its own. */
@@ -46,7 +47,7 @@ export function CalendarScreen({ channel }: { channel: MyChannel }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const selected = meetings.find((meeting) => meeting.id === selectedId) ?? null
   const states = useMemo(() => meetingStates(meetings, now), [meetings, now])
-  const { create, update, cancel } = useMeetingMutations(channel.id)
+  const { create, update, cancel, answer } = useMeetingMutations(channel.id)
   const [dialog] = useState(() => createDialogController())
   const [confirmCancel] = useState(() => createConfirm())
   const [draft, setDraft] = useState<MeetingDraft>(() => newMeetingDraft(new Date()))
@@ -182,6 +183,17 @@ export function CalendarScreen({ channel }: { channel: MyChannel }) {
   const details = selected && (
     <MeetingDetails
       meeting={selected}
+      meId={me?.id ?? ''}
+      onAnswer={(value, reason) =>
+        answer.mutate(
+          { id: selected.id, answer: value, ...(reason ? { reason } : {}) },
+          {
+            onSuccess: () =>
+              value === 'declined' && toast.success('Declined', { description: 'Everyone invited sees it.' }),
+            onError: (error) => toast.error('Answer not sent', { description: error.message }),
+          },
+        )
+      }
       state={states.get(selected.id) ?? 'later'}
       now={now}
       members={members}
@@ -191,6 +203,35 @@ export function CalendarScreen({ channel }: { channel: MyChannel }) {
       onClose={() => setSelectedId(null)}
     />
   )
+
+  const dialogs = (
+    <>
+      <MeetingDialog
+        controller={dialog}
+        draft={draft}
+        channelName={channel.name}
+        members={memberList}
+        meId={me?.id ?? ''}
+        onSubmit={submit}
+      />
+      <ConfirmDialog
+        controller={confirmCancel.controller}
+        title={`Cancel ${selected?.title ?? 'this meeting'}?`}
+        description="It goes from everyone’s Calendar. You can’t undo this."
+        confirmLabel="Cancel meeting"
+      />
+    </>
+  )
+
+  // Phone: a picked meeting takes the whole screen; its close goes back to the week.
+  if (isPhone && details)
+    return (
+      <>
+        <PhoneBar channel={channel} />
+        {cloneElement(details, { className: 'mx-3 mb-3 flex-1' })}
+        {dialogs}
+      </>
+    )
 
   return (
     <ToolScreen
@@ -206,16 +247,17 @@ export function CalendarScreen({ channel }: { channel: MyChannel }) {
       ) : isPending ? null : isPhone ? (
         <WeekList
           weekStart={weekStart}
+          meId={me?.id ?? ''}
           meetings={meetings}
           members={members}
           now={now}
-          onSelect={(meeting) => openEdit(meeting)}
-          canChange={canChange}
+          onSelect={(meeting) => setSelectedId(meeting.id)}
         />
       ) : (
         <div className="mt-4 flex min-h-0 flex-1 flex-col">
           <WeekGrid
             weekStart={weekStart}
+            meId={me?.id ?? ''}
             meetings={meetings}
             members={members}
             now={now}
@@ -225,20 +267,7 @@ export function CalendarScreen({ channel }: { channel: MyChannel }) {
           />
         </div>
       )}
-      <MeetingDialog
-        controller={dialog}
-        draft={draft}
-        channelName={channel.name}
-        members={memberList}
-        meId={me?.id ?? ''}
-        onSubmit={submit}
-      />
-      <ConfirmDialog
-        controller={confirmCancel.controller}
-        title={`Cancel ${selected?.title ?? 'this meeting'}?`}
-        description="It goes from everyone’s Calendar. You can’t undo this."
-        confirmLabel="Cancel meeting"
-      />
+      {dialogs}
     </ToolScreen>
   )
 }
@@ -246,23 +275,23 @@ export function CalendarScreen({ channel }: { channel: MyChannel }) {
 const dayName = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
 
 /**
- * Phone: the week as a list, day by day, only the days with meetings. A meeting opens its form
- * for whoever may change it; the full phone Calendar comes with Your day.
+ * Phone: the week as a list, day by day, only the days with meetings. A meeting opens its details
+ * in place of the list; the full phone Calendar comes with Your day.
  */
 function WeekList({
   weekStart,
+  meId,
   meetings,
   members,
   now,
   onSelect,
-  canChange,
 }: {
   weekStart: Date
+  meId: string
   meetings: Meeting[]
   members: Map<string, Member>
   now: Date
   onSelect: (meeting: Meeting) => void
-  canChange: (meeting: Meeting) => boolean
 }) {
   const states = meetingStates(meetings, now)
   const days = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index))
@@ -285,10 +314,9 @@ function WeekList({
                 <li key={meeting.id}>
                   <button
                     type="button"
-                    disabled={!canChange(meeting)}
                     onClick={() => onSelect(meeting)}
                     aria-label={`${meeting.title}, ${whenLine(meeting)}`}
-                    className={`flex min-h-14 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent) enabled:cursor-pointer ${
+                    className={`flex min-h-14 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent) cursor-pointer ${
                       state === 'live' || state === 'next'
                         ? 'border-(--ts-accent)/60 bg-(--ts-accent)/[0.08]'
                         : 'border-(--ts-line) bg-(--ts-raised)'
@@ -303,9 +331,15 @@ function WeekList({
                       >
                         {meeting.title}
                       </span>
-                      <span className="text-[13px] leading-5 text-(--ts-text-3)">
-                        {state === 'live' ? 'Now' : (soon ?? `Until ${timeValue(new Date(meeting.endsAt))}`)}
-                      </span>
+                      {myAnswer(meeting, meId) === 'none' && state !== 'past' ? (
+                        <span className="text-[13px] leading-5 text-[#f5c26b]">Waiting for your answer</span>
+                      ) : (
+                        <span className="text-[13px] leading-5 text-(--ts-text-3)">
+                          {state === 'live'
+                            ? 'Now'
+                            : (soon ?? `Until ${timeValue(new Date(meeting.endsAt))}`)}
+                        </span>
+                      )}
                     </span>
                     <span className="flex shrink-0 items-center">
                       {people.slice(0, 3).map((userId, index) => (
