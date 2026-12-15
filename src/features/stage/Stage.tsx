@@ -7,6 +7,7 @@ import { useShortcut } from '@/features/shortcuts/useShortcuts'
 import { voice } from '@/features/voice/session'
 import { CallControls, JoinVoice } from './CallControls'
 import { PeopleStrip } from './PeopleStrip'
+import { bringBack, usePopOut } from './popOut'
 import { RoomPeople } from './RoomPeople'
 import { CallToggles, StreamTools } from './StreamTools'
 import { StreamView } from './StreamView'
@@ -61,13 +62,7 @@ export function Stage({ channel, room, wide = false }: { channel: MyChannel; roo
             }`}
             style={{ aspectRatio: stage.aspect }}
           >
-            <StreamView
-              key={stage.hero.identity}
-              track={stage.hero.track}
-              label={stage.heroName}
-              onQuality={stage.setQuality}
-            />
-            <StageInk stage={stage} />
+            <StageScreen stage={stage} />
             {fullscreen.active && (
               <StreamBar
                 stage={stage}
@@ -201,6 +196,43 @@ export function StreamBar({
     >
       <StreamHeader stage={stage} onFullscreen={onFullscreen} within={within} compact={compact} />
     </div>
+  )
+}
+
+/**
+ * The picture in the stage's box: the stream and what is drawn on it, or, while that screen is
+ * popped out (popOut.ts), a quiet line that says where it went and brings it back. The box keeps
+ * its size, so nothing around it moves.
+ */
+export function StageScreen({ stage }: { stage: StageModel }) {
+  const out = usePopOut()
+  const hero = stage.hero
+  if (!hero) return null
+  if (out?.identity === hero.identity)
+    return (
+      <div data-popped-out className="grid size-full place-items-center">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <p className="text-[13px] leading-5 text-(--ts-text-2)">Playing in its own window</p>
+          <button
+            type="button"
+            onClick={bringBack}
+            className="h-8 rounded-full bg-(--ts-raised) px-3 text-[13px] text-(--ts-text) outline-none hover:brightness-125 focus-visible:ring-2 focus-visible:ring-(--ts-accent)"
+          >
+            Bring it back
+          </button>
+        </div>
+      </div>
+    )
+  return (
+    <>
+      <StreamView
+        key={hero.identity}
+        track={hero.track}
+        label={stage.heroName}
+        onQuality={stage.setQuality}
+      />
+      <StageInk stage={stage} />
+    </>
   )
 }
 

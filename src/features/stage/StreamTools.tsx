@@ -6,11 +6,14 @@ import {
   Mic01Icon,
   MicOff01Icon,
   MinimizeScreenIcon,
+  PictureInPictureExitIcon,
+  PictureInPictureOnIcon,
 } from '@hugeicons/core-free-icons'
 import { Icon } from '@/components/Icon'
 import { useShortcutHint } from '@/features/shortcuts/useShortcuts'
 import { voice } from '@/features/voice/session'
 import { useVoice } from '@/features/voice/useVoice'
+import { bringBack, canPopOut, popOut, usePopOut } from './popOut'
 import { ScreenModeMenu } from './ScreenModeMenu'
 import type { Stage } from './useStage'
 import { VolumePopover } from './VolumePopover'
@@ -66,6 +69,10 @@ export function StreamTools({
             {(volume) => <Icon icon={volumeIcon(volume)} />}
           </VolumePopover>
         )}
+        {/* Someone else's screen only: my own would show itself, over and over. */}
+        {!hero.isLocal && !within && canPopOut() && (
+          <PopOutToggle identity={hero.identity} name={stage.heroName} size={size} />
+        )}
         {onFullscreen && (
           <button
             type="button"
@@ -79,6 +86,29 @@ export function StreamTools({
         )}
       </span>
     </>
+  )
+}
+
+/**
+ * Pops the screen out into a small window that stays on top (popOut.ts), and brings it back.
+ * Pressed while that screen is out.
+ */
+function PopOutToggle({ identity, name, size }: { identity: string; name: string; size: string }) {
+  const out = usePopOut()?.identity === identity
+  const label = out ? 'Bring back the screen' : 'Pop out'
+  return (
+    <button
+      type="button"
+      aria-pressed={out}
+      aria-label={label}
+      title={out ? label : 'Pop out: keep watching anywhere'}
+      onClick={() => (out ? bringBack() : void popOut(identity, name))}
+      className={`${tool} ${size} outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent) ${
+        out ? 'bg-(--ts-raised) !text-(--ts-accent)' : ''
+      }`}
+    >
+      <Icon icon={out ? PictureInPictureExitIcon : PictureInPictureOnIcon} />
+    </button>
   )
 }
 

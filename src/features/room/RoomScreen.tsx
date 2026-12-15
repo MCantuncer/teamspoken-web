@@ -17,13 +17,12 @@ import { PeopleStrip } from '@/features/stage/PeopleStrip'
 import {
   RoomStage,
   Stage,
-  StageInk,
   StageNotices,
+  StageScreen,
   StreamBar,
   useStageShortcuts,
 } from '@/features/stage/Stage'
 import { StreamTools } from '@/features/stage/StreamTools'
-import { StreamView } from '@/features/stage/StreamView'
 import { useFullscreen, useStreamBar } from '@/features/stage/useFullscreen'
 import { useJoinOnArrival } from '@/features/stage/useJoinOnArrival'
 import { useStage } from '@/features/stage/useStage'
@@ -191,13 +190,7 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
             className="ts-screen ts-screen-in relative w-full shrink-0 bg-black"
             style={{ aspectRatio: stage.aspect }}
           >
-            <StreamView
-              key={stage.hero.identity}
-              track={stage.hero.track}
-              label={stage.heroName}
-              onQuality={stage.setQuality}
-            />
-            <StageInk stage={stage} />
+            <StageScreen stage={stage} />
             {fullscreen.active && (
               <StreamBar
                 stage={stage}

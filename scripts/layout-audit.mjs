@@ -1441,6 +1441,24 @@ async function main() {
           return '[role=dialog]'
         },
       })
+      // Someone's screen popped out into its own window that stays on top: the stage keeps the
+      // box and says where it went, and Pop out is pressed. The window is the browser's own.
+      await screen('stream popped out', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        check: { headers },
+        shot: phone ? undefined : '23-popped-out.png',
+        setup: async (page) => {
+          await joinCall(page)
+          await page.evaluate(() => window.demoCall.share('Leo'))
+          await page.locator('video').waitFor({ timeout: 10000 })
+          await unswollen(page)
+          await settle(page, 600)
+          await page.getByRole('button', { name: 'Pop out' }).click()
+          await page.locator('[data-popped-out]').waitFor({ timeout: 5000 })
+          await settle(page, 500)
+        },
+      })
       // My pen for the screen on the stage (a phone has none): pressed, with someone else's line
       // on the picture and their name by it.
       if (!phone)
