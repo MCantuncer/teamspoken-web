@@ -3,6 +3,7 @@ import { type ReactNode, useEffect } from 'react'
 import { hasVoice } from '@/api/queries'
 import type { MyChannel, Room } from '@/api/types'
 import { Icon } from '@/components/Icon'
+import { MeetingGateWords, useMeetingGate } from '@/features/calendar/meetingRoom'
 import { ChatBody, ChatPanel, RoomHash } from '@/features/chat/ChatPanel'
 import { RoomMenu } from '@/features/chat/RoomMenu'
 import { ChannelMark } from '@/features/dock/ChannelMark'
@@ -54,10 +55,20 @@ export function RoomScreen({ channel, room }: { channel: MyChannel; room: Room }
 }
 
 /**
+ * Desktop, a room with a call: a meeting's room keeps out whoever was not invited, who gets its
+ * stage alone (who is in it, and why they cannot join), across the chat's column too.
+ */
+function VoiceRoom({ channel, room }: { channel: MyChannel; room: Room }) {
+  const gate = useMeetingGate(room)
+  if (gate.kind === 'locked') return <Stage channel={channel} room={room} wide />
+  return <OpenVoiceRoom channel={channel} room={room} />
+}
+
+/**
  * Desktop, a room with a call: the stage, and beside it the chat (or the member list in its
  * place) in a column that can be resized from its left edge or hidden.
  */
-function VoiceRoom({ channel, room }: { channel: MyChannel; room: Room }) {
+function OpenVoiceRoom({ channel, room }: { channel: MyChannel; room: Room }) {
   const [membersOpen] = useMembersOpen()
   const { hidden } = useChatColumn()
   useChatInSight(!hidden && !membersOpen)
@@ -165,6 +176,8 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
   const bar = useStreamBar(fullscreen.element, fullscreen.active)
   const live = stage.mode === 'live' && !turn.turning
   const joinId = useJoinOnArrival(room.id)
+  const gate = useMeetingGate(room)
+  const locked = gate.kind === 'locked'
   useStageShortcuts(stage, fullscreen.supported && live ? fullscreen.toggle : undefined, true)
   return (
     <>
@@ -178,7 +191,7 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
             onFullscreen={fullscreen.supported ? fullscreen.toggle : undefined}
           />
         )}
-        <MembersToggle />
+        {!locked && <MembersToggle />}
         <RoomMenu channel={channel} room={room} />
       </PhoneHeader>
       {live && stage.hero ? (
@@ -205,10 +218,15 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
         </div>
       ) : (
         <div data-phone-band className="shrink-0 pt-2 pb-4">
-          <RoomStage stage={stage} compact />
+          <RoomStage
+            stage={stage}
+            compact
+            quiet={!stage.here && (gate.kind === 'locked' || gate.kind === 'soon')}
+          />
         </div>
       )}
-      <PhoneChat channel={channel} room={room} className="" />
+      {/* Someone not invited to a meeting gets no chat: the space stays empty. */}
+      {locked ? <div className="flex-1" /> : <PhoneChat channel={channel} room={room} className="" />}
       <div
         data-phone-band
         className="flex min-h-[72px] shrink-0 flex-col items-center justify-center px-4 pt-2"
@@ -216,6 +234,8 @@ function PhoneRoom({ channel, room }: { channel: MyChannel; room: Room }) {
         <StageNotices stage={stage} />
         {stage.here && stage.mode !== 'connecting' && !turn.turning ? (
           <CallControls compact arrival={stage.arrival} />
+        ) : gate.kind === 'locked' || gate.kind === 'soon' ? (
+          <MeetingGateWords gate={gate} channelId={channel.id} />
         ) : (
           <JoinVoice id={joinId} channelId={channel.id} roomId={room.id} roomName={room.name} turn={turn} />
         )}

@@ -119,6 +119,19 @@ export type Room = {
   createdAt: string
   /** User ids of the people in this room's voice call right now. */
   voice: string[]
+  /** Set on a meeting's one-time room: the meeting behind it. */
+  meeting?: RoomMeeting | null
+}
+
+/** The meeting behind a one-time room, as everyone in the channel sees it. */
+export type RoomMeeting = {
+  id: string
+  title: string
+  ownerId: string
+  startsAt: string
+  endsAt: string
+  /** The owner first, then the invited people: who may enter. */
+  guests: string[]
 }
 
 export type Message = {

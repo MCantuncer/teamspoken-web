@@ -274,8 +274,16 @@ export async function seed({ api, ownerInviteCode, webhook, emailToken }) {
       endsAt: end.toISOString(),
       invited,
     })
-  await meeting(maya, 'Bracket draw', minutes(-20), minutes(25), [leo.user.id, bart.user.id])
-  await meeting(leo, 'Warm-up games', minutes(50), minutes(110), [maya.user.id])
+  const { meeting: draw } = await meeting(maya, 'Bracket draw', minutes(-20), minutes(25), [
+    leo.user.id,
+    bart.user.id,
+  ])
+  // Its one-time room is open: Leo is in its call (Alex, not invited, sees it locked).
+  const { rooms: withMeetings } = await maya.get(`/channels/${weekend}/rooms`)
+  const drawRoom = withMeetings.find((room) => room.meeting?.id === draw.id)
+  if (drawRoom) await voiceEvent(api, webhook, 'participant_joined', drawRoom.id, leo.user.id)
+  // Starts in 12 minutes: its room is up, its call not open yet.
+  await meeting(leo, 'Warm-up games', minutes(12), minutes(70), [maya.user.id])
   await meeting(maya, 'Snack plan', minutes(-240), minutes(-195), [leo.user.id])
   await meeting(maya, 'Map vote', tomorrowAt(1, 10), tomorrowAt(1, 11), [leo.user.id, bart.user.id])
   await meeting(

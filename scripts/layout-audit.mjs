@@ -1097,6 +1097,29 @@ async function main() {
         check: { headers, hover: phone ? [] : ['[data-tool]', '[data-meeting]'] },
         shot: phone ? 'calendar-phone.png' : 'calendar-week.png',
       })
+      // A meeting's one-time room: Bracket draw is live and Alex is not invited (its stage alone,
+      // locked, no chat); Warm-up games, to which Alex is invited, starts in 12 minutes.
+      {
+        const { rooms: weekendRooms } = await alex.get(`/channels/${weekend}/rooms`)
+        const meetingRoom = (title) => weekendRooms.find((room) => room.meeting?.title === title)
+        for (const [label, title, shot] of [
+          ['meeting room (not invited)', 'Bracket draw', 'meeting-locked'],
+          ['meeting room (before it opens)', 'Warm-up games', 'meeting-soon'],
+        ]) {
+          const room = meetingRoom(title)
+          if (!room) throw new Error(`No room for the meeting ${title}`)
+          await screen(label, viewport, {
+            who: alex,
+            path: roomPath(weekend, room),
+            check: { headers, hover: phone ? [] : ['[data-meeting-row]'] },
+            shot: phone ? `${shot}-phone.png` : `${shot}.png`,
+            setup: async (page) => {
+              await page.locator('[data-meeting-gate]').waitFor({ timeout: 5000 })
+              await settle(page, 300)
+            },
+          })
+        }
+      }
       if (!phone) {
         await screen('calendar meeting picked', viewport, {
           who: alex,
