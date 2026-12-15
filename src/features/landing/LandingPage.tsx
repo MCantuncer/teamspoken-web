@@ -1,22 +1,17 @@
 import {
   ArrowExpand01Icon,
   ArrowRight01Icon,
-  ArrowTurnBackwardIcon,
   Briefcase01Icon,
-  FavouriteIcon,
   Flag01Icon,
   GameController03Icon,
   HashtagIcon,
   HeadphonesIcon,
-  HourglassIcon,
   Logout02Icon,
   Mic01Icon,
   PictureInPictureOnIcon,
-  PlayIcon,
   PlusSignIcon,
   SentIcon,
   Shield01Icon,
-  ThumbsUpIcon,
   UserGroupIcon,
   VoiceIdIcon,
   VolumeHighIcon,
@@ -559,9 +554,9 @@ function PhoneShot() {
 function Bento() {
   return (
     <section className="ld-sec" aria-labelledby="ld-more">
-      <p className="ld-kicker">Already in Speik</p>
+      <p className="ld-kicker">Made for sharing</p>
       <h2 id="ld-more">
-        The details that make a night. <span>All of them free to start.</span>
+        Built around the shared screen. <span>Down to the details.</span>
       </h2>
       <div className="ld-bento">
         <Tilecard
@@ -597,6 +592,21 @@ function Bento() {
             <span className="ld-b-mode">
               <b>Crisp</b>
               <span className="ld-mono">1440p</span>
+            </span>
+          </div>
+        </Tilecard>
+        <Tilecard
+          title="Watch on any connection"
+          text="On a weak connection, pick Light: the stream keeps moving smoothly at a smaller size, just for you."
+        >
+          <div className="ld-b-modes">
+            <span className="ld-b-mode">
+              <b>Full</b>
+              <span>Every pixel</span>
+            </span>
+            <span className="ld-b-mode ld-b-mode-on">
+              <b>Light</b>
+              <span>Stays smooth</span>
             </span>
           </div>
         </Tilecard>
@@ -638,51 +648,6 @@ function Bento() {
           </div>
         </Tilecard>
         <Tilecard
-          title="Replies, reactions, mentions"
-          text="Answer one message, react without a word, and an @ makes sure the right friend sees it."
-        >
-          <div className="ld-b-msg">
-            <span className="ld-b-quote">
-              <Ico icon={ArrowTurnBackwardIcon} size={12} />
-              Leo: sharing now, tell me if it lags
-            </span>
-            <span className="ld-b-line">
-              <Tile name="Priya" size={22} />
-              <span>
-                <b className="ld-b-at">@Leo</b> so crisp, 60 fps here
-              </span>
-            </span>
-            <span className="ld-b-reacts">
-              <span className="ld-b-react ld-b-react-on">
-                <Ico icon={FavouriteIcon} size={13} />3
-              </span>
-              <span className="ld-b-react">
-                <Ico icon={ThumbsUpIcon} size={13} />2
-              </span>
-            </span>
-          </div>
-        </Tilecard>
-        <Tilecard
-          title="Pictures and voice messages"
-          text="Drop a screenshot into the chat, or send a voice message when typing takes too long."
-        >
-          <div className="ld-b-voice">
-            <span className="ld-b-play">
-              <Ico icon={PlayIcon} size={14} />
-            </span>
-            <span className="ld-b-vwave" aria-hidden>
-              {VOICE.map(([key, v], i) => (
-                <i
-                  key={key}
-                  className={i < 12 ? 'ld-b-played' : ''}
-                  style={{ height: `${Math.max(14, v * 100)}%` }}
-                />
-              ))}
-            </span>
-            <span className="ld-mono">0:12</span>
-          </div>
-        </Tilecard>
-        <Tilecard
           title="Chat in its own window"
           text="Sharing a game in full screen? Pop the chat out and keep it beside the game."
         >
@@ -699,56 +664,10 @@ function Bento() {
             </span>
           </div>
         </Tilecard>
-        <Tilecard
-          title="Made for the keyboard"
-          text="Mute, full screen, the pen and a jump to any room, each one key away. Change any of them."
-        >
-          <div className="ld-b-keys">
-            {KEYS.map(([keys, label]) => (
-              <span key={label} className="ld-b-key">
-                <span className="ld-b-caps">
-                  {keys.map((key) => (
-                    <kbd key={key}>{key}</kbd>
-                  ))}
-                </span>
-                {label}
-              </span>
-            ))}
-          </div>
-        </Tilecard>
-        <Tilecard
-          title="Your channel, your rules"
-          text="Owners, admins and members. Slow mode, removed messages and bans when a room needs calm."
-        >
-          <div className="ld-b-roles">
-            <span className="ld-b-role">
-              <Tile name="Maya" size={22} />
-              Maya<em className="ld-b-badge">Owner</em>
-            </span>
-            <span className="ld-b-role">
-              <Tile name="Leo" size={22} />
-              Leo<em className="ld-b-badge ld-b-badge-q">Admin</em>
-            </span>
-            <span className="ld-b-slow">
-              <Ico icon={HourglassIcon} size={13} />
-              Slow mode · 10 s
-            </span>
-          </div>
-        </Tilecard>
       </div>
     </section>
   )
 }
-
-/** The voice message's bars: a slice of the clean waveform, keyed by place. */
-const VOICE = clean.slice(6, 40).map((v, i) => [`v${i}`, v] as const)
-
-const KEYS: [string[], string][] = [
-  [['Ctrl', 'D'], 'Mute'],
-  [['F'], 'Full screen'],
-  [['P'], 'Pen'],
-  [['Ctrl', 'K'], 'Go to a room'],
-]
 
 function Tilecard({ title, text, children }: { title: string; text: string; children: React.ReactNode }) {
   return (
