@@ -1,9 +1,10 @@
 /* The landing page (speik.app before logging in). Its own small sheet, loaded with the page's chunk,
-   so the app's first visit carries none of it. The accent follows the theme in use, muted toward
-   grey so a whole page of it stays easy on the eyes. */
+   so the app's first visit carries none of it. The accent is Speik's own mint for every visitor,
+   whatever theme their browser has saved, muted toward grey so a whole page of it stays easy on
+   the eyes. */
 
 .ld {
-  --ld-acc: color-mix(in oklab, var(--ts-accent) 72%, #7d8a87);
+  --ld-acc: color-mix(in oklab, #4fe3c1 72%, #7d8a87);
   --ld-floor: #0b0c0e;
   --ld-hall: #101114;
   --ld-raised: #17181c;
