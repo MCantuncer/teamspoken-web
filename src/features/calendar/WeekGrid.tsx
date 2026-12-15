@@ -12,8 +12,8 @@ import { Face } from '@/components/Face'
 import type { Meeting } from './api'
 import { addDays, lanes, minutesInto, sameDate, timeValue } from './week'
 
-/** One hour's height. Half an hour (24 px) fits a meeting's title and time on one line. */
-export const HOUR_PX = 48
+/** One hour's height: a 45 minute meeting has room for its title and its time on two lines. */
+export const HOUR_PX = 56
 /** The least a meeting is drawn: room for its title and a comfortable target. */
 const MIN_PX = 34
 const MIN_MINUTES = Math.ceil((MIN_PX / HOUR_PX) * 60)
@@ -271,7 +271,7 @@ function MeetingCard({
       onClick={() => onSelect(meeting)}
       onKeyDown={onKey}
       className={`@container absolute flex cursor-pointer flex-col overflow-hidden rounded-lg border px-2 text-left outline-none transition-[background-color,border-color] duration-150 focus-visible:ring-2 focus-visible:ring-(--ts-accent) ${
-        oneLine ? 'flex-row items-center gap-2 py-0' : 'gap-0.5 py-1.5'
+        oneLine ? 'flex-row items-center gap-2 py-0' : 'py-[3px]'
       } ${
         // Opaque, so a meeting laid over another one hides it.
         lit
