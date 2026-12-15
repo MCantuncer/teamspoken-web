@@ -1,8 +1,9 @@
 import { lazy, type ReactNode, Suspense, useEffect } from 'react'
+import { useMe } from '@/api/queries'
 import type { MyChannel, Room } from '@/api/types'
 import { Face } from '@/components/Face'
 import { LiveDot } from '@/components/Panel'
-import { MeetingGateWords, useMeetingGate } from '@/features/calendar/meetingRoom'
+import { MeetingAbsent, MeetingGateWords, useMeetingGate } from '@/features/calendar/meetingRoom'
 import { ShowChat } from '@/features/shell/ChatToggle'
 import { useShortcut } from '@/features/shortcuts/useShortcuts'
 import { voice } from '@/features/voice/session'
@@ -37,6 +38,7 @@ export function Stage({ channel, room, wide = false }: { channel: MyChannel; roo
   const inCall = stage.here && stage.mode !== 'connecting' && !turn.turning
   const joinId = useJoinOnArrival(room.id)
   const gate = useMeetingGate(room)
+  const meId = useMe().data?.id
   return (
     // Top and bottom rows line up with the side panels: the header with theirs (border + 16 px),
     // the controls with the composer.
@@ -97,6 +99,11 @@ export function Stage({ channel, room, wide = false }: { channel: MyChannel; roo
             )
           }
         />
+      )}
+      {gate.kind === 'open' && !(stage.mode === 'live' && stage.hero) && (
+        <div className="mb-4 flex justify-center">
+          <MeetingAbsent room={room} meId={meId} />
+        </div>
       )}
       <StageNotices stage={stage} />
       {/* The call's controls, on the composer's line. Empty before the call, so nothing shifts. */}

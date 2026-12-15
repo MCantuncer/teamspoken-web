@@ -20,8 +20,10 @@ import {
   upsertRoom,
 } from '@/api/queries'
 import type { Member, Message, MyChannel, Room, User, WsEvent } from '@/api/types'
+import { toast } from '@/components/liquid-glass/glass-toast'
 import { messageArrived, voiceChanged } from '@/features/alerts/alerts'
 import { applyMeetingEvent } from '@/features/calendar/api'
+import { knocks } from '@/features/calendar/knocks'
 import { connectSocket, type SocketStatus } from './socket'
 import { noteTyping, stopTyping } from './typing'
 import { noteMessage } from './unread'
@@ -93,6 +95,15 @@ export function applyEvent(client: QueryClient, event: WsEvent, handlers: Realti
     case 'meeting.updated':
     case 'meeting.deleted':
       applyMeetingEvent(client, event)
+      break
+    case 'meeting.knocked':
+      knocks.heard(event.data)
+      break
+    case 'meeting.knockAnswered':
+      if (event.data.userId === myId(client)) {
+        knocks.mine(event.data.meetingId, event.data.letIn ? null : 'notNow')
+        if (event.data.letIn) toast.success('You’re in', { description: 'Join voice when you’re ready.' })
+      } else knocks.closed(event.data)
       break
     case 'room.created':
     case 'room.updated':
