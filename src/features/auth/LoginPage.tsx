@@ -68,7 +68,7 @@ export function LoginPage() {
       title="Log in to Speik"
       description="Use the email and password you joined with."
       wash={light}
-      beside={<LoginScene onLight={setLight} />}
+      beside={<LoginScene onLight={setLight} busy={email !== '' || password !== ''} />}
     >
       <form className="flex flex-col gap-3" noValidate onSubmit={submit}>
         <label htmlFor="login-email" className="sr-only">

@@ -1,19 +1,27 @@
-import { VolumeHighIcon } from '@hugeicons/core-free-icons'
+import { HeadphonesIcon, Mic01Icon, VolumeHighIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Face } from '@/components/Face'
+import { Icon, LeaveIcon, NudgeArrow } from '@/components/Icon'
+import { GlassActionButton } from '@/components/liquid-glass'
+import { useTheme } from '@/features/theme/useTheme'
 import type { Wash } from '@/lib/wash'
 import stream from '../landing/stream.webp'
 import './login-scene.css'
 
 /**
  * Beside the login form: a glimpse of what waits inside. One room, Game night, plays a quiet
- * evening on a loop: friends talk (the ring follows whoever speaks), someone joins, a message
- * arrives, Leo shares a game at 1080p60 and the canvas takes its light, Maya circles the
- * lighthouse with her pen, the stream ends and the room settles where it began.
+ * evening on a loop: friends talk (the ring follows whoever speaks), someone joins, messages
+ * arrive, then a cursor goes to the call's Share screen and presses it. The button is the app's
+ * own glass action button: it starts, and the first time round its ring turns the whole page
+ * onto the shared game, as it does in a call. Friends chat over the game at 1080p60, Maya circles
+ * the lighthouse with her pen, the stream ends and the room settles where it began.
  *
- * Made-up people, drawn with the app's own parts (portraits, ring, live dot, wash); nothing here
- * talks to the server. Under reduced motion it holds one still frame: the stream live.
+ * The page turn plays once, and only while both fields are empty: never under someone typing.
+ * Later rounds press the button the same way, and the game opens inside the room alone.
+ *
+ * Made-up people, drawn with the app's own parts (portraits, ring, live dot, wash, call bar);
+ * nothing here talks to the server. Under reduced motion it holds one still frame: the stream live.
  */
 
 type Name = 'Maya' | 'Sam' | 'Leo' | 'Priya'
@@ -24,7 +32,7 @@ const PEOPLE: Name[] = ['Sam', 'Maya', 'Leo', 'Priya']
 const CHAT: [Name, string][] = [
   ['Sam', 'one more round?'],
   ['Maya', 'in, give me a sec'],
-  ['Leo', 'sharing now, tell me if it lags'],
+  ['Leo', 'watch this, new map'],
   ['Priya', 'so crisp, 60 fps here'],
   ['Maya', 'lighthouse, on your right'],
   ['Leo', 'good game, all'],
@@ -37,30 +45,39 @@ type Beat = {
   typing?: Name
   /** This beat posts the next chat line. */
   post?: boolean
-  live?: boolean
   pen?: boolean
+  /**
+   * The cursor's part: `aim` comes in and goes to Share screen, `press` presses it (the stream
+   * starts when the button lands), `stop` ends the stream.
+   */
+  act?: 'aim' | 'press' | 'stop'
   ms: number
 }
+
+const ALL: Name[] = ['Sam', 'Maya', 'Leo', 'Priya']
+const THREE: Name[] = ['Sam', 'Maya', 'Leo']
 
 const BEATS: Beat[] = [
   { in: ['Sam', 'Maya'], speaking: 'Sam', post: true, ms: 2600 },
   { in: ['Sam', 'Maya'], speaking: 'Maya', typing: 'Maya', ms: 1700 },
   { in: ['Sam', 'Maya'], speaking: null, post: true, ms: 2000 },
-  { in: ['Sam', 'Maya', 'Leo'], speaking: null, ms: 2000 },
-  { in: ['Sam', 'Maya', 'Leo'], speaking: 'Leo', typing: 'Leo', ms: 1500 },
-  { in: ['Sam', 'Maya', 'Leo'], speaking: 'Leo', post: true, live: true, ms: 2800 },
-  { in: ['Sam', 'Maya', 'Leo', 'Priya'], speaking: null, typing: 'Priya', live: true, ms: 1700 },
-  { in: ['Sam', 'Maya', 'Leo', 'Priya'], speaking: 'Leo', post: true, live: true, ms: 2300 },
-  { in: ['Sam', 'Maya', 'Leo', 'Priya'], speaking: 'Maya', typing: 'Maya', live: true, ms: 1500 },
-  { in: ['Sam', 'Maya', 'Leo', 'Priya'], speaking: 'Maya', post: true, live: true, pen: true, ms: 3400 },
-  { in: ['Sam', 'Maya', 'Leo', 'Priya'], speaking: 'Priya', live: true, ms: 2200 },
-  { in: ['Sam', 'Maya', 'Leo', 'Priya'], speaking: 'Leo', typing: 'Leo', ms: 1700 },
-  { in: ['Sam', 'Maya', 'Leo', 'Priya'], speaking: null, post: true, ms: 2400 },
+  { in: THREE, speaking: null, ms: 1800 },
+  { in: THREE, speaking: 'Leo', typing: 'Leo', ms: 1500 },
+  { in: THREE, speaking: 'Leo', post: true, ms: 1500 },
+  { in: THREE, speaking: null, act: 'aim', ms: 1300 },
+  { in: THREE, speaking: null, act: 'press', ms: 4200 },
+  { in: ALL, speaking: null, typing: 'Priya', ms: 1700 },
+  { in: ALL, speaking: 'Leo', post: true, ms: 2300 },
+  { in: ALL, speaking: 'Maya', typing: 'Maya', ms: 1500 },
+  { in: ALL, speaking: 'Maya', post: true, pen: true, ms: 3400 },
+  { in: ALL, speaking: 'Priya', ms: 2200 },
+  { in: ALL, speaking: 'Leo', typing: 'Leo', act: 'stop', ms: 1700 },
+  { in: ALL, speaking: null, post: true, ms: 2400 },
   { in: ['Sam', 'Maya'], speaking: null, ms: 2400 },
 ]
 
 /** Under reduced motion: the stream live, Maya's pen on it. */
-const STILL = 9
+const STILL = 11
 
 /** How many lines BEATS has posted by the end of beat `index` (the loop starts from 0). */
 const postedBy = (index: number) => BEATS.slice(0, index + 1).filter((beat) => beat.post).length
@@ -77,6 +94,9 @@ const lastTyper = (index: number): Name => {
   }
   return 'Leo'
 }
+
+/** How long the browser's screen picker would take: the button's work, which the page leans in for. */
+const PICK_MS = 900
 
 const reduced = () =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -105,29 +125,95 @@ function usePlayback() {
     timer = window.setTimeout(next, beat?.ms ?? 2000)
     return () => window.clearTimeout(timer)
   }, [state.beat, still])
-  return state
+  return { ...state, still }
 }
 
-export function LoginScene({ onLight }: { onLight: (wash: Wash) => void }) {
-  const { beat: index, posted } = usePlayback()
+export function LoginScene({ onLight, busy }: { onLight: (wash: Wash) => void; busy: boolean }) {
+  const { beat: index, posted, still } = usePlayback()
   const beat = BEATS[index] ?? (BEATS[0] as Beat)
-  const live = Boolean(beat.live)
+  const theme = useTheme()
+  const [live, setLive] = useState(still)
+  // Each stream that ends gives the button back as Share screen, at its own size.
+  const [round, setRound] = useState(0)
+  const win = useRef<HTMLDivElement>(null)
+  const buttonId = useId()
+  const [cursor, setCursor] = useState({ x: 0, y: 0, shown: false, glide: false })
+  const [pressing, setPressing] = useState(false)
+  /** The page turn has played: it is a once-a-visit surprise, not a loop to sit through. */
+  const turned = useRef(false)
+  /** This press turns the page. Read when the button is pressed, so it holds for that press. */
+  const [turning, setTurning] = useState(false)
+  // Read at the press, not followed: typing never restarts the cursor's part.
+  const typing = useRef(busy)
+  typing.current = busy
 
   useEffect(() => {
     onLight(live ? LIT_STREAM : LIT_PEOPLE)
   }, [live, onLight])
 
-  // The last three lines posted, oldest first; each keeps its number as its key, so only a new
-  // line arrives and the others move up.
+  // The cursor's part, beat by beat.
+  useEffect(() => {
+    if (still) return
+    const box = win.current
+    const button = document.getElementById(buttonId)
+    if (!box || !button) return
+    if (beat.act === 'aim') {
+      const outer = box.getBoundingClientRect()
+      const target = button.getBoundingClientRect()
+      // It comes in from the stage's right, then glides to the button's middle.
+      setCursor({ x: outer.width * 0.82, y: outer.height * 0.3, shown: true, glide: false })
+      const timer = window.setTimeout(
+        () =>
+          setCursor({
+            x: target.left - outer.left + target.width * 0.42,
+            y: target.top - outer.top + target.height * 0.55,
+            shown: true,
+            glide: true,
+          }),
+        80,
+      )
+      return () => window.clearTimeout(timer)
+    }
+    if (beat.act === 'press') {
+      const turn = !turned.current && !typing.current && !document.hidden
+      if (turn) turned.current = true
+      setTurning(turn)
+      setPressing(true)
+      const click = window.setTimeout(() => button.click(), 140)
+      const up = window.setTimeout(() => setPressing(false), 260)
+      const away = window.setTimeout(() => setCursor((at) => ({ ...at, shown: false })), 900)
+      return () => {
+        window.clearTimeout(click)
+        window.clearTimeout(up)
+        window.clearTimeout(away)
+      }
+    }
+    if (beat.act === 'stop') {
+      setLive(false)
+      setRound((n) => n + 1)
+    }
+  }, [beat.act, buttonId, still])
+
+  const share = () =>
+    new Promise<void>((done) => window.setTimeout(done, PICK_MS)).then(() => {
+      // With the page turn, the stream comes in behind its ring (`change`); without it, here.
+      if (!turning) setLive(true)
+    })
+
+  // The last lines posted, oldest first; each keeps its number as its key, so only a new line
+  // arrives and the others move up.
   const lines = [3, 2, 1, 0]
     .map((back) => posted - 1 - back)
     .filter((n) => n >= 0)
     .map((n) => ({ n, line: CHAT[n % CHAT.length] as [Name, string] }))
   const count = beat.in.length
+  // The phone's call row is narrow: one word on the button, as in the app.
+  const compact = typeof matchMedia === 'function' && matchMedia('(max-width: 959px)').matches
 
   return (
     <figure className="ls" aria-label="A room in Speik: friends talk, chat and share a game in Full HD">
-      <div className="ls-win" aria-hidden>
+      {/* Inert: it plays by itself, and nothing in it can be pressed or reached by Tab. */}
+      <div ref={win} className="ls-win" aria-hidden inert>
         <div className="ls-head">
           <HugeiconsIcon icon={VolumeHighIcon} size={16} strokeWidth={1.5} />
           <b>Game night</b>
@@ -140,7 +226,8 @@ export function LoginScene({ onLight }: { onLight: (wash: Wash) => void }) {
           </span>
         </div>
 
-        <div className={live ? 'ls-stage ls-streaming' : 'ls-stage'}>
+        {/* Without the page turn, the game opens inside the room from the button, as a ring would. */}
+        <div className={`ls-stage${live ? ' ls-streaming' : ''}${turning ? '' : ' ls-ringed'}`}>
           <div className="ls-people">
             {PEOPLE.map((name) => (
               <span key={name} className={beat.in.includes(name) ? 'ls-person ls-in' : 'ls-person'}>
@@ -188,6 +275,31 @@ export function LoginScene({ onLight }: { onLight: (wash: Wash) => void }) {
           </div>
         </div>
 
+        <div className="ls-bar">
+          <span className="ls-ctl">
+            <Icon icon={Mic01Icon} size={16} />
+            <Icon icon={HeadphonesIcon} size={16} />
+          </span>
+          <GlassActionButton
+            key={round}
+            id={buttonId}
+            size="sm"
+            material="tinted"
+            className="bg-(--ts-accent) !text-[12px] !font-medium text-[#0B0B0C]"
+            tabIndex={-1}
+            pendingLabel="Starting"
+            successLabel="Sharing"
+            icon={<NudgeArrow />}
+            onAction={share}
+            sweep={turning && { from: 'center', colors: theme.ring, change: () => setLive(true) }}
+          >
+            {compact ? 'Share' : 'Share screen'}
+          </GlassActionButton>
+          <span className="ls-ctl ls-leave">
+            <LeaveIcon />
+          </span>
+        </div>
+
         <ol className="ls-chat">
           {lines.map(({ n, line: [name, text] }) => (
             <li key={n} className="ls-line">
@@ -199,6 +311,14 @@ export function LoginScene({ onLight }: { onLight: (wash: Wash) => void }) {
             </li>
           ))}
         </ol>
+        <svg
+          aria-hidden
+          className={`ls-cursor${cursor.shown ? ' ls-on' : ''}${cursor.glide ? ' ls-glide' : ''}${pressing ? ' ls-press' : ''}`}
+          style={{ transform: `translate(${cursor.x}px, ${cursor.y}px)` }}
+          viewBox="0 0 16 20"
+        >
+          <path className="ls-tip" d="M1.5 1.5v14.2l3.9-3.6 2.6 6 2.5-1.1-2.6-5.9h5.4z" />
+        </svg>
         <p className={beat.typing ? 'ls-typing ls-on' : 'ls-typing'}>
           {lastTyper(index)} is typing
           <span className="ts-typing-dots">
