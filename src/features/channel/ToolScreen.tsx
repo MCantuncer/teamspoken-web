@@ -29,6 +29,7 @@ export function ToolScreen({
   title,
   subtitle,
   actions,
+  aside,
   children,
 }: {
   channel: MyChannel
@@ -37,6 +38,8 @@ export function ToolScreen({
   title: ReactNode
   subtitle: ReactNode
   actions?: ReactNode
+  /** Desktop: a column of its own in the chat's place (a Panel), e.g. the picked meeting. */
+  aside?: ReactNode
   children: ReactNode
 }) {
   const isPhone = useIsPhone()
@@ -47,9 +50,9 @@ export function ToolScreen({
         as="section"
         name={name}
         label={typeof title === 'string' ? title : undefined}
-        className={isPhone ? 'mx-3 mb-3 flex-1' : 'col-[3/-1]'}
+        className={isPhone ? 'mx-3 mb-3 flex-1' : aside ? 'col-[3]' : 'col-[3/-1]'}
       >
-        <header className="flex shrink-0 items-start justify-between gap-4 px-2 pt-1">
+        <header className="flex shrink-0 flex-wrap items-start justify-between gap-x-4 gap-y-3 px-2 pt-1">
           <div className="flex min-w-0 flex-col gap-1">
             <h1 className="truncate text-[28px] leading-9 font-semibold tracking-[-0.02em] text-(--ts-text)">
               {title}
@@ -60,6 +63,7 @@ export function ToolScreen({
         </header>
         <div className="flex min-h-0 flex-1 flex-col">{children}</div>
       </Panel>
+      {!isPhone && aside}
     </>
   )
 }

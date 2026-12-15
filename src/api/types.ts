@@ -1,3 +1,5 @@
+import type { MeetingEvent } from '@/features/calendar/api'
+
 /**
  * Shapes of the TeamSpoken API v1, as documented in teamspoken-api/docs/ARCHITECTURE.md
  * ("Payload details"). Times are ISO 8601 strings, colours `#rrggbb`.
@@ -223,6 +225,8 @@ export type WsEvent =
   | { type: 'member.joined'; data: { channelId: string; member: Member } }
   | { type: 'member.updated'; data: { channelId: string; member: Member } }
   | { type: 'member.left'; data: { channelId: string; userId: string; kicked: boolean; banned?: boolean } }
+  /** Calendar: a meeting in one of my channels was made, changed or cancelled. */
+  | MeetingEvent
   | { type: 'room.created'; data: Room }
   | { type: 'room.updated'; data: Room }
   | { type: 'room.deleted'; data: { id: string; channelId: string } }

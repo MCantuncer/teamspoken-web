@@ -1047,20 +1047,70 @@ async function main() {
       }
       // Calendar and Tasks (on in Weekend crew only): their rows above the rooms, and the panel
       // each opens in the stage's and chat's place. On a phone the rows are in the sheet.
-      for (const [label, tool] of [
-        ['calendar (empty)', 'calendar'],
-        ['tasks (empty)', 'tasks'],
+      const calendarPath = `/c/${weekend}/calendar`
+      await screen('calendar week', viewport, {
+        who: alex,
+        path: calendarPath,
+        check: { headers, hover: phone ? [] : ['[data-tool]', '[data-meeting]'] },
+        shot: phone ? 'calendar-phone.png' : 'calendar-week.png',
+      })
+      if (!phone) {
+        await screen('calendar meeting picked', viewport, {
+          who: alex,
+          path: calendarPath,
+          check: { headers },
+          shot: 'calendar-meeting.png',
+          setup: async (page) => {
+            await page.locator('[data-meeting][data-state=live]').first().click()
+            await page.locator('[data-panel=meeting]').waitFor({ timeout: 5000 })
+            await settle(page, 300)
+          },
+        })
+        // Pressed: the other week (Today appears) and back.
+        await screen('calendar next week', viewport, {
+          who: alex,
+          path: calendarPath,
+          check: { headers },
+          setup: async (page) => {
+            await page.getByRole('button', { name: 'Next week' }).click()
+            await page.getByRole('button', { name: 'Today' }).waitFor({ timeout: 5000 })
+            await settle(page, 300)
+          },
+        })
+      }
+      for (const [label, open] of [
+        ['new meeting dialog', (page) => page.keyboard.press('n')],
+        [
+          'new meeting dialog (people picked)',
+          async (page) => {
+            await page.getByRole('button', { name: /New meeting/ }).click()
+            await page.getByRole('dialog').locator('label:has(input[type=checkbox])').first().click()
+          },
+        ],
       ])
         await screen(label, viewport, {
           who: alex,
-          path: `/c/${weekend}/${tool}`,
-          check: { headers, hover: phone ? [] : ['[data-tool]'] },
-          shot: phone ? undefined : `calendar-tasks-${tool}.png`,
+          path: calendarPath,
+          setup: async (page) => {
+            await page.locator('[data-panel=calendar]').waitFor({ timeout: 5000 })
+            if (phone) await page.getByRole('button', { name: /New meeting/ }).click()
+            else await open(page)
+            if (phone && label.includes('picked'))
+              await page.getByRole('dialog').locator('label:has(input[type=checkbox])').first().click()
+            await settle(page)
+            return '[role=dialog]'
+          },
         })
+      await screen('tasks (empty)', viewport, {
+        who: alex,
+        path: `/c/${weekend}/tasks`,
+        check: { headers, hover: phone ? [] : ['[data-tool]'] },
+        shot: phone ? undefined : 'calendar-tasks-tasks.png',
+      })
       if (phone)
         await screen('calendar and tasks rows (phone sheet)', viewport, {
           who: alex,
-          path: `/c/${weekend}/calendar`,
+          path: calendarPath,
           check: { hover: [] },
           setup: async (page) => {
             await page.getByRole('button', { name: /Channels and rooms/ }).click()
