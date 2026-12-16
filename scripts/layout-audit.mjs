@@ -1156,6 +1156,26 @@ async function main() {
         check: { headers, hover: phone ? [] : ['[data-tool]', '[data-meeting]'] },
         shot: phone ? 'calendar-phone.png' : 'calendar-week.png',
       })
+      // Your day, from the date tile in the dock (in the sheet on a phone): Alex's live Standup with
+      // Join, the rest of today, earlier today and the coming days.
+      await screen('your day', viewport, {
+        who: alex,
+        path: phone ? calendarPath : '/c/' + weekend,
+        check: {
+          headers,
+          hover: phone ? [] : ['[data-day-tile]', '[data-day-meeting]', '[data-day-focus] button'],
+        },
+        shot: phone ? 'your-day-phone.png' : 'your-day.png',
+        setup: async (page) => {
+          if (phone) {
+            await page.getByRole('button', { name: /Channels and rooms/ }).click()
+            await settle(page, 400)
+          }
+          await page.locator('[data-day-tile]').click()
+          await page.locator('[data-day-focus]').waitFor({ timeout: 5000 })
+          await settle(page, 300)
+        },
+      })
       // The Inbox, from the bell in the dock (in the sheet on a phone): Sound check's reminder with
       // Join, Leo's declines with their reasons, the invites, the move and the cancel.
       const openInbox = async (page) => {

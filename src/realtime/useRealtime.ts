@@ -54,6 +54,8 @@ export function applyEvent(client: QueryClient, event: WsEvent, handlers: Realti
     case 'channel.created':
     case 'channel.updated':
       upsertChannel(client, event.data)
+      // Calendar may have been switched on or off there.
+      void client.invalidateQueries({ queryKey: ['my-meetings'] })
       break
     case 'channel.deleted':
       // The handler still reads the channel's name from the cache.
@@ -226,6 +228,7 @@ export function useRealtime(enabled: boolean, handlers: RealtimeHandlers) {
         void client.invalidateQueries({ queryKey: ['members'] })
         void client.invalidateQueries({ queryKey: ['messages'] })
         void client.invalidateQueries({ queryKey: ['inbox'] })
+        void client.invalidateQueries({ queryKey: ['my-meetings'] })
       },
     })
   }, [client, enabled])
