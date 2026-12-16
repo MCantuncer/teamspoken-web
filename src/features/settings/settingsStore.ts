@@ -22,8 +22,14 @@ export type Settings = {
   pushToTalkKey: string
   inputDeviceId: string
   outputDeviceId: string
-  /** Noise suppression in calls (the browser's for now; DeepFilterNet in step 3). */
+  /** Noise suppression in calls: the browser's own, plus the noise model when `noiseModel` is on. */
   noiseSuppression: boolean
+  /**
+   * Run the DeepFilterNet model in place of the browser's suppression. Off by default: on real
+   * calls it let echo and game sound through and crackled next to games (see voice/session.ts
+   * `routeMic`). For trying it on a call: `teamspoken.noiseModel(true)` in the console.
+   */
+  noiseModel: boolean
   /** How a shared screen is sent: Smooth for games and video, Crisp for text and code. */
   screenMode: ScreenMode
   /** How other people's screens are received: Full, or Light for a slow line. */
@@ -59,6 +65,7 @@ const DEFAULTS: Settings = {
   inputDeviceId: 'default',
   outputDeviceId: 'default',
   noiseSuppression: true,
+  noiseModel: false,
   screenMode: 'smooth',
   watchQuality: 'full',
   drawings: true,
@@ -94,7 +101,7 @@ function read(): Settings {
     settings.shortcuts = readShortcuts(settings.shortcuts)
     settings.inboxReach = readReach(settings.inboxReach)
     settings.quietHours = readQuiet(settings.quietHours)
-    for (const key of ['sounds', 'notifications', 'notifyAsked'] as const)
+    for (const key of ['sounds', 'notifications', 'notifyAsked', 'noiseModel'] as const)
       if (typeof settings[key] !== 'boolean') settings[key] = DEFAULTS[key]
     return settings
   } catch {

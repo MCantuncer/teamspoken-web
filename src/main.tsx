@@ -21,11 +21,16 @@ import './index.css'
 //   teamspoken.screenStats()     how my share is being sent, and what holds it back
 //   teamspoken.watchStats()      how the screens I watch arrive, and what is lost on this side
 //   teamspoken.noiseStats()      what is cleaning my mic and what it costs
+//   teamspoken.noiseModel(true)  try the noise model on this device (false: the browser's own)
 //   teamspoken.connection()      direct or through the relay, and the round trip
 //   teamspoken.relayOnly(true)   force the relay from the next join on; false turns it off
 Object.assign(window, {
   teamspoken: {
     noiseStats: () => voice.noiseStats(),
+    noiseModel: async (on: boolean) => {
+      await voice.setNoiseModel(on)
+      return voice.noiseStats()
+    },
     screenStats: async () => {
       const stats = await voice.screenStats()
       if (!stats) return 'Not sharing a screen.'
