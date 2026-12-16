@@ -108,6 +108,14 @@ export const calendarApi = {
       letIn,
     })
   },
+  /** Mine across every channel with Calendar on: for Your day. */
+  mine: async (from: Date, to: Date) =>
+    (
+      await request<{ meetings: Meeting[] }>(
+        'GET',
+        `/me/meetings?from=${from.toISOString()}&to=${to.toISOString()}`,
+      )
+    ).meetings.map(whole),
   reasons: async (id: string) =>
     (
       await request<{ reasons: { userId: string; reason: string }[] }>(
@@ -121,6 +129,18 @@ export const meetingKeys = {
   reasons: (meetingId: string) => ['meeting-reasons', meetingId] as const,
   channel: (channelId: string) => ['meetings', channelId] as const,
   week: (channelId: string, weekStart: Date) => ['meetings', channelId, weekStart.toISOString()] as const,
+  mine: (from: Date) => ['my-meetings', from.toISOString()] as const,
+}
+
+/** My meetings across channels for the 7 days from `from` (a local midnight). */
+export function useMyMeetings(from: Date, enabled = true) {
+  return useQuery({
+    queryKey: meetingKeys.mine(from),
+    queryFn: () => calendarApi.mine(from, addDays(from, 7)),
+    enabled,
+    staleTime: 60_000,
+    placeholderData: (previous) => previous,
+  })
 }
 
 /** A channel's meetings in the week that starts at `weekStart` (a local Monday, 00:00). */
@@ -135,6 +155,8 @@ export function useWeekMeetings(channelId: string, weekStart: Date) {
 
 /** Puts a meeting where it belongs in every loaded week, or takes it out of all of them. */
 function place(client: QueryClient, channelId: string, meeting: Meeting | null, goneId?: string) {
+  // Your day spans channels and asks the server who is in which meeting: it reads again.
+  void client.invalidateQueries({ queryKey: ['my-meetings'] })
   for (const [key, list] of client.getQueriesData<Meeting[]>({ queryKey: meetingKeys.channel(channelId) })) {
     if (!list) continue
     const weekStart = new Date(String(key[2]))

@@ -1,7 +1,9 @@
 import { PlusSignIcon, Search01Icon } from '@hugeicons/core-free-icons'
 import { type DragEvent, type KeyboardEvent, useState } from 'react'
+import { useMatch } from 'react-router'
 import { useChannelMutations, useChannels, useMe } from '@/api/queries'
 import { Icon } from '@/components/Icon'
+import { DayTile } from '@/features/day/DayTile'
 import { InboxBell } from '@/features/inbox/InboxHost'
 import { useShell } from '@/features/shell/shellContext'
 import { isMac } from '@/features/switcher/useNavigationKeys'
@@ -29,6 +31,7 @@ export function ChannelDock({ currentId, onInbox }: { currentId?: string; onInbo
   const { unreadChannels } = useUnreadChannels()
   const { reorder } = useChannelMutations()
   const shell = useShell()
+  const dayCurrent = !!useMatch('/day')
   const [dragging, setDragging] = useState<string | null>(null)
   const [over, setOver] = useState<number | null>(null)
 
@@ -118,6 +121,17 @@ export function ChannelDock({ currentId, onInbox }: { currentId?: string; onInbo
         Press Alt with the up or down arrow to move a channel.
       </span>
       {channels.length > 0 && <span aria-hidden className="my-3 h-px w-6 bg-white/[0.07]" />}
+      {channels.some((channel) => channel.calendarEnabled) && (
+        <div className="relative mb-3 flex w-full justify-center">
+          {dayCurrent && (
+            <span
+              aria-hidden
+              className="absolute top-1/2 left-0 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-(--ts-text)"
+            />
+          )}
+          <DayTile onOpen={onInbox} />
+        </div>
+      )}
       <button
         type="button"
         aria-label="Create or join a channel"

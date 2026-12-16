@@ -10,6 +10,7 @@ import { SignUpPage } from '@/features/auth/SignUpPage'
 import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage'
 import { CalendarScreen } from '@/features/calendar/CalendarScreen'
 import { ToolRoute } from '@/features/channel/ToolScreen'
+import { YourDay } from '@/features/day/YourDay'
 import { ChannelIndex, ChannelLayout, HomeRedirect, RoomRoute } from '@/features/room/routes'
 import { AppShell } from '@/features/shell/AppShell'
 import { TasksScreen } from '@/features/tasks/TasksScreen'
@@ -32,6 +33,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <HomeRedirect /> },
       { path: 'admin', element: <AdminPage /> },
+      { path: 'day', element: <YourDay /> },
       {
         path: 'c/:channelId',
         element: <ChannelLayout />,
