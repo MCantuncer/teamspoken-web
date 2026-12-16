@@ -621,6 +621,39 @@ async function main() {
         invited: [alex.user.id],
       })
     }
+    // Tasks in Weekend crew: Maya's Tournament project (key CUP), items in every step of the flow,
+    // every type and priority, some Alex's, one with no one on it and one done.
+    let firstItemKey = ''
+    {
+      const { project } = await maya.post(`/channels/${weekend}/projects`, { name: 'Tournament', key: 'CUP' })
+      const [todo, doing, review, done] = project.statuses.map((status) => status.id)
+      const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+      const items = [
+        ['Book the tournament server for Saturday', 'task', 'high', alex, todo],
+        ['Bracket page shows the wrong seed after a forfeit', 'bug', 'highest', maya, doing],
+        ['Players can sign up as a team of five', 'story', 'medium', alex, review],
+        ['Pick the map pool for round one', 'task', 'low', data.leo, done],
+        ['Stream overlay with team names and score', 'story', 'high', data.bart, doing],
+        ['Prize list for the top three teams', 'task', 'medium', null, todo],
+        ['Voice drops when the referee joins mid-match', 'bug', 'high', alex, todo],
+      ]
+      for (const [title, type, priority, who, statusId] of items) {
+        const { item } = await maya.post(`/projects/${project.id}/items`, {
+          title,
+          type,
+          priority,
+          assigneeId: who ? who.user.id : null,
+          ...(title.startsWith('Book')
+            ? {
+                dueOn: tomorrow,
+                description: 'Ask for the EU box, 16 slots.\nConfirm with Leo before Friday.',
+              }
+            : {}),
+        })
+        firstItemKey ||= item.key
+        if (statusId !== todo) await maya.patch(`/items/${item.id}`, { statusId })
+      }
+    }
 
     for (const viewport of viewports) {
       const phone = viewport.phone
@@ -1442,11 +1475,71 @@ async function main() {
             return '[role=dialog]'
           },
         })
-      await screen('tasks (empty)', viewport, {
+      // Tasks: Tournament's list, one item's page, the one-line create with its chips picked from
+      // the words, an item's status menu open, and the new project dialog (Maya, the owner).
+      const tasksPath = `/c/${weekend}/tasks`
+      await screen('tasks list', viewport, {
         who: alex,
-        path: `/c/${weekend}/tasks`,
-        check: { headers, hover: phone ? [] : ['[data-tool]'] },
-        shot: phone ? undefined : 'calendar-tasks-tasks.png',
+        path: tasksPath,
+        check: { headers, hover: phone ? [] : ['[data-tool]', '[data-item]'] },
+        shot: phone ? 'tasks-list-phone.png' : 'tasks-list.png',
+        setup: async (page) => {
+          await page.locator('[data-item]').first().waitFor({ timeout: 5000 })
+          await settle(page, 300)
+        },
+      })
+      await screen('task item page', viewport, {
+        who: alex,
+        path: `${tasksPath}/${firstItemKey}`,
+        check: { headers, hover: phone ? [] : ['[data-item-details] button'] },
+        shot: phone ? 'tasks-item-phone.png' : 'tasks-item.png',
+        setup: async (page) => {
+          await page.locator('[data-item-details]').waitFor({ timeout: 5000 })
+          await settle(page, 300)
+        },
+      })
+      await screen('task status menu', viewport, {
+        who: alex,
+        path: `${tasksPath}/${firstItemKey}`,
+        check: { hover: ['[role=menu] [role=menuitem], [role=menu] [role=menuitemradio]'] },
+        shot: phone ? undefined : 'tasks-status-menu.png',
+        setup: async (page) => {
+          await page.getByRole('button', { name: /^Status:/ }).click()
+          await page.getByRole('menu').waitFor({ timeout: 5000 })
+          await settle(page, 300)
+          return '[role=menu]'
+        },
+      })
+      await screen('task create (typed)', viewport, {
+        who: alex,
+        path: tasksPath,
+        shot: phone ? 'tasks-create-phone.png' : 'tasks-create.png',
+        setup: async (page) => {
+          await page.locator('[data-item]').first().waitFor({ timeout: 5000 })
+          await page.getByRole('button', { name: /New item/ }).click()
+          await page.getByRole('dialog').waitFor({ timeout: 5000 })
+          await page.getByRole('dialog').locator('label', { hasText: 'Bug' }).click()
+          await page
+            .getByRole('dialog')
+            .getByRole('textbox')
+            .first()
+            .fill('Scoreboard freezes after overtime @maya !high friday')
+          await settle(page)
+          return '[role=dialog]'
+        },
+      })
+      await screen('task new project', viewport, {
+        who: maya,
+        path: tasksPath,
+        shot: phone ? undefined : 'tasks-new-project.png',
+        setup: async (page) => {
+          await page.locator('[data-item]').first().waitFor({ timeout: 5000 })
+          await page.getByRole('button', { name: /^Project:/ }).click()
+          await page.getByRole('menuitem', { name: 'New project…' }).click()
+          await page.getByRole('dialog').getByRole('textbox').first().fill('Summer league')
+          await settle(page)
+          return '[role=dialog]'
+        },
       })
       if (phone)
         await screen('calendar and tasks rows (phone sheet)', viewport, {
