@@ -26,6 +26,7 @@ import { applyMeetingEvent } from '@/features/calendar/api'
 import { knocks } from '@/features/calendar/knocks'
 import { inboxArrived } from '@/features/inbox/alerts'
 import { applyInboxEvent } from '@/features/inbox/api'
+import { applyTaskEvent } from '@/features/tasks/api'
 import { connectSocket, type SocketStatus } from './socket'
 import { noteTyping, stopTyping } from './typing'
 import { noteMessage } from './unread'
@@ -117,6 +118,14 @@ export function applyEvent(client: QueryClient, event: WsEvent, handlers: Realti
       break
     case 'inbox.read':
       applyInboxEvent(client, event)
+      break
+    case 'project.created':
+    case 'project.updated':
+    case 'project.deleted':
+    case 'item.created':
+    case 'item.updated':
+    case 'item.deleted':
+      applyTaskEvent(client, event)
       break
     case 'room.created':
     case 'room.updated':
@@ -229,6 +238,9 @@ export function useRealtime(enabled: boolean, handlers: RealtimeHandlers) {
         void client.invalidateQueries({ queryKey: ['messages'] })
         void client.invalidateQueries({ queryKey: ['inbox'] })
         void client.invalidateQueries({ queryKey: ['my-meetings'] })
+        void client.invalidateQueries({ queryKey: ['projects'] })
+        void client.invalidateQueries({ queryKey: ['items'] })
+        void client.invalidateQueries({ queryKey: ['item'] })
       },
     })
   }, [client, enabled])
