@@ -1164,7 +1164,7 @@ async function main() {
           await settle(page, 400)
         }
         await page.locator('[data-inbox-bell]').click()
-        await page.locator('[data-inbox-item="meeting.soon"]').waitFor({ timeout: 25000 })
+        await page.locator('[data-inbox-item="meeting.soon"]').first().waitFor({ timeout: 25000 })
         await settle(page, 300)
       }
       await screen('inbox', viewport, {
@@ -1209,7 +1209,7 @@ async function main() {
         },
       })
       // A meeting's one-time room: Bracket draw is live and Alex is not invited (its stage alone,
-      // locked, no chat); Warm-up games, to which Alex is invited, starts in 12 minutes.
+      // locked, no chat); Warm-up games, to which Alex is invited, starts in 25 minutes.
       {
         const { rooms: weekendRooms } = await alex.get(`/channels/${weekend}/rooms`)
         const meetingRoom = (title) => weekendRooms.find((room) => room.meeting?.title === title)
