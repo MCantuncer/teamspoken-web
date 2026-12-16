@@ -5,7 +5,7 @@ import {
   PencilEdit02Icon,
   SmileIcon,
 } from '@hugeicons/core-free-icons'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { hasVoice, useDeleteMessage, useMessages, useReact } from '@/api/queries'
 import type { FileInfo, Member, Message, Reaction, Role, Room } from '@/api/types'
 import { ConfirmDialog } from '@/components/Dialog'
@@ -113,6 +113,21 @@ export function MessageList({
     target.classList.add('ts-flash')
   }
 
+  // The same functions on every render, so a group whose messages did not change is not drawn
+  // again (see `Group`): with a long history loaded, drawing every group on each hover or new
+  // message took a tenth of a second or more.
+  const onTap = useCallback((id: string) => setTapped((current) => (current === id ? null : id)), [])
+  const replyTo = useStable(onReply)
+  const edit = useStable(onEdit)
+  const reactTo = useStable(toggleReaction)
+  const show = useStable(showMessage)
+  const mayDelete = useStable(canDelete)
+  const deleteMessage = useStable((message: Message) => void askDelete(message))
+  const mayReport = useStable(canReport)
+  const report = useStable((message: Message) =>
+    reportMessage(message.id, members.get(message.authorId)?.nickname ?? 'They'),
+  )
+
   const flat = useMemo(() => messages.data?.pages.flatMap((page) => page.messages) ?? [], [messages.data])
   // Oldest first, as they read.
   const groups = useMemo(() => groupMessages(flat).reverse(), [flat])
@@ -183,23 +198,21 @@ export function MessageList({
               author={members.get(group.authorId)}
               members={members}
               meId={meId}
-              marked={marked}
-              tapped={tapped}
-              hot={hot}
+              marked={within(group, marked)}
+              tapped={within(group, tapped)}
+              hot={within(group, hot)}
               onHot={setHot}
-              onTap={(id) => setTapped((current) => (current === id ? null : id))}
-              onReply={canWrite ? onReply : undefined}
-              onEdit={canWrite ? onEdit : undefined}
-              onReact={canWrite ? toggleReaction : undefined}
-              onShow={showMessage}
-              arrivals={arrivals}
+              onTap={onTap}
+              onReply={canWrite ? replyTo : undefined}
+              onEdit={canWrite ? edit : undefined}
+              onReact={canWrite ? reactTo : undefined}
+              onShow={show}
+              arrivals={group.messages.some((message) => arrivals.has(message.id)) ? arrivals : NO_ARRIVALS}
               showDay={group.newDay && (index > 0 || !hasNextPage)}
-              canDelete={canDelete}
-              onDelete={(message) => void askDelete(message)}
-              canReport={canReport}
-              onReport={(message) =>
-                reportMessage(message.id, members.get(message.authorId)?.nickname ?? 'They')
-              }
+              canDelete={mayDelete}
+              onDelete={deleteMessage}
+              canReport={mayReport}
+              onReport={report}
               onOpenImage={openImage}
             />
           ))}
@@ -221,7 +234,42 @@ export function MessageList({
   )
 }
 
-function Group({
+const NO_ARRIVALS: ReadonlySet<string> = new Set()
+
+/** `id` when it is one of the group's messages, else null: other groups need not hear of it. */
+const within = (group: MessageGroup, id: string | null | undefined) =>
+  id && group.messages.some((message) => message.id === id) ? id : null
+
+/** A function that keeps one identity and always calls the latest `fn`. */
+function useStable<A extends unknown[], R>(fn: (...args: A) => R) {
+  const latest = useRef(fn)
+  useLayoutEffect(() => {
+    latest.current = fn
+  })
+  return useCallback((...args: A) => latest.current(...args), [])
+}
+
+/**
+ * A group is drawn again only when something it shows changed. Its object is made afresh with
+ * each list (`groupMessages`), so the group compares by its messages, which keep their identity
+ * while unchanged.
+ */
+const Group = memo(GroupRows, (before, after) => {
+  for (const key of Object.keys(after) as (keyof typeof after)[]) {
+    if (key === 'group') continue
+    if (before[key] !== after[key]) return false
+  }
+  const a = before.group.messages
+  const b = after.group.messages
+  return (
+    before.group.key === after.group.key &&
+    before.group.authorId === after.group.authorId &&
+    a.length === b.length &&
+    a.every((message, index) => message === b[index])
+  )
+})
+
+function GroupRows({
   group,
   author,
   members,
@@ -247,7 +295,7 @@ function Group({
   author: Member | undefined
   members: Map<string, Member>
   meId: string | undefined
-  marked: string | undefined
+  marked: string | null
   tapped: string | null
   hot: string | null
   onHot: (id: string) => void

@@ -1,3 +1,4 @@
+import { ArrowDown01Icon } from '@hugeicons/core-free-icons'
 import { type FormEvent, useId, useState } from 'react'
 import type { Member } from '@/api/types'
 import {
@@ -10,9 +11,11 @@ import {
   fieldClass,
 } from '@/components/Dialog'
 import { Face } from '@/components/Face'
+import { Icon } from '@/components/Icon'
 import { GlassDialog } from '@/components/liquid-glass/glass-dialog'
 import type { DialogController } from '@/lib/dialog'
-import type { Meeting, MeetingInput } from './api'
+import type { Meeting, MeetingInput, RepeatInput } from './api'
+import { EVERY, type Every, everyLabel, myTimeZone } from './repeat'
 import { atTime, dateValue, fromDateValue, nextSlot, timeValue } from './week'
 
 /** What the form starts from: a meeting to change, or a start time for a new one. */
@@ -83,6 +86,9 @@ function MeetingForm({
   const [start, setStart] = useState(timeValue(initial.start))
   const [end, setEnd] = useState(timeValue(initial.end))
   const [invited, setInvited] = useState<ReadonlySet<string>>(new Set(initial.invited))
+  const startRepeat = 'meeting' in draft ? draft.meeting.repeat : null
+  const [every, setEvery] = useState<Every | 'none'>(startRepeat?.every ?? 'none')
+  const [until, setUntil] = useState(startRepeat?.until ? dateValue(new Date(startRepeat.until)) : '')
   const ownerId = 'meeting' in draft ? draft.meeting.ownerId : meId
   const others = members.filter((member) => member.id !== ownerId)
 
@@ -112,17 +118,28 @@ function MeetingForm({
       event.preventDefault()
       return
     }
+    // The repeat goes only when it is new or changed: an unchanged one leaves the series alone.
+    const untilDate = fromDateValue(until)
+    const untilAt = untilDate ? atTime(untilDate, '23:59').toISOString() : undefined
+    const repeat: RepeatInput =
+      every === 'none' ? null : { every, ...(untilAt && { until: untilAt }), timeZone: myTimeZone() }
+    const before = startRepeat
+      ? `${startRepeat.every}|${startRepeat.until ? dateValue(new Date(startRepeat.until)) : ''}`
+      : 'none|'
+    const now = every === 'none' ? 'none|' : `${every}|${until}`
+    const changed = before !== now
     onSubmit({
       title: trimmed,
       startsAt: startsAt.toISOString(),
       endsAt: endsAt.toISOString(),
       invited: others.filter((member) => invited.has(member.id)).map((member) => member.id),
+      ...(changed && (repeat || startRepeat) ? { repeat } : {}),
     })
   }
 
   return (
     <form method="dialog" className="flex min-h-0 flex-col gap-4" onSubmit={submit}>
-      <div className="-mx-3 flex min-h-0 scroll-py-2 flex-col gap-5 overflow-x-hidden overflow-y-auto px-3 pt-1 pb-1">
+      <div className="-mx-3 flex min-h-0 scroll-py-2 flex-col gap-5 overflow-x-hidden overflow-y-auto px-3 pt-1 pb-1 [&>*]:shrink-0">
         <input
           // biome-ignore lint/a11y/noAutofocus: the title is the one thing a new meeting needs; the dialog opens to it.
           autoFocus
@@ -174,6 +191,45 @@ function MeetingForm({
               ? 'A meeting can last up to 24 hours.'
               : `${duration(minutes)}${overnight ? ', ending the next day' : ''}. Times are yours; everyone sees their own.`}
           </span>
+        </fieldset>
+        <fieldset className="flex min-w-0 flex-col gap-2">
+          <legend className="mb-2 text-[15px] leading-5 text-(--ts-text)">Repeat</legend>
+          <span className="relative flex">
+            <select
+              aria-label="Repeat"
+              value={every}
+              onChange={(event) => setEvery(event.target.value as Every | 'none')}
+              className={`${fieldClass} cursor-pointer appearance-none pr-10 [color-scheme:dark]`}
+            >
+              <option value="none">Does not repeat</option>
+              {EVERY.map((each) => (
+                <option key={each} value={each}>
+                  {everyLabel(each, startsAt ?? initial.start)}
+                </option>
+              ))}
+            </select>
+            <span
+              aria-hidden
+              className="pointer-events-none absolute top-1/2 right-4 flex -translate-y-1/2 text-(--ts-text-3)"
+            >
+              <Icon icon={ArrowDown01Icon} size={14} />
+            </span>
+          </span>
+          {every !== 'none' && (
+            <>
+              <input
+                type="date"
+                aria-label="Repeat until (optional)"
+                value={until}
+                min={day}
+                onChange={(event) => setUntil(event.target.value)}
+                className={`${fieldClass} [color-scheme:dark]`}
+              />
+              <span className="text-[13px] leading-5 text-(--ts-text-2)">
+                {until ? 'The last one is on or before this day.' : 'No end date. Pick one to stop it.'}
+              </span>
+            </>
+          )}
         </fieldset>
         <section aria-labelledby={ids.people} className="flex flex-col gap-2">
           <span className="flex items-baseline justify-between">

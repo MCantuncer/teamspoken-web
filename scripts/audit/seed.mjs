@@ -282,8 +282,8 @@ export async function seed({ api, ownerInviteCode, webhook, emailToken }) {
   const { rooms: withMeetings } = await maya.get(`/channels/${weekend}/rooms`)
   const drawRoom = withMeetings.find((room) => room.meeting?.id === draw.id)
   if (drawRoom) await voiceEvent(api, webhook, 'participant_joined', drawRoom.id, leo.user.id)
-  // Starts in 12 minutes: its room is up, its call not open yet.
-  await meeting(leo, 'Warm-up games', minutes(12), minutes(70), [maya.user.id])
+  // Starts in 25 minutes (still before its call opens late in a full run): its room is up, its call not open yet.
+  await meeting(leo, 'Warm-up games', minutes(25), minutes(85), [maya.user.id])
   await meeting(maya, 'Snack plan', minutes(-240), minutes(-195), [leo.user.id])
   await meeting(maya, 'Map vote', tomorrowAt(1, 10), tomorrowAt(1, 11), [leo.user.id, bart.user.id])
   await meeting(
@@ -293,7 +293,14 @@ export async function seed({ api, ownerInviteCode, webhook, emailToken }) {
     tomorrowAt(1, 11, 30),
     [maya.user.id],
   )
-  await meeting(leo, 'Check-in', tomorrowAt(2, 9), tomorrowAt(2, 9, 15), [])
+  // Check-in repeats every weekday.
+  await leo.post(`/channels/${weekend}/meetings`, {
+    title: 'Check-in',
+    startsAt: tomorrowAt(2, 9).toISOString(),
+    endsAt: tomorrowAt(2, 9, 15).toISOString(),
+    invited: [],
+    repeat: { every: 'weekday', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' },
+  })
 
   // A long history (more than one page of 50) in Weekend crew's Lounge.
   const writers = [maya, leo, bart]

@@ -1,4 +1,12 @@
 import { useSyncExternalStore } from 'react'
+import {
+  DEFAULT_QUIET,
+  type InboxKind,
+  type QuietHours,
+  type Reach,
+  readQuiet,
+  readReach,
+} from '@/features/inbox/kinds'
 import { type Binding, isShortcutId, parseBinding, type ShortcutId } from '@/features/shortcuts/keys'
 import { isThemeId, type ThemeId } from '@/features/theme/themes'
 import {
@@ -38,6 +46,10 @@ export type Settings = {
   notifications: boolean
   /** Notifications were offered or asked for on this device, so they are offered once. */
   notifyAsked: boolean
+  /** Where each Inbox kind reaches me, changed on this device; the rest keep their defaults (inbox/kinds.ts). */
+  inboxReach: Partial<Record<InboxKind, Reach>>
+  /** No browser alerts for Inbox items in these hours. */
+  quietHours: QuietHours
 }
 
 const KEY = 'teamspoken.settings'
@@ -58,6 +70,8 @@ const DEFAULTS: Settings = {
   sounds: true,
   notifications: false,
   notifyAsked: false,
+  inboxReach: {},
+  quietHours: DEFAULT_QUIET,
 }
 
 function read(): Settings {
@@ -78,6 +92,8 @@ function read(): Settings {
       settings.dayTheme = null
     if (!Array.isArray(settings.offered)) settings.offered = []
     settings.shortcuts = readShortcuts(settings.shortcuts)
+    settings.inboxReach = readReach(settings.inboxReach)
+    settings.quietHours = readQuiet(settings.quietHours)
     for (const key of ['sounds', 'notifications', 'notifyAsked'] as const)
       if (typeof settings[key] !== 'boolean') settings[key] = DEFAULTS[key]
     return settings

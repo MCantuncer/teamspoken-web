@@ -24,6 +24,8 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { messageArrived, voiceChanged } from '@/features/alerts/alerts'
 import { applyMeetingEvent } from '@/features/calendar/api'
 import { knocks } from '@/features/calendar/knocks'
+import { inboxArrived } from '@/features/inbox/alerts'
+import { applyInboxEvent } from '@/features/inbox/api'
 import { connectSocket, type SocketStatus } from './socket'
 import { noteTyping, stopTyping } from './typing'
 import { noteMessage } from './unread'
@@ -39,6 +41,8 @@ export type RealtimeHandlers = {
   onShareStopped?: (channelId: string, by: string) => void
   /** A notification was pressed: show its room. */
   onOpenRoom?: (channelId: string, roomId: string) => void
+  /** An Inbox alert was pressed: go where it points. */
+  onOpen?: (path: string) => void
 }
 
 function myId(client: QueryClient) {
@@ -104,6 +108,13 @@ export function applyEvent(client: QueryClient, event: WsEvent, handlers: Realti
         knocks.mine(event.data.meetingId, event.data.letIn ? null : 'notNow')
         if (event.data.letIn) toast.success('You’re in', { description: 'Join voice when you’re ready.' })
       } else knocks.closed(event.data)
+      break
+    case 'inbox.added':
+      applyInboxEvent(client, event)
+      inboxArrived(client, event.data, (path) => handlers.onOpen?.(path))
+      break
+    case 'inbox.read':
+      applyInboxEvent(client, event)
       break
     case 'room.created':
     case 'room.updated':
@@ -205,6 +216,7 @@ export function useRealtime(enabled: boolean, handlers: RealtimeHandlers) {
           onMoved: (...args) => latest.current.onMoved?.(...args),
           onShareStopped: (...args) => latest.current.onShareStopped?.(...args),
           onOpenRoom: (...args) => latest.current.onOpenRoom?.(...args),
+          onOpen: (...args) => latest.current.onOpen?.(...args),
         }),
       onStatus: setStatus,
       onReconnect: () => {
@@ -213,6 +225,7 @@ export function useRealtime(enabled: boolean, handlers: RealtimeHandlers) {
         void client.invalidateQueries({ queryKey: ['rooms'] })
         void client.invalidateQueries({ queryKey: ['members'] })
         void client.invalidateQueries({ queryKey: ['messages'] })
+        void client.invalidateQueries({ queryKey: ['inbox'] })
       },
     })
   }, [client, enabled])
