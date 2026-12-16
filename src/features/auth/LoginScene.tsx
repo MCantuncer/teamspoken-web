@@ -6,7 +6,8 @@ import { Icon, LeaveIcon, NudgeArrow } from '@/components/Icon'
 import { GlassActionButton } from '@/components/liquid-glass'
 import { useTheme } from '@/features/theme/useTheme'
 import type { Wash } from '@/lib/wash'
-import stream from '../landing/stream.webp'
+import game from './game.mp4'
+import poster from './game.webp'
 import './login-scene.css'
 
 /**
@@ -80,9 +81,9 @@ const STILL = 11
 /** How many lines BEATS has posted by the end of beat `index` (the loop starts from 0). */
 const postedBy = (index: number) => BEATS.slice(0, index + 1).filter((beat) => beat.post).length
 
-/** The canvas's light: the people's own, then the game's (sea blue left, sunset right). */
+/** The canvas's light: the people's own, then the game's (the sunset left, the evening sky right). */
 const LIT_PEOPLE: Wash = { left: 'rgb(79 227 193 / 0.05)', right: 'rgb(150 120 255 / 0.05)' }
-const LIT_STREAM: Wash = { left: 'rgb(56 132 255 / 0.13)', right: 'rgb(255 150 90 / 0.1)' }
+const LIT_STREAM: Wash = { left: 'rgb(255 168 100 / 0.11)', right: 'rgb(56 140 170 / 0.12)' }
 
 /** Who typed last by beat `index`: the line keeps their name while it fades out. */
 const lastTyper = (index: number): Name => {
@@ -95,6 +96,25 @@ const lastTyper = (index: number): Name => {
 
 /** How long the browser's screen picker would take: the button's work, which the page leans in for. */
 const PICK_MS = 900
+
+/**
+ * Leo's game: a looping clip of a dusk sea (our own 3D render; its source is with the design
+ * files). It is fetched only once the cursor goes for Share screen, plays while the stream is
+ * live and rests otherwise. Under reduced motion it is the clip's first frame.
+ */
+function GameVideo({ live, warm, still }: { live: boolean; warm: boolean; still: boolean }) {
+  const video = useRef<HTMLVideoElement>(null)
+  const [wanted, setWanted] = useState(false)
+  if ((warm || live) && !wanted && !still) setWanted(true)
+  useEffect(() => {
+    const el = video.current
+    if (!el) return
+    if (live) void el.play().catch(() => {})
+    else el.pause()
+  }, [live])
+  if (still || !wanted) return <img src={poster} alt="" decoding="async" />
+  return <video ref={video} src={game} poster={poster} muted loop playsInline preload="auto" />
+}
 
 const reduced = () =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -248,7 +268,7 @@ export function LoginScene({ onLight }: { onLight: (wash: Wash) => void }) {
             ))}
           </div>
           <div className="ls-screen">
-            <img src={stream} alt="" decoding="async" />
+            <GameVideo live={live} warm={beat.act === 'aim' || beat.act === 'press'} still={still} />
             <svg
               aria-hidden
               className={beat.pen ? 'ls-pen ls-on' : 'ls-pen'}
@@ -256,7 +276,7 @@ export function LoginScene({ onLight }: { onLight: (wash: Wash) => void }) {
               preserveAspectRatio="none"
             >
               <path
-                d="M352 47 C 392 52, 396 112, 372 126 C 350 140, 322 128, 318 100 C 313 70, 330 50, 356 49 C 366 48, 372 52, 376 57"
+                d="M301 73 C 313 79, 313 97, 298 101 C 284 105, 273 96, 275 85 C 277 74, 289 69, 301 72 C 306 73, 309 76, 311 80"
                 pathLength={1}
               />
             </svg>

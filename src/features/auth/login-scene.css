@@ -212,7 +212,8 @@
     opacity: 0;
   }
 }
-.ls-screen img {
+.ls-screen img,
+.ls-screen video {
   display: block;
   width: 100%;
   height: 100%;
