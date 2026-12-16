@@ -1,11 +1,22 @@
 import {
   ArrowTurnBackwardIcon,
+  Copy01Icon,
   Delete02Icon,
   Flag01Icon,
   PencilEdit02Icon,
   SmileIcon,
 } from '@hugeicons/core-free-icons'
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Menu, MenuContent, MenuContextTrigger, MenuItem } from '@ui-sdk/react/menu'
+import {
+  type MouseEvent,
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { hasVoice, useDeleteMessage, useMessages, useReact } from '@/api/queries'
 import type { FileInfo, Member, Message, Reaction, Role, Room } from '@/api/types'
 import { ConfirmDialog } from '@/components/Dialog'
@@ -13,6 +24,7 @@ import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
 import { createConfirm, createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
+import { ActionItems, type MenuAction, menuContentClass } from '@/components/Menu'
 import { canModerate, NameWithRole, outranks } from '@/features/members/roles'
 import { useReport } from '@/features/safety/useReport'
 import { formatDay, formatFull, formatTime } from '@/lib/format'
@@ -129,6 +141,56 @@ export function MessageList({
   )
 
   const flat = useMemo(() => messages.data?.pages.flatMap((page) => page.messages) ?? [], [messages.data])
+
+  /**
+   * A right-click on a message offers its tools as a menu, with quick reactions on top. One menu
+   * serves the whole history: the message is the one under the pointer. Links, images, media, a
+   * text selection and the space between messages keep the browser's own menu (copy, save, open);
+   * so do touch screens, where a tap shows the tools.
+   */
+  const [menuFor, setMenuFor] = useState<Message | null>(null)
+  const [touch] = useState(() => matchMedia('(hover: none)').matches)
+  const pickForMenu = (event: MouseEvent) => {
+    const target = event.target as Element
+    const id = target.closest('[data-message]')?.getAttribute('data-message')
+    const message = id ? flat.find((each) => each.id === id) : undefined
+    const selected = !!target.ownerDocument.getSelection()?.toString().trim()
+    if (
+      !message ||
+      message.removedAt ||
+      selected ||
+      target.closest('a, img, audio, video, button, [data-tools]')
+    ) {
+      // Stopped before the menu's own handler hears it, so the browser's menu shows.
+      event.stopPropagation()
+      return
+    }
+    setMenuFor(message)
+  }
+  const menuActions = (message: Message): (MenuAction | null)[] => [
+    canWrite ? { label: 'Reply', icon: ArrowTurnBackwardIcon, onSelect: () => onReply(message) } : null,
+    canWrite && message.authorId === meId && message.body
+      ? { label: 'Edit message', icon: PencilEdit02Icon, onSelect: () => onEdit(message) }
+      : null,
+    message.body
+      ? {
+          label: 'Copy text',
+          icon: Copy01Icon,
+          onSelect: () => void navigator.clipboard.writeText(plainBody(message.body ?? '', members)),
+        }
+      : null,
+    null,
+    canReport(message)
+      ? { label: 'Report message', icon: Flag01Icon, onSelect: () => report(message) }
+      : null,
+    canDelete(message)
+      ? {
+          label: message.authorId === meId ? 'Delete message' : 'Remove message',
+          icon: Delete02Icon,
+          onSelect: () => deleteMessage(message),
+        }
+      : null,
+  ]
   // Oldest first, as they read.
   const groups = useMemo(() => groupMessages(flat).reverse(), [flat])
   // Only messages newer than any seen so far are arrivals (ULIDs sort by time); older pages are not.
@@ -165,58 +227,74 @@ export function MessageList({
         tabIndex={0}
         className="ts-history mt-2 flex min-h-0 flex-1 flex-col-reverse overflow-y-auto pt-6 outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent)/40 focus-visible:ring-inset"
       >
-        <ol className="flex flex-col gap-4">
-          {hasNextPage ? (
-            <li ref={sentinel} className="h-6 text-center text-[13px] text-(--ts-text-3)">
-              {isFetchingNextPage ? 'Loading older messages…' : ''}
-            </li>
-          ) : (
-            !messages.isPending && (
-              <li className="border-b border-(--ts-line) pb-4">
-                <p className="text-[15px] font-medium">Start of {room.name}</p>
-                <p className="mt-1 text-[13px] leading-5 text-(--ts-text-2)">{startNote(room)}</p>
-              </li>
-            )
-          )}
-          {messages.isPending && <li className="text-[13px] text-(--ts-text-3)">Loading messages…</li>}
-          {messages.isError && (
-            <li role="alert" className="text-[13px] text-(--ts-text-2)">
-              Couldn’t load messages.{' '}
-              <button
-                type="button"
-                className="underline underline-offset-4"
-                onClick={() => void messages.refetch()}
-              >
-                Try again
-              </button>
-            </li>
-          )}
-          {groups.map((group, index) => (
-            <Group
-              key={group.key}
-              group={group}
-              author={members.get(group.authorId)}
-              members={members}
-              meId={meId}
-              marked={within(group, marked)}
-              tapped={within(group, tapped)}
-              hot={within(group, hot)}
-              onHot={setHot}
-              onTap={onTap}
-              onReply={canWrite ? replyTo : undefined}
-              onEdit={canWrite ? edit : undefined}
-              onReact={canWrite ? reactTo : undefined}
-              onShow={show}
-              arrivals={group.messages.some((message) => arrivals.has(message.id)) ? arrivals : NO_ARRIVALS}
-              showDay={group.newDay && (index > 0 || !hasNextPage)}
-              canDelete={mayDelete}
-              onDelete={deleteMessage}
-              canReport={mayReport}
-              onReport={report}
-              onOpenImage={openImage}
+        <Menu>
+          <MenuContextTrigger disabled={touch} onContextMenuCapture={pickForMenu}>
+            <ol className="flex flex-col gap-4">
+              {hasNextPage ? (
+                <li ref={sentinel} className="h-6 text-center text-[13px] text-(--ts-text-3)">
+                  {isFetchingNextPage ? 'Loading older messages…' : ''}
+                </li>
+              ) : (
+                !messages.isPending && (
+                  <li className="border-b border-(--ts-line) pb-4">
+                    <p className="text-[15px] font-medium">Start of {room.name}</p>
+                    <p className="mt-1 text-[13px] leading-5 text-(--ts-text-2)">{startNote(room)}</p>
+                  </li>
+                )
+              )}
+              {messages.isPending && <li className="text-[13px] text-(--ts-text-3)">Loading messages…</li>}
+              {messages.isError && (
+                <li role="alert" className="text-[13px] text-(--ts-text-2)">
+                  Couldn’t load messages.{' '}
+                  <button
+                    type="button"
+                    className="underline underline-offset-4"
+                    onClick={() => void messages.refetch()}
+                  >
+                    Try again
+                  </button>
+                </li>
+              )}
+              {groups.map((group, index) => (
+                <Group
+                  key={group.key}
+                  group={group}
+                  author={members.get(group.authorId)}
+                  members={members}
+                  meId={meId}
+                  marked={within(group, marked)}
+                  tapped={within(group, tapped)}
+                  hot={within(group, hot)}
+                  onHot={setHot}
+                  onTap={onTap}
+                  onReply={canWrite ? replyTo : undefined}
+                  onEdit={canWrite ? edit : undefined}
+                  onReact={canWrite ? reactTo : undefined}
+                  onShow={show}
+                  arrivals={
+                    group.messages.some((message) => arrivals.has(message.id)) ? arrivals : NO_ARRIVALS
+                  }
+                  showDay={group.newDay && (index > 0 || !hasNextPage)}
+                  canDelete={mayDelete}
+                  onDelete={deleteMessage}
+                  canReport={mayReport}
+                  onReport={report}
+                  onOpenImage={openImage}
+                />
+              ))}
+            </ol>
+          </MenuContextTrigger>
+          {menuFor && (
+            <MessageMenu
+              message={menuFor}
+              onReact={canWrite && meId ? (emoji) => toggleReaction(menuFor, emoji) : undefined}
+              mine={(emoji) =>
+                !!meId && menuFor.reactions.some((r) => r.emoji === emoji && r.userIds.includes(meId))
+              }
+              actions={menuActions(menuFor)}
             />
-          ))}
-        </ol>
+          )}
+        </Menu>
         <ConfirmDialog
           controller={confirmDelete.controller}
           title={deleting === 'mine' ? 'Delete this message?' : 'Remove this message?'}
@@ -235,6 +313,46 @@ export function MessageList({
 }
 
 const NO_ARRIVALS: ReadonlySet<string> = new Set()
+
+/** A message's right-click menu: a row of quick reactions, then its tools (see `pickForMenu`). */
+function MessageMenu({
+  message,
+  onReact,
+  mine,
+  actions,
+}: {
+  message: Message
+  onReact: ((emoji: string) => void) | undefined
+  mine: (emoji: string) => boolean
+  actions: (MenuAction | null)[]
+}) {
+  const items = actions.filter((action, index) => action || (index > 0 && actions[index - 1]))
+  while (items.length && !items.at(-1)) items.pop()
+  while (items.length && !items[0]) items.shift()
+  return (
+    <MenuContent key={message.id} side="bottom" align="start" className={menuContentClass}>
+      {onReact && (
+        <div className="flex gap-0.5 px-0.5 pb-1">
+          {QUICK_REACTIONS.slice(0, 6).map((emoji) => (
+            <MenuItem
+              key={emoji}
+              label={`React with ${emoji}`}
+              aria-label={`React with ${emoji}`}
+              onSelect={() => onReact(emoji)}
+              className={`grid size-8 cursor-pointer place-items-center rounded-lg outline-none select-none data-[highlighted]:bg-white/[0.07] ${
+                mine(emoji) ? 'bg-(--ts-accent)/15' : ''
+              }`}
+            >
+              <Emoji char={emoji} className="size-[18px]" />
+            </MenuItem>
+          ))}
+        </div>
+      )}
+      {onReact && items.length > 0 && <div aria-hidden className="mx-3 mb-1 h-px bg-white/[0.07]" />}
+      <ActionItems items={items} />
+    </MenuContent>
+  )
+}
 
 /** `id` when it is one of the group's messages, else null: other groups need not hear of it. */
 const within = (group: MessageGroup, id: string | null | undefined) =>

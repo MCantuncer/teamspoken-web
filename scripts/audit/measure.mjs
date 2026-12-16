@@ -93,6 +93,9 @@ export function measurePage(options) {
           bottom: Math.min(box.bottom, style.overflowY !== 'visible' ? top + node.clientHeight : 1e9),
         }
       }
+      // A popup in the top layer (a menu opened from inside a scroller) is drawn above the page:
+      // the boxes it sits in no longer clip it.
+      if (node.matches(':popover-open, :modal')) break
     }
     return box
   }

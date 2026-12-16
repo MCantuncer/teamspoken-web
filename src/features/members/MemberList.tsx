@@ -3,7 +3,7 @@ import { useChannel, useMe, useMembers, useRooms } from '@/api/queries'
 import type { Member } from '@/api/types'
 import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
-import { type MenuAction, MoreMenu } from '@/components/Menu'
+import { ContextMenu, type MenuAction, MoreMenu } from '@/components/Menu'
 import { Panel } from '@/components/Panel'
 import { HideChat } from '@/features/shell/ChatToggle'
 import { useMembersOpen } from './membersOpen'
@@ -138,23 +138,26 @@ function Section({
       </h3>
       <ul>
         {members.map((member) => (
-          <li key={member.id} className="group flex h-10 items-center gap-3">
-            <span className={`relative shrink-0 ${online ? '' : 'opacity-50'}`}>
-              <Face userId={member.id} name={member.nickname} size={28} />
-              <StatusDot online={online} />
-            </span>
-            <NameWithRole
-              name={member.nickname}
-              role={member.role}
-              className={`text-[15px] leading-5 text-(--ts-text) ${online ? '' : 'opacity-50'}`}
-            >
-              {member.id === meId && <span className="text-(--ts-text-3)"> (you)</span>}
-            </NameWithRole>
-            <MoreMenu
-              label={`Options for ${member.nickname}`}
-              actions={actionsFor(member)}
-              className="-mr-3 ml-auto opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[popup-open]:opacity-100 [@media(hover:none)]:opacity-100"
-            />
+          <li key={member.id}>
+            {/* A right-click on someone offers what their "…" does. */}
+            <ContextMenu actions={actionsFor(member)} className="group flex h-10 items-center gap-3">
+              <span className={`relative shrink-0 ${online ? '' : 'opacity-50'}`}>
+                <Face userId={member.id} name={member.nickname} size={28} />
+                <StatusDot online={online} />
+              </span>
+              <NameWithRole
+                name={member.nickname}
+                role={member.role}
+                className={`text-[15px] leading-5 text-(--ts-text) ${online ? '' : 'opacity-50'}`}
+              >
+                {member.id === meId && <span className="text-(--ts-text-3)"> (you)</span>}
+              </NameWithRole>
+              <MoreMenu
+                label={`Options for ${member.nickname}`}
+                actions={actionsFor(member)}
+                className="-mr-3 ml-auto opacity-0 group-hover:opacity-100 group-data-[open]:opacity-100 focus-visible:opacity-100 data-[popup-open]:opacity-100 [@media(hover:none)]:opacity-100"
+              />
+            </ContextMenu>
           </li>
         ))}
       </ul>
