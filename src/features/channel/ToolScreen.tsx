@@ -57,7 +57,7 @@ export function ToolScreen({
             <h1 className="-mx-3 -my-1 truncate px-3 py-1 text-[28px] leading-9 font-semibold tracking-[-0.02em] text-(--ts-text)">
               {title}
             </h1>
-            <p className="ts-mono truncate text-[13px] leading-5 text-(--ts-text-3)">{subtitle}</p>
+            <p className="truncate text-[13px] tabular-nums leading-5 text-(--ts-text-3)">{subtitle}</p>
           </div>
           {actions}
         </header>

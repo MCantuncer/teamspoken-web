@@ -311,7 +311,7 @@ function ItemDetails({
           onPick={(value) => onSave({ points: value === 'none' ? null : Number(value) })}
           className={picker}
         >
-          <span className="ts-mono grid h-6 min-w-6 place-items-center rounded-md bg-white/[0.06] px-[8px] text-[12px] text-(--ts-text-2)">
+          <span className="tabular-nums grid h-6 min-w-6 place-items-center rounded-md bg-white/[0.06] px-[8px] text-[12px] text-(--ts-text-2)">
             {item.points ?? '–'}
           </span>
           <span className={`truncate ${item.points === null ? 'text-(--ts-text-2)' : ''}`}>
@@ -379,7 +379,7 @@ function ItemDetails({
             aria-label="Due date"
             value={item.dueOn ?? ''}
             onChange={(event) => onSave({ dueOn: event.target.value || null })}
-            className={`${fieldClass} ts-mono min-w-0 flex-1 [color-scheme:dark] ${phone ? '' : '!text-[13px]'}`}
+            className={`${fieldClass} tabular-nums min-w-0 flex-1 [color-scheme:dark] ${phone ? '' : '!text-[13px]'}`}
           />
           {item.dueOn && (
             <button

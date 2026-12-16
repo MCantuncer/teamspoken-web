@@ -533,7 +533,7 @@ function ItemList({
                   >
                     {item.title}
                   </span>
-                  <span className="ts-mono shrink-0 text-[12px] leading-5 text-(--ts-text-3)">
+                  <span className="shrink-0 text-[13px] tabular-nums leading-5 text-(--ts-text-3)">
                     {item.key}
                   </span>
                 </span>

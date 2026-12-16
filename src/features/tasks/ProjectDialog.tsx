@@ -104,7 +104,7 @@ function ProjectForm({
           }}
           required
           autoComplete="off"
-          className={`${fieldClass} ts-mono !w-32 uppercase`}
+          className={`${fieldClass} tabular-nums !w-32 uppercase`}
         />
         <span id="project-key-hint" className="text-[13px] leading-5 text-(--ts-text-2)">
           {shownKey && KEY.test(shownKey)
