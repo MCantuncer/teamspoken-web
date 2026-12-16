@@ -27,10 +27,12 @@ import {
   type Project,
   useItem,
   useProjects,
+  useSprints,
   useTaskMutations,
 } from './api'
 import { FlowMark, PRIORITY_NAMES, PriorityMark, StatusIcon, TYPE_NAMES, TypeGlyph } from './marks'
 import { PickMenu } from './PickMenu'
+import { POINTS } from './sprint'
 import { useCreateKey, useMinute } from './TasksScreen'
 
 const quietButton =
@@ -245,6 +247,8 @@ function ItemDetails({
   phone: boolean
 }) {
   const members = useMembers(channelId).data ?? []
+  const sprints = (useSprints(project.id).data?.sprints ?? []).filter((each) => each.state !== 'done')
+  const sprint = item.sprintId ? sprintNameOf(item.sprintId, sprints) : 'Backlog'
   const memberMap = useMemberMap(channelId)
   const status = project.statuses.find((s) => s.id === item.statusId)
   const assignee = item.assigneeId ? memberMap.get(item.assigneeId) : undefined
@@ -293,6 +297,29 @@ function ItemDetails({
           <Chevron />
         </PickMenu>
       </Field>
+      <Field label="Points">
+        <PickMenu
+          label={`Points: ${item.points ?? 'none'}`}
+          value={item.points === null ? 'none' : String(item.points)}
+          options={[
+            { value: 'none', label: 'No points' },
+            ...POINTS.map((each) => ({
+              value: String(each),
+              label: `${each} ${each === 1 ? 'point' : 'points'}`,
+            })),
+          ]}
+          onPick={(value) => onSave({ points: value === 'none' ? null : Number(value) })}
+          className={picker}
+        >
+          <span className="ts-mono grid h-6 min-w-6 place-items-center rounded-md bg-white/[0.06] px-[8px] text-[12px] text-(--ts-text-2)">
+            {item.points ?? '–'}
+          </span>
+          <span className={`truncate ${item.points === null ? 'text-(--ts-text-2)' : ''}`}>
+            {item.points === null ? 'No points' : `${item.points} ${item.points === 1 ? 'point' : 'points'}`}
+          </span>
+          <Chevron />
+        </PickMenu>
+      </Field>
       <Field label="Assignee">
         <PickMenu
           label={`Assignee: ${assignee?.nickname ?? 'no one'}`}
@@ -316,6 +343,32 @@ function ItemDetails({
           <span className={`truncate ${assignee ? '' : 'text-(--ts-text-2)'}`}>
             {assignee?.nickname ?? 'No one'}
           </span>
+          <Chevron />
+        </PickMenu>
+      </Field>
+      <Field label="Sprint">
+        <PickMenu
+          label={`Sprint: ${sprint}`}
+          value={item.sprintId ?? 'backlog'}
+          options={[
+            ...sprints.map((each) => ({
+              value: each.id,
+              label: each.name,
+              hint: each.state === 'active' ? 'Active' : undefined,
+            })),
+            { value: 'backlog', label: 'Backlog' },
+          ]}
+          onPick={(value) => onSave({ sprintId: value === 'backlog' ? null : value })}
+          className={picker}
+        >
+          <span
+            className={`size-2 shrink-0 rounded-full ${
+              sprints.find((each) => each.id === item.sprintId)?.state === 'active'
+                ? 'bg-(--ts-accent)'
+                : 'border border-white/30'
+            }`}
+          />
+          <span className={`truncate ${item.sprintId ? '' : 'text-(--ts-text-2)'}`}>{sprint}</span>
           <Chevron />
         </PickMenu>
       </Field>
@@ -367,4 +420,9 @@ function ItemDetails({
       </p>
     </div>
   )
+}
+
+/** A sprint's name; a finished one is no longer offered but is still named. */
+function sprintNameOf(id: string, open: { id: string; name: string }[]) {
+  return open.find((each) => each.id === id)?.name ?? 'A finished sprint'
 }

@@ -7,7 +7,33 @@ export const PRIORITIES = ['low', 'medium', 'high', 'highest'] as const
 export type Priority = (typeof PRIORITIES)[number]
 export type Category = 'todo' | 'doing' | 'done'
 
-export type Status = { id: string; name: string; category: Category; icon: string }
+export type Status = {
+  id: string
+  name: string
+  category: Category
+  icon: string
+  /** Most items in it at once. */
+  wipLimit: number | null
+}
+
+export type Sprint = {
+  id: string
+  projectId: string
+  channelId: string
+  number: number
+  name: string
+  goal: string
+  /** YYYY-MM-DD. */
+  startsOn: string | null
+  endsOn: string | null
+  state: 'planned' | 'active' | 'done'
+  startedAt: string | null
+  finishedAt: string | null
+  createdAt: string
+}
+
+/** A project's sprints (active, planned, the last few done) and each person's usual points. */
+export type Sprints = { sprints: Sprint[]; usual: Record<string, number> }
 
 export type Project = {
   id: string
@@ -36,6 +62,11 @@ export type Item = {
   /** YYYY-MM-DD. */
   dueOn: string | null
   statusAt: string
+  points: number | null
+  /** None = the backlog. */
+  sprintId: string | null
+  /** Lower comes first. */
+  rank: number
   createdAt: string
   updatedAt: string
 }
@@ -48,7 +79,11 @@ export type ItemInput = {
   priority: Priority
   assigneeId: string | null
   dueOn: string | null
+  points: number | null
+  sprintId: string | null
 }
+
+export type ItemPatch = Partial<ItemInput> & { rank?: number }
 
 export type TaskEvent =
   | { type: 'project.created'; data: Project }
@@ -57,6 +92,9 @@ export type TaskEvent =
   | { type: 'item.created'; data: Item }
   | { type: 'item.updated'; data: Item }
   | { type: 'item.deleted'; data: { id: string; channelId: string; projectId: string } }
+  | { type: 'sprint.created'; data: Sprint }
+  | { type: 'sprint.updated'; data: Sprint }
+  | { type: 'sprint.deleted'; data: { id: string; channelId: string; projectId: string } }
 
 const id = encodeURIComponent
 
@@ -76,17 +114,54 @@ export const tasksApi = {
     (await request<{ item: Item }>('GET', `/channels/${id(channelId)}/items/${id(key)}`)).item,
   createItem: async (projectId: string, input: Partial<ItemInput> & { title: string }) =>
     (await request<{ item: Item }>('POST', `/projects/${id(projectId)}/items`, input)).item,
-  updateItem: async (itemId: string, patch: Partial<ItemInput>) =>
+  updateItem: async (itemId: string, patch: ItemPatch) =>
     (await request<{ item: Item }>('PATCH', `/items/${id(itemId)}`, patch)).item,
   deleteItem: async (itemId: string) => {
     await request('DELETE', `/items/${id(itemId)}`)
   },
+  sprints: (projectId: string) => request<Sprints>('GET', `/projects/${id(projectId)}/sprints`),
+  createSprint: async (projectId: string) =>
+    (await request<{ sprint: Sprint }>('POST', `/projects/${id(projectId)}/sprints`)).sprint,
+  updateSprint: async (
+    sprintId: string,
+    patch: { name?: string; goal?: string; startsOn?: string | null; endsOn?: string | null },
+  ) => (await request<{ sprint: Sprint }>('PATCH', `/sprints/${id(sprintId)}`, patch)).sprint,
+  startSprint: async (sprintId: string, input: { goal: string; startsOn: string; endsOn: string }) =>
+    (await request<{ sprint: Sprint }>('POST', `/sprints/${id(sprintId)}/start`, input)).sprint,
+  finishSprint: async (sprintId: string, moveTo: string | null) =>
+    (await request<{ sprint: Sprint }>('POST', `/sprints/${id(sprintId)}/finish`, { moveTo })).sprint,
+  deleteSprint: async (sprintId: string) => {
+    await request('DELETE', `/sprints/${id(sprintId)}`)
+  },
+  setLimit: async (statusId: string, wipLimit: number | null) =>
+    (await request<{ project: Project }>('PATCH', `/statuses/${id(statusId)}`, { wipLimit })).project,
 }
 
 export const taskKeys = {
   projects: (channelId: string) => ['projects', channelId] as const,
   items: (projectId: string) => ['items', projectId] as const,
   item: (channelId: string, key: string) => ['item', channelId, key.toUpperCase()] as const,
+  sprints: (projectId: string) => ['sprints', projectId] as const,
+}
+
+export function useSprints(projectId: string | undefined) {
+  return useQuery({
+    queryKey: taskKeys.sprints(projectId ?? ''),
+    queryFn: () => tasksApi.sprints(projectId ?? ''),
+    enabled: !!projectId,
+    staleTime: 60_000,
+  })
+}
+
+function placeSprint(client: QueryClient, sprint: Sprint | null, gone?: { id: string; projectId: string }) {
+  const projectId = sprint?.projectId ?? gone?.projectId ?? ''
+  client.setQueryData<Sprints>(taskKeys.sprints(projectId), (data) => {
+    if (!data) return data
+    const rest = data.sprints.filter((each) => each.id !== (sprint?.id ?? gone?.id))
+    // A sprint that is done changes everyone's usual points: read them again.
+    if (sprint?.state === 'done') void client.invalidateQueries({ queryKey: taskKeys.sprints(projectId) })
+    return { ...data, sprints: sprint ? [...rest, sprint] : rest }
+  })
 }
 
 export function useProjects(channelId: string) {
@@ -132,7 +207,7 @@ function placeProject(client: QueryClient, project: Project) {
   )
 }
 
-/** Puts an item in its project's list (newest first) and its own entry, or takes it out. */
+/** Puts an item in its project's list and its own entry, or takes it out. */
 function placeItem(client: QueryClient, item: Item | null, gone?: { id: string; projectId: string }) {
   const projectId = item?.projectId ?? gone?.projectId ?? ''
   const itemId = item?.id ?? gone?.id
@@ -141,7 +216,7 @@ function placeItem(client: QueryClient, item: Item | null, gone?: { id: string; 
     const rest = list.filter((each) => each.id !== itemId)
     if (!item) return rest
     const had = list.some((each) => each.id === item.id)
-    return had ? list.map((each) => (each.id === item.id ? item : each)) : [item, ...rest]
+    return had ? list.map((each) => (each.id === item.id ? item : each)) : [...rest, item]
   })
   for (const [key, cached] of client.getQueriesData<Item>({ queryKey: ['item'] })) {
     if (!cached || cached.id !== itemId) continue
@@ -170,6 +245,13 @@ export function applyTaskEvent(client: QueryClient, event: TaskEvent) {
       break
     case 'item.deleted':
       placeItem(client, null, event.data)
+      break
+    case 'sprint.created':
+    case 'sprint.updated':
+      placeSprint(client, event.data)
+      break
+    case 'sprint.deleted':
+      placeSprint(client, null, event.data)
       break
   }
 }
@@ -204,8 +286,7 @@ export function useTaskMutations() {
       onSuccess: (item) => placeItem(client, item),
     }),
     updateItem: useMutation({
-      mutationFn: (args: { item: Item; patch: Partial<ItemInput> }) =>
-        tasksApi.updateItem(args.item.id, args.patch),
+      mutationFn: (args: { item: Item; patch: ItemPatch }) => tasksApi.updateItem(args.item.id, args.patch),
       // The change shows at once; the server's answer (or the list read again) settles it.
       onMutate: ({ item, patch }) => {
         const moved = patch.statusId !== undefined && patch.statusId !== item.statusId
@@ -217,6 +298,44 @@ export function useTaskMutations() {
     deleteItem: useMutation({
       mutationFn: (item: Item) => tasksApi.deleteItem(item.id),
       onSuccess: (_, item) => placeItem(client, null, item),
+    }),
+    createSprint: useMutation({
+      mutationFn: (projectId: string) => tasksApi.createSprint(projectId),
+      onSuccess: (sprint) => placeSprint(client, sprint),
+    }),
+    updateSprint: useMutation({
+      mutationFn: (args: { sprint: Sprint; patch: { name?: string; goal?: string } }) =>
+        tasksApi.updateSprint(args.sprint.id, args.patch),
+      onSuccess: (sprint) => placeSprint(client, sprint),
+    }),
+    startSprint: useMutation({
+      mutationFn: (args: { sprint: Sprint; goal: string; startsOn: string; endsOn: string }) =>
+        tasksApi.startSprint(args.sprint.id, {
+          goal: args.goal,
+          startsOn: args.startsOn,
+          endsOn: args.endsOn,
+        }),
+      onSuccess: (sprint) => placeSprint(client, sprint),
+    }),
+    finishSprint: useMutation({
+      mutationFn: (args: { sprint: Sprint; moveTo: string | null }) =>
+        tasksApi.finishSprint(args.sprint.id, args.moveTo),
+      onSuccess: (sprint) => {
+        placeSprint(client, sprint)
+        void client.invalidateQueries({ queryKey: taskKeys.items(sprint.projectId) })
+      },
+    }),
+    deleteSprint: useMutation({
+      mutationFn: (sprint: Sprint) => tasksApi.deleteSprint(sprint.id),
+      onSuccess: (_, sprint) => {
+        placeSprint(client, null, sprint)
+        void client.invalidateQueries({ queryKey: taskKeys.items(sprint.projectId) })
+      },
+    }),
+    setLimit: useMutation({
+      mutationFn: (args: { statusId: string; wipLimit: number | null }) =>
+        tasksApi.setLimit(args.statusId, args.wipLimit),
+      onSuccess: (project) => placeProject(client, project),
     }),
   }
 }

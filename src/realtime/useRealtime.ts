@@ -125,6 +125,9 @@ export function applyEvent(client: QueryClient, event: WsEvent, handlers: Realti
     case 'item.created':
     case 'item.updated':
     case 'item.deleted':
+    case 'sprint.created':
+    case 'sprint.updated':
+    case 'sprint.deleted':
       applyTaskEvent(client, event)
       break
     case 'room.created':
@@ -241,6 +244,7 @@ export function useRealtime(enabled: boolean, handlers: RealtimeHandlers) {
         void client.invalidateQueries({ queryKey: ['projects'] })
         void client.invalidateQueries({ queryKey: ['items'] })
         void client.invalidateQueries({ queryKey: ['item'] })
+        void client.invalidateQueries({ queryKey: ['sprints'] })
       },
     })
   }, [client, enabled])

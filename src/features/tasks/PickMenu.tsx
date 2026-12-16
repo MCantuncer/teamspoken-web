@@ -43,7 +43,7 @@ export function PickMenu<T extends string>({
             key={option.value}
             data-row
             onSelect={() => onPick(option.value)}
-            className="flex h-10 cursor-pointer items-center gap-2.5 rounded-lg px-3 text-(--ts-text) outline-none select-none data-[highlighted]:bg-white/[0.07]"
+            className="flex h-10 shrink-0 cursor-pointer items-center gap-2.5 rounded-lg px-3 text-(--ts-text) outline-none select-none data-[highlighted]:bg-white/[0.07]"
           >
             {option.mark}
             <span className="min-w-0 flex-1 truncate">{option.label}</span>

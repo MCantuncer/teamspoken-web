@@ -1,4 +1,10 @@
-import { ArrowDown01Icon, Delete02Icon, PencilEdit02Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
+import {
+  ArrowDown01Icon,
+  Delete02Icon,
+  Flag02Icon,
+  PencilEdit02Icon,
+  PlusSignIcon,
+} from '@hugeicons/core-free-icons'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { canManage, useMemberMap, useMembers } from '@/api/queries'
@@ -9,14 +15,33 @@ import { Icon } from '@/components/Icon'
 import { createConfirm, createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { MoreMenu } from '@/components/Menu'
+import { NameDialog } from '@/components/NameDialog'
 import { ToolEmpty, ToolScreen } from '@/features/channel/ToolScreen'
 import { isTyping } from '@/features/shortcuts/keys'
 import { useIsPhone } from '@/lib/media'
-import { type Item, type Project, useItems, useProjects, useTaskMutations } from './api'
+import {
+  type Item,
+  type Project,
+  type Sprint,
+  useItems,
+  useProjects,
+  useSprints,
+  useTaskMutations,
+} from './api'
+import { BacklogView } from './BacklogView'
+import { BoardView } from './BoardView'
 import { CreateItemDialog } from './CreateItemDialog'
+import { FinishSprintDialog } from './FinishSprintDialog'
 import { FlowMark, PRIORITY_NAMES, PriorityMark, TypeGlyph } from './marks'
 import { PickMenu } from './PickMenu'
 import { ProjectDialog } from './ProjectDialog'
+import { StartSprintDialog } from './StartSprintDialog'
+import { dayOf, daysLeft, pointsOf } from './sprint'
+
+export const VIEWS = ['board', 'list', 'backlog'] as const
+export type View = (typeof VIEWS)[number]
+const VIEW_NAMES: Record<View, string> = { board: 'Board', list: 'List', backlog: 'Backlog' }
+const lastViewKey = (channelId: string) => `teamspoken.tasks-view.${channelId}`
 
 const tinted =
   'flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-(--ts-accent)/25 bg-linear-to-b from-(--ts-accent)/[0.24] to-(--ts-accent)/[0.15] pr-2 pl-3.5 text-[13px] font-medium text-[#b6f5e4] outline-none transition-[filter,scale] duration-150 hover:brightness-115 focus-visible:ring-2 focus-visible:ring-(--ts-accent) active:scale-[0.97]'
@@ -78,7 +103,22 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
   const { data: items = [], isPending: itemsPending } = useItems(project?.id)
   const members = useMembers(channel.id).data ?? []
   const memberMap = useMemberMap(channel.id)
-  const { createProject, updateProject, deleteProject, createItem } = useTaskMutations()
+  const { data: sprintData } = useSprints(project?.id)
+  const sprints = sprintData?.sprints ?? []
+  const active = sprints.find((sprint) => sprint.state === 'active')
+  const view: View = (() => {
+    const wantedView = search.get('view') ?? localStorage.getItem(lastViewKey(channel.id))
+    return VIEWS.includes(wantedView as View) ? (wantedView as View) : 'board'
+  })()
+  const mutations = useTaskMutations()
+  const { createProject, updateProject, deleteProject, createItem, updateItem } = mutations
+  const [startDialog] = useState(() => createDialogController())
+  const [finishDialog] = useState(() => createDialogController())
+  const [renameSprint] = useState(() => createDialogController())
+  const [confirmSprint] = useState(() => createConfirm())
+  const [starting, setStarting] = useState<Sprint | null>(null)
+  const [renaming, setRenaming] = useState<Sprint | null>(null)
+  const [deleting, setDeleting] = useState<Sprint | null>(null)
   const [projectDialog] = useState(() => createDialogController())
   const [createDialog] = useState(() => createDialogController())
   const [confirmDelete] = useState(() => createConfirm())
@@ -88,9 +128,20 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
   useEffect(() => {
     if (project) localStorage.setItem(lastProjectKey(channel.id), project.id)
   }, [project, channel.id])
+  useEffect(() => {
+    localStorage.setItem(lastViewKey(channel.id), view)
+  }, [view, channel.id])
   useCreateKey(() => void createDialog.open(), !!project)
 
-  const pick = (id: string) => setSearch({ project: id }, { replace: true })
+  const pick = (id: string) => setSearch({ project: id, view }, { replace: true })
+  const show = (next: View) =>
+    setSearch({ ...(project ? { project: project.id } : {}), view: next }, { replace: true })
+  const failed = (what: string) => (error: Error) => toast.error(what, { description: error.message })
+  // The board shows the running sprint; with none running, every item.
+  const boardItems = active ? items.filter((item) => item.sprintId === active.id) : items
+  const doneIds = new Set(project?.statuses.filter((s) => s.category === 'done').map((s) => s.id))
+  const activeItems = active ? items.filter((item) => item.sprintId === active.id) : []
+  const activeDone = activeItems.filter((item) => doneIds.has(item.statusId))
   const openNewProject = () => {
     setEditing(null)
     void projectDialog.open()
@@ -121,7 +172,41 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
   )
 
   const actions = (
-    <div className="flex items-center gap-1">
+    <div className="flex flex-wrap items-center gap-1">
+      {project && (
+        <div
+          role="radiogroup"
+          aria-label="View"
+          className="mr-2 flex items-center gap-0.5 rounded-full border border-(--ts-line) p-1"
+          data-views
+        >
+          {VIEWS.map((each) => (
+            <button
+              key={each}
+              type="button"
+              aria-pressed={view === each}
+              onClick={() => show(each)}
+              className={`h-8 cursor-pointer rounded-full px-3.5 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-(--ts-accent) ${
+                view === each
+                  ? 'bg-white/[0.09] text-(--ts-text)'
+                  : 'text-(--ts-text-2) hover:bg-white/[0.04] hover:text-(--ts-text)'
+              }`}
+            >
+              {VIEW_NAMES[each]}
+            </button>
+          ))}
+        </div>
+      )}
+      {project && admin && active && (
+        <button
+          type="button"
+          onClick={() => void finishDialog.open()}
+          className="flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-(--ts-line) px-4 text-[13px] font-medium outline-none transition-colors hover:bg-white/[0.05] focus-visible:ring-2 focus-visible:ring-(--ts-accent)"
+        >
+          <Icon icon={Flag02Icon} size={14} />
+          Finish sprint
+        </button>
+      )}
       {project && admin && (
         <MoreMenu
           label="Project options"
@@ -177,7 +262,11 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
       name="tasks"
       title={title}
       subtitle={
-        project ? `${project.key} · ${items.length} ${items.length === 1 ? 'item' : 'items'}` : channel.name
+        !project
+          ? channel.name
+          : active
+            ? sprintLine(project, active, pointsOf(activeDone), pointsOf(activeItems), now)
+            : `${project.key} · ${items.length} ${items.length === 1 ? 'item' : 'items'}`
       }
       actions={actions}
     >
@@ -200,8 +289,63 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
             )}
           </div>
         </div>
-      ) : itemsPending ? null : !items.length ? (
+      ) : itemsPending ? null : !items.length && view !== 'backlog' ? (
         <ToolEmpty title="No items yet" body="Press C, or New item, to add the first one in a line." />
+      ) : view === 'board' ? (
+        <BoardView
+          items={boardItems}
+          project={project}
+          members={memberMap}
+          now={now}
+          admin={admin}
+          phone={isPhone}
+          onOpen={open}
+          onMove={(item, statusId, rank) =>
+            updateItem.mutate(
+              { item, patch: { ...(statusId !== item.statusId ? { statusId } : {}), rank } },
+              { onError: failed(`${item.key} not moved`) },
+            )
+          }
+          onLimit={(status, wipLimit) =>
+            mutations.setLimit.mutate(
+              { statusId: status.id, wipLimit },
+              { onError: failed('Limit not saved') },
+            )
+          }
+        />
+      ) : view === 'backlog' ? (
+        <BacklogView
+          items={items}
+          sprints={sprints}
+          project={project}
+          members={memberMap}
+          now={now}
+          admin={admin}
+          phone={isPhone}
+          onOpen={open}
+          onPlace={(item, sprintId, rank) =>
+            updateItem.mutate(
+              { item, patch: { sprintId, rank } },
+              { onError: failed(`${item.key} not moved`) },
+            )
+          }
+          onStart={(sprint) => {
+            setStarting(sprint)
+            void startDialog.open()
+          }}
+          onNewSprint={() =>
+            mutations.createSprint.mutate(project.id, { onError: failed('Sprint not made') })
+          }
+          onRename={(sprint) => {
+            setRenaming(sprint)
+            void renameSprint.open()
+          }}
+          onDelete={async (sprint) => {
+            setDeleting(sprint)
+            if (!(await confirmSprint())) return
+            mutations.deleteSprint.mutate(sprint, { onError: failed('Sprint not deleted') })
+          }}
+        />
       ) : (
         <ItemList
           items={sorted}
@@ -238,7 +382,10 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
           members={members}
           onCreate={(input) =>
             createItem
-              .mutateAsync({ projectId: project.id, input })
+              .mutateAsync({
+                projectId: project.id,
+                input: view === 'board' && active ? { ...input, sprintId: active.id } : input,
+              })
               .then((item) => toast.success(`${item.key} created`, { description: item.title }))
               .catch((error: Error) => {
                 toast.error('Item not created', { description: error.message })
@@ -247,6 +394,65 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
           }
         />
       )}
+      <StartSprintDialog
+        controller={startDialog}
+        sprint={starting}
+        items={starting ? items.filter((item) => item.sprintId === starting.id) : []}
+        members={memberMap}
+        usual={sprintData?.usual ?? {}}
+        onStart={(input) => {
+          if (!starting) return
+          mutations.startSprint.mutate(
+            { sprint: starting, ...input },
+            {
+              onSuccess: (sprint) => {
+                toast.success(`${sprint.name} started`, { description: sprint.goal || undefined })
+                show('board')
+              },
+              onError: failed('Sprint not started'),
+            },
+          )
+        }}
+      />
+      <FinishSprintDialog
+        controller={finishDialog}
+        sprint={active ?? null}
+        done={activeDone.length}
+        open={activeItems.length - activeDone.length}
+        next={sprints.filter((sprint) => sprint.state === 'planned')}
+        onFinish={(moveTo) => {
+          if (!active) return
+          mutations.finishSprint.mutate(
+            { sprint: active, moveTo },
+            {
+              onSuccess: (sprint) => toast.success(`${sprint.name} finished`),
+              onError: failed('Sprint not finished'),
+            },
+          )
+        }}
+      />
+      <NameDialog
+        controller={renameSprint}
+        title="Rename sprint"
+        description="Its items stay where they are."
+        label="Sprint name"
+        submitLabel="Save"
+        initial={renaming?.name ?? ''}
+        maxLength={60}
+        onSubmit={(name) => {
+          if (renaming)
+            mutations.updateSprint.mutate(
+              { sprint: renaming, patch: { name } },
+              { onError: failed('Sprint not renamed') },
+            )
+        }}
+      />
+      <ConfirmDialog
+        controller={confirmSprint.controller}
+        title={`Delete ${deleting?.name ?? 'this sprint'}?`}
+        description="Its items go back to the backlog."
+        confirmLabel="Delete sprint"
+      />
       <ConfirmDialog
         controller={confirmDelete.controller}
         title={`Delete ${project?.name ?? 'this project'}?`}
@@ -255,6 +461,24 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
       />
     </ToolScreen>
   )
+}
+
+const shortDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
+
+/** Under the title while a sprint runs: its name, points done and days left. */
+function sprintLine(project: Project, sprint: Sprint, done: number, total: number, now: Date) {
+  const left = sprint.endsOn ? daysLeft(sprint.endsOn, dayOf(now)) : null
+  const days =
+    left === null
+      ? ''
+      : left > 1
+        ? ` · ${left} days left`
+        : left === 1
+          ? ' · ends tomorrow'
+          : left === 0
+            ? ' · last day'
+            : ` · ended ${sprint.endsOn ? shortDay.format(new Date(`${sprint.endsOn}T12:00`)) : ''}`
+  return `${project.key} · ${sprint.name} · ${done} of ${total} pts done${days}`
 }
 
 const columns = 'grid grid-cols-[minmax(0,1fr)_220px_112px_32px] items-center gap-4'

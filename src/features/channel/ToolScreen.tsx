@@ -54,7 +54,7 @@ export function ToolScreen({
       >
         <header className="flex shrink-0 flex-wrap items-start justify-between gap-x-4 gap-y-3 px-2 pt-1">
           <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="truncate text-[28px] leading-9 font-semibold tracking-[-0.02em] text-(--ts-text)">
+            <h1 className="-mx-3 -my-1 truncate px-3 py-1 text-[28px] leading-9 font-semibold tracking-[-0.02em] text-(--ts-text)">
               {title}
             </h1>
             <p className="ts-mono truncate text-[13px] leading-5 text-(--ts-text-3)">{subtitle}</p>
