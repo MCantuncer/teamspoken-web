@@ -282,8 +282,8 @@ export async function seed({ api, ownerInviteCode, webhook, emailToken }) {
   const { rooms: withMeetings } = await maya.get(`/channels/${weekend}/rooms`)
   const drawRoom = withMeetings.find((room) => room.meeting?.id === draw.id)
   if (drawRoom) await voiceEvent(api, webhook, 'participant_joined', drawRoom.id, leo.user.id)
-  // Starts in 12 minutes: its room is up, its call not open yet.
-  await meeting(leo, 'Warm-up games', minutes(12), minutes(70), [maya.user.id])
+  // Starts in 25 minutes (still before its call opens late in a full run): its room is up, its call not open yet.
+  await meeting(leo, 'Warm-up games', minutes(25), minutes(85), [maya.user.id])
   await meeting(maya, 'Snack plan', minutes(-240), minutes(-195), [leo.user.id])
   await meeting(maya, 'Map vote', tomorrowAt(1, 10), tomorrowAt(1, 11), [leo.user.id, bart.user.id])
   await meeting(

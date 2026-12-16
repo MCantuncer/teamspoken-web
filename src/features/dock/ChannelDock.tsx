@@ -2,6 +2,7 @@ import { PlusSignIcon, Search01Icon } from '@hugeicons/core-free-icons'
 import { type DragEvent, type KeyboardEvent, useState } from 'react'
 import { useChannelMutations, useChannels, useMe } from '@/api/queries'
 import { Icon } from '@/components/Icon'
+import { InboxBell } from '@/features/inbox/InboxHost'
 import { useShell } from '@/features/shell/shellContext'
 import { isMac } from '@/features/switcher/useNavigationKeys'
 import { useVoice } from '@/features/voice/useVoice'
@@ -21,7 +22,7 @@ function move(ids: string[], id: string, to: number) {
  * bare canvas. It is not a panel and carries no glass. Drag a mark (or Alt + Arrow keys) to
  * reorder; the order is saved to my account.
  */
-export function ChannelDock({ currentId }: { currentId?: string }) {
+export function ChannelDock({ currentId, onInbox }: { currentId?: string; onInbox?: () => void }) {
   const { data: channels = [] } = useChannels()
   const me = useMe().data
   const voice = useVoice()
@@ -138,6 +139,7 @@ export function ChannelDock({ currentId }: { currentId?: string }) {
           <Icon icon={Search01Icon} />
         </button>
       )}
+      {channels.length > 0 && <InboxBell onOpen={onInbox} />}
       {me && <ProfileButton me={me} />}
     </nav>
   )

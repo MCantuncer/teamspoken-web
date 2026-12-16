@@ -596,6 +596,30 @@ async function main() {
       await voice('participant_left', maya)
       await voice('participant_left', alex)
       await alex.post(`/meetings/${retro.id}/end`)
+      // Alex's Inbox: the invites and Leo's declines above, and Map vote moved by an hour, a
+      // cancelled meeting, and Sound check about to start (its reminder comes with the server's
+      // next tick, within 15 seconds).
+      const mapVote = byTitle('Map vote')
+      const mapOwner = [maya, data.leo, data.bart].find((client) => client.user.id === mapVote.ownerId)
+      await mapOwner.patch(`/meetings/${mapVote.id}`, {
+        startsAt: new Date(Date.parse(mapVote.startsAt) + 60 * 60_000).toISOString(),
+        endsAt: new Date(Date.parse(mapVote.endsAt) + 60 * 60_000).toISOString(),
+      })
+      const scrimStart = new Date(Date.now() + 3 * day)
+      scrimStart.setHours(20, 0, 0, 0)
+      const { meeting: scrim } = await maya.post(`/channels/${weekend}/meetings`, {
+        title: 'Scrim night',
+        startsAt: scrimStart.toISOString(),
+        endsAt: new Date(scrimStart.getTime() + 90 * 60_000).toISOString(),
+        invited: [alex.user.id, data.leo.user.id],
+      })
+      await maya.del(`/meetings/${scrim.id}`)
+      await maya.post(`/channels/${weekend}/meetings`, {
+        title: 'Sound check',
+        startsAt: new Date(Date.now() + 4 * 60_000).toISOString(),
+        endsAt: new Date(Date.now() + 19 * 60_000).toISOString(),
+        invited: [alex.user.id],
+      })
     }
 
     for (const viewport of viewports) {
@@ -1132,8 +1156,60 @@ async function main() {
         check: { headers, hover: phone ? [] : ['[data-tool]', '[data-meeting]'] },
         shot: phone ? 'calendar-phone.png' : 'calendar-week.png',
       })
+      // The Inbox, from the bell in the dock (in the sheet on a phone): Sound check's reminder with
+      // Join, Leo's declines with their reasons, the invites, the move and the cancel.
+      const openInbox = async (page) => {
+        if (phone) {
+          await page.getByRole('button', { name: /Channels and rooms/ }).click()
+          await settle(page, 400)
+        }
+        await page.locator('[data-inbox-bell]').click()
+        await page.locator('[data-inbox-item="meeting.soon"]').first().waitFor({ timeout: 25000 })
+        await settle(page, 300)
+      }
+      await screen('inbox', viewport, {
+        who: alex,
+        path: calendarPath,
+        check: { hover: phone ? [] : ['[data-inbox-item] > button', '[data-panel=inbox] header button'] },
+        shot: phone ? 'inbox-phone.png' : 'inbox.png',
+        setup: async (page) => {
+          await openInbox(page)
+          return '[data-panel=inbox]'
+        },
+      })
+      await screen('inbox all read', viewport, {
+        who: alex,
+        path: calendarPath,
+        shot: phone ? undefined : 'inbox-read.png',
+        setup: async (page) => {
+          // Read on this page only: the server keeps them unread for the next screens and sizes.
+          await page.route('**/me/inbox/read', (route) =>
+            route.fulfill({ status: 200, contentType: 'application/json', body: '{"ids":[]}' }),
+          )
+          await openInbox(page)
+          await page.getByRole('button', { name: 'Mark all as read' }).click()
+          await page.getByRole('heading', { name: 'Earlier' }).waitFor({ timeout: 5000 })
+          await settle(page, 300)
+          return '[data-panel=inbox]'
+        },
+      })
+      await screen('inbox notification settings', viewport, {
+        who: alex,
+        path: calendarPath,
+        shot: phone ? 'inbox-settings-phone.png' : 'inbox-settings.png',
+        setup: async (page) => {
+          await openInbox(page)
+          await page.getByRole('button', { name: 'Notification settings' }).click()
+          await settle(page)
+          // Pressed: In Speik off for invites, and quiet hours on.
+          await page.getByRole('switch', { name: /Invited to a meeting, in Speik/ }).click()
+          await page.getByRole('switch', { name: /Quiet hours/ }).click()
+          await settle(page, 400)
+          return '[role=dialog]:not([aria-label="Channels and rooms"]):not([data-inbox])'
+        },
+      })
       // A meeting's one-time room: Bracket draw is live and Alex is not invited (its stage alone,
-      // locked, no chat); Warm-up games, to which Alex is invited, starts in 12 minutes.
+      // locked, no chat); Warm-up games, to which Alex is invited, starts in 25 minutes.
       {
         const { rooms: weekendRooms } = await alex.get(`/channels/${weekend}/rooms`)
         const meetingRoom = (title) => weekendRooms.find((room) => room.meeting?.title === title)

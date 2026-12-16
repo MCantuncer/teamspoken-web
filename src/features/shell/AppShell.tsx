@@ -13,6 +13,7 @@ import { RoomSidebar } from '@/features/channel/RoomSidebar'
 import { ChatWindowHost } from '@/features/chat/ChatWindowHost'
 import { AddChannelDialog } from '@/features/dock/AddChannelDialog'
 import { ChannelDock } from '@/features/dock/ChannelDock'
+import { InboxHost } from '@/features/inbox/InboxHost'
 import { useModeration } from '@/features/members/useModeration'
 import { SettingsDialog } from '@/features/settings/SettingsDialog'
 import { ShortcutsDialog } from '@/features/settings/ShortcutsSetting'
@@ -81,7 +82,8 @@ export function AppShell() {
     (toChannel: string, toRoom: string) => navigate(`/c/${toChannel}/r/${toRoom}`),
     [navigate],
   )
-  useRealtime(!!me, { onChannelGone, onOpenRoom, ...moderation })
+  const onOpen = useCallback((path: string) => navigate(path), [navigate])
+  useRealtime(!!me, { onChannelGone, onOpenRoom, onOpen, ...moderation })
   useAlerts()
 
   const shell = useMemo<Shell>(
@@ -163,6 +165,7 @@ export function AppShell() {
       <AddChannelDialog controller={addChannel} />
       <ChatWindowHost />
       <MeetingEndAsk />
+      <InboxHost />
     </ShellContext.Provider>
   )
 }
@@ -193,7 +196,7 @@ function NavigationSheet({ channelId, onClose }: { channelId: string | undefined
         }}
       >
         {/* The desktop dock's own insets, so its first mark lines up with the rooms title. */}
-        <ChannelDock currentId={channelId} />
+        <ChannelDock currentId={channelId} onInbox={onClose} />
         {channelId && (
           <div className="flex min-w-0 flex-1">
             <RoomSidebar channelId={channelId} />

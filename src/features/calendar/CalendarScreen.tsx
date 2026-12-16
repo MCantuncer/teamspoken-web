@@ -1,5 +1,6 @@
 import { ArrowLeft01Icon, ArrowRight01Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { cloneElement, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { useMe, useMemberMap, useMembers } from '@/api/queries'
 import type { Member, MyChannel } from '@/api/types'
 import { ConfirmDialog } from '@/components/Dialog'
@@ -97,6 +98,18 @@ export function CalendarScreen({ channel }: { channel: MyChannel }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  // Opened from the Inbox (?meeting=…&at=…): its week, with it picked. The address is then
+  // cleaned, so going back and forth does not pick it again.
+  const [search, setSearch] = useSearchParams()
+  useEffect(() => {
+    const id = search.get('meeting')
+    if (!id) return
+    const at = Date.parse(search.get('at') ?? '')
+    if (!Number.isNaN(at)) setWeekStart(startOfWeek(new Date(at)))
+    setSelectedId(id)
+    setSearch({}, { replace: true })
+  }, [search, setSearch])
 
   // Escape lets go of the picked meeting.
   useEffect(() => {
