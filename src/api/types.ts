@@ -1,4 +1,5 @@
 import type { MeetingEvent } from '@/features/calendar/api'
+import type { InboxEvent } from '@/features/inbox/api'
 
 /**
  * Shapes of the TeamSpoken API v1, as documented in teamspoken-api/docs/ARCHITECTURE.md
@@ -242,6 +243,7 @@ export type WsEvent =
   | { type: 'member.left'; data: { channelId: string; userId: string; kicked: boolean; banned?: boolean } }
   /** Calendar: a meeting in one of my channels was made, changed or cancelled. */
   | MeetingEvent
+  | InboxEvent
   | { type: 'room.created'; data: Room }
   | { type: 'room.updated'; data: Room }
   | { type: 'room.deleted'; data: { id: string; channelId: string } }

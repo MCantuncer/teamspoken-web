@@ -5,6 +5,7 @@ import { useMe, useMemberMap } from '@/api/queries'
 import type { Room, RoomMeeting } from '@/api/types'
 import { Face } from '@/components/Face'
 import { toast } from '@/components/liquid-glass/glass-toast'
+import { getSettings } from '@/features/settings/settingsStore'
 import { JOIN_ON_ARRIVAL } from '@/features/stage/useJoinOnArrival'
 import { calendarApi, useDeclineReasons } from './api'
 import { type MeetingGate, meetingGate } from './gate'
@@ -133,6 +134,8 @@ export function useMeetingReminders() {
           if (start - now > REMIND_BEFORE_MS || start <= now) continue
           told.add(meeting.id)
           if (room.voice.includes(meId)) continue
+          // "Meeting starts in 5 minutes" can be kept out of Speik in Notifications.
+          if (getSettings().inboxReach['meeting.soon']?.speik === false) continue
           const minutes = Math.max(1, Math.round((start - now) / 60_000))
           toast.info(minutes === 1 ? 'Meeting in 1 min' : `Meeting in ${minutes} min`, {
             description: meeting.title,
