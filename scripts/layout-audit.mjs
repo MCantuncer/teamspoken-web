@@ -622,26 +622,36 @@ async function main() {
       })
     }
     // Tasks in Weekend crew: Maya's Tournament project (key CUP), items in every step of the flow,
-    // every type and priority, some Alex's, one with no one on it and one done.
+    // every type and priority, some Alex's, one with no one on it and one done. Sprint 1 runs (In
+    // progress at its limit of 2), Sprint 2 is planned, two items wait in the backlog. A second
+    // project, Summer league (SUM), has a finished sprint behind it and the next one planned, so
+    // Start sprint can set the plan against what each person usually finishes.
     let firstItemKey = ''
     {
       const { project } = await maya.post(`/channels/${weekend}/projects`, { name: 'Tournament', key: 'CUP' })
       const [todo, doing, review, done] = project.statuses.map((status) => status.id)
       const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+      const { sprint: one } = await maya.post(`/projects/${project.id}/sprints`)
+      const { sprint: two } = await maya.post(`/projects/${project.id}/sprints`)
       const items = [
-        ['Book the tournament server for Saturday', 'task', 'high', alex, todo],
-        ['Bracket page shows the wrong seed after a forfeit', 'bug', 'highest', maya, doing],
-        ['Players can sign up as a team of five', 'story', 'medium', alex, review],
-        ['Pick the map pool for round one', 'task', 'low', data.leo, done],
-        ['Stream overlay with team names and score', 'story', 'high', data.bart, doing],
-        ['Prize list for the top three teams', 'task', 'medium', null, todo],
-        ['Voice drops when the referee joins mid-match', 'bug', 'high', alex, todo],
+        ['Book the tournament server for Saturday', 'task', 'high', alex, todo, 3, one],
+        ['Bracket page shows the wrong seed after a forfeit', 'bug', 'highest', maya, doing, 5, one],
+        ['Players can sign up as a team of five', 'story', 'medium', alex, review, 8, one],
+        ['Pick the map pool for round one', 'task', 'low', data.leo, done, 2, one],
+        ['Stream overlay with team names and score', 'story', 'high', data.bart, doing, 5, one],
+        ['Prize list for the top three teams', 'task', 'medium', null, todo, null, null],
+        ['Voice drops when the referee joins mid-match', 'bug', 'high', alex, todo, 3, one],
+        ['Check-in page for team captains', 'story', 'medium', maya, todo, 5, two],
+        ['Rules page in plain words', 'task', 'low', data.leo, todo, 2, two],
+        ['Replay links after each match', 'story', 'low', null, todo, null, null],
       ]
-      for (const [title, type, priority, who, statusId] of items) {
+      for (const [title, type, priority, who, statusId, points, sprint] of items) {
         const { item } = await maya.post(`/projects/${project.id}/items`, {
           title,
           type,
           priority,
+          points,
+          sprintId: sprint ? sprint.id : null,
           assigneeId: who ? who.user.id : null,
           ...(title.startsWith('Book')
             ? {
@@ -653,6 +663,45 @@ async function main() {
         firstItemKey ||= item.key
         if (statusId !== todo) await maya.patch(`/items/${item.id}`, { statusId })
       }
+      const today = new Date()
+      const day = (offset) => {
+        const date = new Date(today.getTime() + offset * 86_400_000)
+        return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+      }
+      await maya.post(`/sprints/${one.id}/start`, {
+        goal: 'Ready for Saturday',
+        startsOn: day(-3),
+        endsOn: day(9),
+      })
+      await maya.patch(`/sprints/${two.id}`, { goal: 'Sign-ups open' })
+      await maya.patch(`/statuses/${doing}`, { wipLimit: 2 })
+
+      const { project: league } = await maya.post(`/channels/${weekend}/projects`, {
+        name: 'Summer league',
+        key: 'SUM',
+      })
+      const leagueDone = league.statuses.at(-1).id
+      const { sprint: past } = await maya.post(`/projects/${league.id}/sprints`)
+      const { sprint: next } = await maya.post(`/projects/${league.id}/sprints`)
+      for (const [title, who, points, sprint, finished] of [
+        ['League table page', alex, 5, past, true],
+        ['Weekly fixtures post', maya, 3, past, true],
+        ['Team logos on the table', data.leo, 2, past, true],
+        ['Fixtures generator', alex, 8, next, false],
+        ['Result form for captains', maya, 2, next, false],
+        ['Season archive', data.leo, 3, next, false],
+      ]) {
+        const { item } = await maya.post(`/projects/${league.id}/items`, {
+          title,
+          points,
+          sprintId: sprint.id,
+          assigneeId: who.user.id,
+        })
+        if (finished) await maya.patch(`/items/${item.id}`, { statusId: leagueDone })
+      }
+      await maya.post(`/sprints/${past.id}/start`, { startsOn: day(-17), endsOn: day(-4) })
+      await maya.post(`/sprints/${past.id}/finish`, { moveTo: null })
+      data.leagueId = league.id
     }
 
     for (const viewport of viewports) {
@@ -1562,9 +1611,125 @@ async function main() {
       // Tasks: Tournament's list, one item's page, the one-line create with its chips picked from
       // the words, an item's status menu open, and the new project dialog (Maya, the owner).
       const tasksPath = `/c/${weekend}/tasks`
+      await screen('tasks board', viewport, {
+        who: alex,
+        path: `${tasksPath}?view=board`,
+        check: { headers, hover: phone ? [] : ['[data-tool]', '[data-card]', '[data-views] button'] },
+        shot: phone ? 'tasks-board-phone.png' : 'tasks-board.png',
+        setup: async (page) => {
+          await page.locator('[data-card]').first().waitFor({ timeout: 5000 })
+          await settle(page, 300)
+        },
+      })
+      if (!phone)
+        await screen('tasks board dragging', viewport, {
+          who: alex,
+          path: `${tasksPath}?view=board`,
+          shot: 'tasks-board-drag.png',
+          setup: async (page) => {
+            // Pressed: CUP-7 picked up and held over the top of In review.
+            const card = page.locator('[data-card="CUP-7"]')
+            await card.waitFor({ timeout: 5000 })
+            const transfer = await page.evaluateHandle(() => new DataTransfer())
+            await card.dispatchEvent('dragstart', { dataTransfer: transfer })
+            const target = page.locator('[data-column="In review"] li').first()
+            const box = await target.boundingBox()
+            await target.dispatchEvent('dragover', {
+              dataTransfer: transfer,
+              clientX: box.x + 20,
+              clientY: box.y + 4,
+            })
+            await settle(page, 300)
+          },
+        })
+      if (!phone) {
+        // Dropped: CUP-7 lands at the top of In review and stays there after a reload; then it
+        // goes back to To do for the next sizes.
+        await screen('tasks board drop', viewport, {
+          who: alex,
+          path: `${tasksPath}?view=board`,
+          setup: async (page) => {
+            const card = page.locator('[data-card="CUP-7"]')
+            await card.waitFor({ timeout: 5000 })
+            const transfer = await page.evaluateHandle(() => new DataTransfer())
+            await card.dispatchEvent('dragstart', { dataTransfer: transfer })
+            const target = page.locator('[data-column="In review"] li').first()
+            const box = await target.boundingBox()
+            await target.dispatchEvent('dragover', {
+              dataTransfer: transfer,
+              clientX: box.x + 20,
+              clientY: box.y + 4,
+            })
+            await target.dispatchEvent('drop', {
+              dataTransfer: transfer,
+              clientX: box.x + 20,
+              clientY: box.y + 4,
+            })
+            await page.waitForResponse(
+              (response) => response.url().includes('/items/') && response.request().method() === 'PATCH',
+            )
+            await page.reload()
+            await page
+              .locator('[data-column="In review"] li')
+              .first()
+              .locator('[data-card="CUP-7"]')
+              .waitFor({ timeout: 5000 })
+          },
+        })
+        const { item: moved } = await maya.get(`/channels/${weekend}/items/CUP-7`)
+        const { projects } = await maya.get(`/channels/${weekend}/projects`)
+        const cup = projects.find((each) => each.key === 'CUP')
+        await maya.patch(`/items/${moved.id}`, { statusId: cup.statuses[0].id, rank: 7 })
+      }
+      await screen('tasks board limit menu', viewport, {
+        who: maya,
+        path: `${tasksPath}?view=board`,
+        check: { hover: ['[role=menu] [role=menuitem]'] },
+        shot: phone ? undefined : 'tasks-limit-menu.png',
+        setup: async (page) => {
+          await page.getByRole('button', { name: 'Limit for In progress' }).click()
+          await page.getByRole('menu').waitFor({ timeout: 5000 })
+          await settle(page, 300)
+          return '[role=menu]'
+        },
+      })
+      await screen('tasks backlog', viewport, {
+        who: maya,
+        path: `${tasksPath}?view=backlog`,
+        check: { headers, hover: phone ? [] : ['[data-item]', '[data-section] header button'] },
+        shot: phone ? 'tasks-backlog-phone.png' : 'tasks-backlog.png',
+        setup: async (page) => {
+          await page.locator('[data-section="Backlog"]').waitFor({ timeout: 5000 })
+          await settle(page, 300)
+        },
+      })
+      await screen('tasks start sprint', viewport, {
+        who: maya,
+        path: `${tasksPath}?view=backlog&project=${data.leagueId}`,
+        shot: phone ? 'tasks-start-sprint-phone.png' : 'tasks-start-sprint.png',
+        setup: async (page) => {
+          await page.getByRole('button', { name: 'Start sprint' }).click()
+          await page.locator('[data-capacity]').waitFor({ timeout: 5000 })
+          // Pressed: one week.
+          await page.getByRole('dialog').locator('label', { hasText: '1 week' }).click()
+          await settle(page)
+          return '[role=dialog]'
+        },
+      })
+      await screen('tasks finish sprint', viewport, {
+        who: maya,
+        path: `${tasksPath}?view=board`,
+        shot: phone ? undefined : 'tasks-finish-sprint.png',
+        setup: async (page) => {
+          await page.getByRole('button', { name: 'Finish sprint' }).click()
+          await page.getByRole('dialog').waitFor({ timeout: 5000 })
+          await settle(page)
+          return '[role=dialog]'
+        },
+      })
       await screen('tasks list', viewport, {
         who: alex,
-        path: tasksPath,
+        path: `${tasksPath}?view=list`,
         check: { headers, hover: phone ? [] : ['[data-tool]', '[data-item]'] },
         shot: phone ? 'tasks-list-phone.png' : 'tasks-list.png',
         setup: async (page) => {
@@ -1596,7 +1761,7 @@ async function main() {
       })
       await screen('task create (typed)', viewport, {
         who: alex,
-        path: tasksPath,
+        path: `${tasksPath}?view=list`,
         shot: phone ? 'tasks-create-phone.png' : 'tasks-create.png',
         setup: async (page) => {
           await page.locator('[data-item]').first().waitFor({ timeout: 5000 })
@@ -1614,7 +1779,7 @@ async function main() {
       })
       await screen('task new project', viewport, {
         who: maya,
-        path: tasksPath,
+        path: `${tasksPath}?view=list`,
         shot: phone ? undefined : 'tasks-new-project.png',
         setup: async (page) => {
           await page.locator('[data-item]').first().waitFor({ timeout: 5000 })
