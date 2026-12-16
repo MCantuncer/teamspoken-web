@@ -517,9 +517,10 @@
   border-radius: 12px;
   box-shadow:
     0 0 0 1px rgb(255 255 255 / 0.08),
-    0 20px 60px rgb(40 110 200 / 0.18);
+    0 20px 60px rgb(200 130 80 / 0.14);
 }
 .ld-screen img,
+.ld-screen video,
 .ld-vis img {
   display: block;
   width: 100%;
@@ -534,8 +535,8 @@
 }
 .ld-who {
   position: absolute;
-  right: 5.5%;
-  top: 6%;
+  left: 79.5%;
+  top: 25%;
   display: inline-flex;
   align-items: center;
   gap: 6px;

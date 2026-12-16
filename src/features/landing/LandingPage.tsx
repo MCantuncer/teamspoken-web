@@ -17,6 +17,7 @@ import {
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { Link } from 'react-router'
+import game from '@/features/auth/game.mp4'
 import { initialOf, portrait } from '@/lib/portrait/portrait'
 import stream from './stream.webp'
 import { clean, noisy } from './wave'
@@ -310,12 +311,22 @@ function Wave({
   )
 }
 
+/**
+ * Leo's game in the call picture: the same 6 s loop of our 3D dusk sea that the login page plays
+ * (one file, cached for both), over its still. Under reduced motion, the still alone.
+ */
+function Game() {
+  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (still) return <img src={stream} alt="" decoding="async" />
+  return <video src={game} poster={stream} autoPlay muted loop playsInline preload="auto" />
+}
+
 /** A ring drawn around the lighthouse, as a friend's pen would leave it. */
 function Pen() {
   return (
     <svg className="ld-pen" viewBox="0 0 400 225" preserveAspectRatio="none" aria-hidden>
       <path
-        d="M352 47 C 392 52, 396 112, 372 126 C 350 140, 322 128, 318 100 C 313 70, 330 50, 356 49 C 366 48, 372 52, 376 57"
+        d="M301 73 C 313 79, 313 97, 298 101 C 284 105, 273 96, 275 85 C 277 74, 289 69, 301 72 C 306 73, 309 76, 311 80"
         fill="none"
         stroke="var(--ld-acc)"
         strokeWidth="3.2"
@@ -462,7 +473,7 @@ function CallShot() {
         <div className="ld-stage">
           <StreamHead />
           <div className="ld-screen">
-            <img src={stream} alt="" decoding="async" />
+            <Game />
             <Pen />
             <span className="ld-who">
               <Tile name="Maya" size={16} />
