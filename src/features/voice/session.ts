@@ -632,6 +632,18 @@ class VoiceSession {
     void this.applyMic()
   }
 
+  /**
+   * Turns the noise model on or off on this device (a console switch for now, see `noiseModel` in
+   * the settings), applied to the live mic. Off, the browser's own suppression does the work.
+   */
+  async setNoiseModel(on: boolean) {
+    updateSettings({ noiseModel: on })
+    if (on && this.modelRuledOut === 'failed') this.modelRuledOut = null
+    this.modelFrom = 0
+    this.endModelWait?.()
+    await this.applyNoise()
+  }
+
   /** Turns noise suppression on or off: remembered on this device and applied to the live mic. */
   async setNoiseSuppression(on: boolean) {
     updateSettings({ noiseSuppression: on })
@@ -663,7 +675,10 @@ class VoiceSession {
   }
 
   /**
-   * Noise suppression on: the model. The mic opens on the browser's own suppression, which covers
+   * Noise suppression on: the browser's own (echo cancelling, suppression and gain together, as
+   * the mic opens). With the noise model switched on (`noiseModel`, off by default: on real calls
+   * reopening the mic without the browser's suppression let echo and game sound through, and the
+   * model crackled beside games), the model takes over. The mic opens on the browser's own suppression, which covers
    * the wait for the model's first download; once the model runs it is the one denoiser in the
    * chain (two in a row damage the voice). On a device that cannot load or keep up with the
    * model, the browser's own suppression takes over and the person is told once. Off: neither.
@@ -673,12 +688,12 @@ class VoiceSession {
     if (!track) return
     const on = this.snapshot.noiseSuppression
     const filtered = track.getProcessor()?.name === NOISE_FILTER_NAME
-    if (on && !this.modelRuledOut && noiseFilterSupported()) {
+    if (on && getSettings().noiseModel && !this.modelRuledOut && noiseFilterSupported()) {
       if (filtered) return
       this.set({ noiseEngine: 'browser' })
       await this.modelTime()
       // The call ended or the choice changed during the wait: whatever asked for that is next.
-      if (this.micTrack() !== track || !this.snapshot.noiseSuppression) return
+      if (this.micTrack() !== track || !this.modelWanted()) return
       const filter = new NoiseFilter({
         onOverload: () => this.ruleOutModel('slow'),
         onLoad: (load) => {
@@ -689,7 +704,7 @@ class VoiceSession {
         await filter.prepare()
         // The call ended or the choice changed while the model was loading: whatever asked for
         // that is next in line.
-        if (this.micTrack() !== track || !this.snapshot.noiseSuppression) return await filter.destroy()
+        if (this.micTrack() !== track || !this.modelWanted()) return await filter.destroy()
         await track.setProcessor(filter)
         await this.captureWith(track, false)
         this.set({ noiseEngine: 'model' })
@@ -708,6 +723,10 @@ class VoiceSession {
       // The choice still applies from the next join.
     }
     this.set({ noiseEngine: on ? 'browser' : 'off' })
+  }
+
+  private modelWanted() {
+    return this.snapshot.noiseSuppression && getSettings().noiseModel
   }
 
   /** Resolves once the model may start: at once, except in the seconds after a call connects. */
