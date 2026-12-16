@@ -16,17 +16,19 @@ import {
   useRoomMutations,
   useRooms,
 } from '@/api/queries'
-import type { Member, Room } from '@/api/types'
+import type { Member, MyChannel, Room } from '@/api/types'
 import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
 import { createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
+import { ContextMenu, type MenuAction, MoreMenu } from '@/components/Menu'
 import { Panel, rowClass, rowList } from '@/components/Panel'
 import { meetingGate, meetingTag, useClock } from '@/features/calendar/meetingRoom'
+import { useRoomActions } from '@/features/chat/RoomMenu'
 import { JOIN_ON_ARRIVAL } from '@/features/stage/useJoinOnArrival'
 import { useArrivals } from '@/lib/useArrivals'
 import { useUnreadRooms } from '@/realtime/unread'
-import { ChannelMenu } from './ChannelMenu'
+import { useChannelActions } from './ChannelMenu'
 import { NewRoomDialog } from './NewRoomDialog'
 import { ToolRows } from './ToolRows'
 import { useRoomVoice, type VoiceRow } from './useRoomVoice'
@@ -36,6 +38,21 @@ import { VoiceMemberState } from './VoiceMemberState'
 export function RoomSidebar({ channelId }: { channelId: string }) {
   const channel = useChannel(channelId)
   const me = useMe().data
+  if (!channel || !me)
+    return (
+      <Panel label="Rooms" name="rooms" className="w-full">
+        {null}
+      </Panel>
+    )
+  return <ChannelRooms channel={channel} meId={me.id} />
+}
+
+/**
+ * Right-click a room's row for what the room's "…" offers (owner and admins), and the channel's
+ * name for what the channel's "…" offers.
+ */
+function ChannelRooms({ channel, meId }: { channel: MyChannel; meId: string }) {
+  const channelId = channel.id
   const { data: rooms = [] } = useRooms(channelId)
   const members = useMemberMap(channelId)
   const unread = useUnreadRooms()
@@ -48,20 +65,17 @@ export function RoomSidebar({ channelId }: { channelId: string }) {
     .filter((room) => room.meeting)
     .sort((a, b) => (a.meeting?.startsAt ?? '').localeCompare(b.meeting?.startsAt ?? ''))
   const channelRooms = rooms.filter((room) => !room.meeting)
-
-  if (!channel || !me)
-    return (
-      <Panel label="Rooms" name="rooms" className="w-full">
-        {null}
-      </Panel>
-    )
+  const roomActions = useRoomActions(channel)
+  const channelActions = useChannelActions(meId)
 
   return (
     <Panel as="nav" label={`${channel.name} rooms`} name="rooms" className="w-full">
-      <header className="flex h-10 shrink-0 items-center justify-between gap-2">
-        <h1 className="truncate text-[15px] font-medium">{channel.name}</h1>
-        <ChannelMenu channel={channel} meId={me.id} />
-      </header>
+      <ContextMenu actions={channelActions.actionsFor(channel)} className="shrink-0">
+        <header className="flex h-10 shrink-0 items-center justify-between gap-2">
+          <h1 className="truncate text-[15px] font-medium">{channel.name}</h1>
+          <MoreMenu label="Channel options" actions={channelActions.actionsFor(channel)} className="-mr-3" />
+        </header>
+      </ContextMenu>
       <div className={`mt-2 ${rowList}`}>
         <ToolRows channel={channel} />
         {meetings.length > 0 && (
@@ -74,7 +88,8 @@ export function RoomSidebar({ channelId }: { channelId: string }) {
                   current={room.id === openId}
                   unread={unread.has(room.id) && room.id !== openId}
                   members={members}
-                  meId={me.id}
+                  meId={meId}
+                  actions={roomActions.actionsFor(room)}
                 />
               ))}
             </ul>
@@ -89,7 +104,8 @@ export function RoomSidebar({ channelId }: { channelId: string }) {
               current={room.id === openId}
               unread={unread.has(room.id) && room.id !== openId}
               members={members}
-              meId={me.id}
+              meId={meId}
+              actions={roomActions.actionsFor(room)}
             />
           ))}
         </ul>
@@ -114,13 +130,22 @@ export function RoomSidebar({ channelId }: { channelId: string }) {
           })
         }
       />
+      {roomActions.dialogs}
+      {channelActions.dialogs}
     </Panel>
   )
 }
 
-type ItemProps = { room: Room; current: boolean; unread: boolean; members: Map<string, Member>; meId: string }
+type ItemProps = {
+  room: Room
+  current: boolean
+  unread: boolean
+  members: Map<string, Member>
+  meId: string
+  actions: (MenuAction | null)[]
+}
 
-function RoomItem({ room, current, unread, members, meId }: ItemProps) {
+function RoomItem({ room, current, unread, members, meId, actions }: ItemProps) {
   const people = useRoomVoice(room, members, meId)
   const arrivals = useArrivals(people.map((row) => row.userId))
   return (
@@ -128,7 +153,10 @@ function RoomItem({ room, current, unread, members, meId }: ItemProps) {
       {room.meeting ? (
         <MeetingRow room={room} current={current} unread={unread} meId={meId} />
       ) : (
-        <RoomRow room={room} current={current} unread={unread} count={people.length} />
+        // While its menu shows, the row stays lit as under the pointer.
+        <ContextMenu actions={actions} className="[&[data-open]>a:not([aria-current])]:bg-(--ts-raised)/60">
+          <RoomRow room={room} current={current} unread={unread} count={people.length} />
+        </ContextMenu>
       )}
       {people.length > 0 && (
         <ul aria-label={`In voice in ${room.name}`}>

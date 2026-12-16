@@ -3,6 +3,8 @@ import { type DragEvent, type KeyboardEvent, useState } from 'react'
 import { useMatch } from 'react-router'
 import { useChannelMutations, useChannels, useMe } from '@/api/queries'
 import { Icon } from '@/components/Icon'
+import { ContextMenu } from '@/components/Menu'
+import { useChannelActions } from '@/features/channel/ChannelMenu'
 import { DayTile } from '@/features/day/DayTile'
 import { InboxBell } from '@/features/inbox/InboxHost'
 import { useShell } from '@/features/shell/shellContext'
@@ -31,6 +33,7 @@ export function ChannelDock({ currentId, onInbox }: { currentId?: string; onInbo
   const { unreadChannels } = useUnreadChannels()
   const { reorder } = useChannelMutations()
   const shell = useShell()
+  const { actionsFor, dialogs } = useChannelActions(me?.id)
   const dayCurrent = !!useMatch('/day')
   const [dragging, setDragging] = useState<string | null>(null)
   const [over, setOver] = useState<number | null>(null)
@@ -106,13 +109,16 @@ export function ChannelDock({ currentId, onInbox }: { currentId?: string; onInbo
                   className="absolute top-1/2 left-0 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-(--ts-text)"
                 />
               )}
-              <ChannelMark
-                channel={channel}
-                current={current}
-                unread={unreadChannels.has(channel.id) && !current}
-                inCall={voice.status !== 'idle' && voice.channelId === channel.id}
-                onKeyDown={onKeyDown(channel.id, index)}
-              />
+              {/* A right-click on the mark offers what the channel's "…" does. */}
+              <ContextMenu actions={actionsFor(channel)}>
+                <ChannelMark
+                  channel={channel}
+                  current={current}
+                  unread={unreadChannels.has(channel.id) && !current}
+                  inCall={voice.status !== 'idle' && voice.channelId === channel.id}
+                  onKeyDown={onKeyDown(channel.id, index)}
+                />
+              </ContextMenu>
             </li>
           )
         })}
@@ -155,6 +161,7 @@ export function ChannelDock({ currentId, onInbox }: { currentId?: string; onInbo
       )}
       {channels.length > 0 && <InboxBell onOpen={onInbox} />}
       {me && <ProfileButton me={me} />}
+      {dialogs}
     </nav>
   )
 }

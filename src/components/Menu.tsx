@@ -1,12 +1,48 @@
 import { MoreHorizontalIcon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@ui-sdk/react/menu'
+import {
+  Menu,
+  MenuContent,
+  MenuContextTrigger,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from '@ui-sdk/react/menu'
+import type { ReactNode } from 'react'
 import { Icon } from './Icon'
 
 export type MenuAction = {
   label: string
   icon: IconSvgElement
   onSelect: () => void
+}
+
+/** No leading, trailing or doubled separators. */
+function tidy(actions: (MenuAction | null)[]) {
+  const items = actions.filter((action, index) => action || (index > 0 && actions[index - 1]))
+  while (items.length && !items.at(-1)) items.pop()
+  return items
+}
+
+export const menuContentClass =
+  'ts-menu z-50 flex min-w-48 flex-col rounded-[12px] p-1 text-[13px] text-(--ts-text) outline-none'
+
+export const menuItemClass =
+  'flex h-10 cursor-pointer items-center gap-2 rounded-lg px-3 text-(--ts-text) outline-none select-none data-[highlighted]:bg-white/[0.07] [&_svg]:text-(--ts-text-2)'
+
+/** The rows of a menu: one per action, `null` a separator. */
+export function ActionItems({ items }: { items: (MenuAction | null)[] }) {
+  return items.map((action, index) =>
+    action ? (
+      <MenuItem key={action.label} onSelect={action.onSelect} data-row className={menuItemClass}>
+        <Icon icon={action.icon} />
+        {action.label}
+      </MenuItem>
+    ) : (
+      // biome-ignore lint/suspicious/noArrayIndexKey: separators have no identity of their own.
+      <MenuSeparator key={`separator-${index}`} className="mx-3 my-1 h-px bg-white/[0.07]" />
+    ),
+  )
 }
 
 /**
@@ -23,9 +59,7 @@ export function MoreMenu({
   actions: (MenuAction | null)[]
   className?: string
 }) {
-  // No leading, trailing or doubled separators.
-  const items = actions.filter((action, index) => action || (index > 0 && actions[index - 1]))
-  while (items.length && !items.at(-1)) items.pop()
+  const items = tidy(actions)
   if (!items.some(Boolean)) return null
   return (
     <Menu>
@@ -36,29 +70,40 @@ export function MoreMenu({
       >
         <Icon icon={MoreHorizontalIcon} />
       </MenuTrigger>
-      <MenuContent
-        side="bottom"
-        align="end"
-        sideOffset={4}
-        className="ts-menu z-50 flex min-w-48 flex-col rounded-[12px] p-1 text-[13px] text-(--ts-text) outline-none"
-      >
-        {items.map((action, index) =>
-          action ? (
-            <MenuItem
-              key={action.label}
-              onSelect={action.onSelect}
-              data-row
-              className="flex h-10 cursor-pointer items-center gap-2 rounded-lg px-3 text-(--ts-text) outline-none select-none data-[highlighted]:bg-white/[0.07] [&_svg]:text-(--ts-text-2)"
-            >
-              <Icon icon={action.icon} />
-              {action.label}
-            </MenuItem>
-          ) : (
-            // biome-ignore lint/suspicious/noArrayIndexKey: separators have no identity of their own.
-            <MenuSeparator key={`separator-${index}`} className="mx-3 my-1 h-px bg-white/[0.07]" />
-          ),
-        )}
+      <MenuContent side="bottom" align="end" sideOffset={4} className={menuContentClass}>
+        <ActionItems items={items} />
       </MenuContent>
+    </Menu>
+  )
+}
+
+/**
+ * The same actions as a "…" menu, on a right-click anywhere in `children` (a long press on a touch
+ * screen, Shift+F10 from the keyboard). The menu opens at the pointer. With no actions the area is
+ * left alone, so the browser's own menu shows. The area carries `data-open` while its menu shows,
+ * for the row to stay lit.
+ */
+export function ContextMenu({
+  actions,
+  children,
+  className,
+}: {
+  actions: (MenuAction | null)[]
+  children: ReactNode
+  className?: string
+}) {
+  const items = tidy(actions)
+  const empty = !items.some(Boolean)
+  return (
+    <Menu>
+      <MenuContextTrigger disabled={empty} className={className}>
+        {children}
+      </MenuContextTrigger>
+      {!empty && (
+        <MenuContent side="bottom" align="start" className={menuContentClass}>
+          <ActionItems items={items} />
+        </MenuContent>
+      )}
     </Menu>
   )
 }

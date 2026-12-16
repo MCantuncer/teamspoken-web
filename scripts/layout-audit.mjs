@@ -969,6 +969,90 @@ async function main() {
           return '[role=menu]'
         },
       })
+      // Right-click menus (desktop: a phone keeps its "…" menus and taps).
+      if (!phone) {
+        await screen('room right-click', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          check: { hover: [menuItems] },
+          setup: async (page) => {
+            await page
+              .locator('[data-panel=rooms] a[data-row]', { hasText: 'Lounge' })
+              .click({ button: 'right' })
+            await settle(page, 400)
+            return '[role=menu]'
+          },
+        })
+        await screen('channel right-click', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          check: { hover: [menuItems] },
+          setup: async (page) => {
+            await page
+              .getByRole('navigation', { name: 'Channels' })
+              .getByRole('link')
+              .first()
+              .click({ button: 'right' })
+            await settle(page, 400)
+            return '[role=menu]'
+          },
+        })
+        await screen('room right-click: delete asks', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          setup: async (page) => {
+            await page
+              .locator('[data-panel=rooms] a[data-row]', { hasText: 'Movies' })
+              .click({ button: 'right' })
+            await page.getByRole('menuitem', { name: 'Delete room' }).click()
+            // The confirm names the room right-clicked, not the one open.
+            await page.getByRole('alertdialog', { name: 'Delete Movies?' }).waitFor({ timeout: 5000 })
+            await settle(page)
+            return '[role=alertdialog]'
+          },
+        })
+        await screen('channel right-click: members', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          setup: async (page) => {
+            await page
+              .getByRole('navigation', { name: 'Channels' })
+              .getByRole('link')
+              .nth(1)
+              .click({ button: 'right' })
+            await page.getByRole('menuitem', { name: 'Members' }).click()
+            await page.getByRole('dialog', { name: 'Members' }).waitFor({ timeout: 5000 })
+            await settle(page)
+            return '[role=dialog]:not([aria-label="Channels and rooms"])'
+          },
+        })
+        await screen('member right-click', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.news),
+          check: { hover: [menuItems] },
+          setup: async (page) => {
+            const show = page.getByRole('button', { name: 'Show members' })
+            if (await show.count()) await show.click()
+            await page.locator('[data-panel=members] li', { hasText: 'Leo' }).click({ button: 'right' })
+            await settle(page, 400)
+            return '[role=menu]'
+          },
+        })
+        await screen('message right-click', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.news),
+          check: { hover: [menuItems] },
+          setup: async (page) => {
+            await page
+              .locator('[data-message]', { hasText: 'Nine works for me' })
+              .locator('p')
+              .first()
+              .click({ button: 'right' })
+            await settle(page, 400)
+            return '[role=menu]'
+          },
+        })
+      }
       await screen('members dialog', viewport, {
         who: alex,
         path: roomPath(friday, rooms.gameNight),

@@ -7,36 +7,34 @@ import {
   VolumeHighIcon,
 } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useMatch, useNavigate } from 'react-router'
 import { canManage, hasVoice, useRoomMutations } from '@/api/queries'
 import type { MyChannel, Room } from '@/api/types'
 import { ConfirmDialog } from '@/components/Dialog'
 import { createConfirm, createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { MoreMenu } from '@/components/Menu'
+import { type MenuAction, MoreMenu } from '@/components/Menu'
 import { NameDialog } from '@/components/NameDialog'
 
-/** The room's "…" for owner and admins: chat off or on, voice off or on, rename, delete. Members see none. */
-export function RoomMenu({
-  channel,
-  room,
-  className = '-mr-3',
-}: {
-  channel: MyChannel
-  room: Room
-  className?: string
-}) {
+/**
+ * What the owner and admins can do to a channel's rooms: chat off or on, voice off or on, rename,
+ * delete. Members get none. One set of dialogs serves every room: `actionsFor(room)` gives a room's
+ * actions, for its "…" in the chat header or a right-click on its row in the room list.
+ */
+export function useRoomActions(channel: MyChannel) {
   const navigate = useNavigate()
+  const openId = useMatch('/c/:channelId/r/:roomId')?.params.roomId
   const { update, remove } = useRoomMutations(channel.id)
   const [rename] = useState(() => createDialogController())
   const [confirmDelete] = useState(() => createConfirm())
   const [confirmVoiceOff] = useState(() => createConfirm())
-  // A meeting's room follows its meeting: it is changed from the Calendar.
-  if (!canManage(channel.role) || room.meeting) return null
-  const voice = hasVoice(room)
+  const [target, setTarget] = useState<Room | null>(null)
+  const name = target?.name ?? 'this room'
 
   /** Chat only ends the room's call, so with people in it that is asked first. */
-  const toggleVoice = async () => {
+  const toggleVoice = async (room: Room) => {
+    const voice = hasVoice(room)
+    setTarget(room)
     if (voice && room.voice.length > 0 && !(await confirmVoiceOff())) return
     update.mutate(
       { id: room.id, voiceEnabled: !voice },
@@ -50,7 +48,7 @@ export function RoomMenu({
     )
   }
 
-  const toggleChat = () =>
+  const toggleChat = (room: Room) =>
     update.mutate(
       { id: room.id, chatEnabled: !room.chatEnabled },
       {
@@ -64,41 +62,52 @@ export function RoomMenu({
       },
     )
 
-  const askDelete = async () => {
+  const askRename = (room: Room) => {
+    setTarget(room)
+    void rename.open()
+  }
+
+  const askDelete = async (room: Room) => {
+    setTarget(room)
     if (!(await confirmDelete())) return
     remove.mutate(room.id, {
-      onSuccess: () => navigate(`/c/${channel.id}`, { replace: true }),
+      // Only leave the room if it was the one open.
+      onSuccess: () => {
+        if (room.id === openId) navigate(`/c/${channel.id}`, { replace: true })
+      },
       onError: (error) => toast.error('Room not deleted', { description: error.message }),
     })
   }
 
-  return (
+  const actionsFor = (room: Room): (MenuAction | null)[] => {
+    // A meeting's room follows its meeting: it is changed from the Calendar.
+    if (!canManage(channel.role) || room.meeting) return []
+    return [
+      room.chatEnabled
+        ? { label: 'Turn chat off', icon: SquareLock01Icon, onSelect: () => toggleChat(room) }
+        : { label: 'Turn chat on', icon: BubbleChatIcon, onSelect: () => toggleChat(room) },
+      hasVoice(room)
+        ? { label: 'Make chat only', icon: HashtagIcon, onSelect: () => void toggleVoice(room) }
+        : { label: 'Add voice', icon: VolumeHighIcon, onSelect: () => void toggleVoice(room) },
+      { label: 'Rename room', icon: PencilEdit02Icon, onSelect: () => askRename(room) },
+      null,
+      { label: 'Delete room', icon: Delete02Icon, onSelect: () => void askDelete(room) },
+    ]
+  }
+
+  const dialogs = canManage(channel.role) && (
     <>
-      <MoreMenu
-        label="Room options"
-        className={className}
-        actions={[
-          room.chatEnabled
-            ? { label: 'Turn chat off', icon: SquareLock01Icon, onSelect: toggleChat }
-            : { label: 'Turn chat on', icon: BubbleChatIcon, onSelect: toggleChat },
-          voice
-            ? { label: 'Make chat only', icon: HashtagIcon, onSelect: () => void toggleVoice() }
-            : { label: 'Add voice', icon: VolumeHighIcon, onSelect: () => void toggleVoice() },
-          { label: 'Rename room', icon: PencilEdit02Icon, onSelect: () => void rename.open() },
-          null,
-          { label: 'Delete room', icon: Delete02Icon, onSelect: () => void askDelete() },
-        ]}
-      />
       <NameDialog
         controller={rename}
         title="Rename room"
         description="Everyone in the channel sees the new name."
         label="Room name"
         submitLabel="Save"
-        initial={room.name}
-        onSubmit={(name) =>
+        initial={target?.name}
+        onSubmit={(next) =>
+          target &&
           update.mutate(
-            { id: room.id, name },
+            { id: target.id, name: next },
             { onError: (error) => toast.error('Room not renamed', { description: error.message }) },
           )
         }
@@ -106,15 +115,36 @@ export function RoomMenu({
       <ConfirmDialog
         controller={confirmVoiceOff.controller}
         title="End the call?"
-        description={`${room.name} becomes chat only, and the people in its call are let go.`}
+        description={`${name} becomes chat only, and the people in its call are let go.`}
         confirmLabel="Make chat only"
       />
       <ConfirmDialog
         controller={confirmDelete.controller}
-        title={`Delete ${room.name}?`}
+        title={`Delete ${name}?`}
         description="Its chat history goes with it and its call ends. You can’t undo this."
         confirmLabel="Delete"
       />
+    </>
+  )
+
+  return { actionsFor, dialogs }
+}
+
+/** The room's "…" for owner and admins (see useRoomActions). Members see none. */
+export function RoomMenu({
+  channel,
+  room,
+  className = '-mr-3',
+}: {
+  channel: MyChannel
+  room: Room
+  className?: string
+}) {
+  const { actionsFor, dialogs } = useRoomActions(channel)
+  return (
+    <>
+      <MoreMenu label="Room options" className={className} actions={actionsFor(room)} />
+      {dialogs}
     </>
   )
 }
