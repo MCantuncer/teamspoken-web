@@ -25,9 +25,9 @@ export type Settings = {
   /** Noise suppression in calls: the browser's own, plus the noise model when `noiseModel` is on. */
   noiseSuppression: boolean
   /**
-   * Run the DeepFilterNet model in place of the browser's suppression. Off by default: on real
-   * calls it let echo and game sound through and crackled next to games (see voice/session.ts
-   * `routeMic`). For trying it on a call: `teamspoken.noiseModel(true)` in the console.
+   * Run the DeepFilterNet model in place of the browser's suppression. Off by default until it is
+   * compared on a real call: its first version reopened the mic mid-call and let echo and game
+   * sound through. For trying it: `teamspoken.noiseModel(true)` in the console.
    */
   noiseModel: boolean
   /** How a shared screen is sent: Smooth for games and video, Crisp for text and code. */
