@@ -52,7 +52,7 @@ export function DayTile({ onOpen }: { onOpen?: () => void }) {
     >
       <span
         aria-hidden
-        className="ts-mono text-[9px] leading-[10px] font-medium tracking-[0.06em] text-(--ts-accent) uppercase"
+        className="text-[9px] tabular-nums leading-[10px] font-medium tracking-[0.02em] text-(--ts-accent) uppercase"
       >
         {month.format(today)}
       </span>

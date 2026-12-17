@@ -250,7 +250,7 @@ function SectionHead({
           Active
         </span>
       )}
-      {dates && <span className="ts-mono text-[12px] leading-5 text-(--ts-text-3)">{dates}</span>}
+      {dates && <span className="ts-nums text-[12px] leading-5 text-(--ts-text-3)">{dates}</span>}
       {sprint?.goal && !phone && (
         <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-(--ts-text-2)">
           {sprint.goal}
@@ -258,7 +258,7 @@ function SectionHead({
       )}
       {!sprint && (
         <span className="text-[13px] leading-5 text-(--ts-text-3)">
-          <span className="ts-mono text-[12px]">
+          <span className="ts-nums text-[12px]">
             {items.length} {items.length === 1 ? 'item' : 'items'} · {total} pts
           </span>
           {!phone && ' · Top is next'}
@@ -267,7 +267,7 @@ function SectionHead({
       <span className="ml-auto flex items-center gap-3">
         {sprint && (
           <span className="flex items-center gap-3">
-            <span className="ts-mono text-[12px] leading-5 text-(--ts-text-3)">
+            <span className="ts-nums text-[12px] leading-5 text-(--ts-text-3)">
               {active
                 ? `${done} of ${total} pts`
                 : `${items.length} ${items.length === 1 ? 'item' : 'items'} · ${total} pts`}
@@ -330,7 +330,7 @@ function Row({
   onDragEnd: () => void
 }) {
   const points = (
-    <span className="ts-mono grid h-6 min-w-6 place-items-center justify-self-end rounded-md bg-white/[0.06] px-[8px] text-[12px] text-(--ts-text-2)">
+    <span className="ts-nums grid h-6 min-w-6 place-items-center justify-self-end rounded-md bg-white/[0.06] px-[8px] text-[12px] text-(--ts-text-2)">
       {item.points ?? '–'}
     </span>
   )
@@ -362,7 +362,7 @@ function Row({
         >
           {item.title}
         </span>
-        <span className="ts-mono shrink-0 text-[12px] leading-5 text-(--ts-text-3)">{item.key}</span>
+        <span className="ts-nums shrink-0 text-[12px] leading-5 text-(--ts-text-3)">{item.key}</span>
       </span>
       {phone ? (
         <span className="flex items-center gap-3 pl-[26px]">

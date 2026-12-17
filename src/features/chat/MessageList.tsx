@@ -448,7 +448,7 @@ function GroupRows({
             <time
               dateTime={first.createdAt}
               title={formatFull(first.createdAt)}
-              className="ts-mono text-(--ts-text-3)"
+              className="ts-nums text-(--ts-text-3)"
             >
               {formatTime(first.createdAt)}
             </time>

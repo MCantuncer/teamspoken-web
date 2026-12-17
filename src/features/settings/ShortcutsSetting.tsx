@@ -32,7 +32,7 @@ const labelOf = (id: ShortcutId) => SHORTCUTS.find((shortcut) => shortcut.id ===
 
 /** The key chip, as push to talk's: the same 24 px capsule, in mono. */
 const chip =
-  'ts-mono inline-flex h-6 min-w-6 items-center justify-center rounded-md border px-2 leading-none transition-colors duration-150'
+  'ts-nums inline-flex h-6 min-w-6 items-center justify-center rounded-md border px-2 leading-none transition-colors duration-150'
 
 /**
  * Settings' row for the shortcuts: one line that opens their own card in Settings' place, with

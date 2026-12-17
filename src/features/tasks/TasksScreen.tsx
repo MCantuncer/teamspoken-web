@@ -245,7 +245,7 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
           <Icon icon={PlusSignIcon} size={14} />
           New item
           {!isPhone && (
-            <kbd className="ts-mono grid h-6 place-items-center rounded-md border border-(--ts-accent)/30 px-2 text-[11px] text-[#b6f5e4]/80">
+            <kbd className="ts-nums grid h-6 place-items-center rounded-md border border-(--ts-accent)/30 px-2 text-[11px] text-[#b6f5e4]/80">
               C
             </kbd>
           )}
@@ -533,7 +533,7 @@ function ItemList({
                   >
                     {item.title}
                   </span>
-                  <span className="ts-mono shrink-0 text-[12px] leading-5 text-(--ts-text-3)">
+                  <span className="ts-nums shrink-0 text-[12px] leading-5 text-(--ts-text-3)">
                     {item.key}
                   </span>
                 </span>

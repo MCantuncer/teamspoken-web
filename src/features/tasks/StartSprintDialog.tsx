@@ -127,7 +127,7 @@ function StartForm({
         <legend className="contents">
           <span className={`flex items-center justify-between ${label}`}>
             When
-            <span className="ts-mono text-[12px] text-(--ts-text-2)" data-sprint-days>
+            <span className="ts-nums text-[12px] text-(--ts-text-2)" data-sprint-days>
               {valid ? `${shortDay.format(parseDay(startsOn))} to ${shortDay.format(parseDay(endsOn))}` : ''}
             </span>
           </span>
@@ -165,7 +165,7 @@ function StartForm({
               aria-label="First day"
               value={from}
               onChange={(event) => setFrom(event.target.value)}
-              className={`${fieldClass} ts-mono min-w-0 flex-1 [color-scheme:dark]`}
+              className={`${fieldClass} ts-nums min-w-0 flex-1 [color-scheme:dark]`}
             />
             <span className="text-[13px] text-(--ts-text-3)">to</span>
             <input
@@ -174,7 +174,7 @@ function StartForm({
               value={to}
               min={from}
               onChange={(event) => setTo(event.target.value)}
-              className={`${fieldClass} ts-mono min-w-0 flex-1 [color-scheme:dark]`}
+              className={`${fieldClass} ts-nums min-w-0 flex-1 [color-scheme:dark]`}
             />
           </span>
         )}
@@ -219,7 +219,7 @@ function StartForm({
                     )}
                   </span>
                   <span
-                    className={`ts-mono text-right text-[12px] ${heavy ? 'text-[#f5c26b]' : 'text-(--ts-text-2)'}`}
+                    className={`ts-nums text-right text-[12px] ${heavy ? 'text-[#f5c26b]' : 'text-(--ts-text-2)'}`}
                   >
                     {usualPoints !== undefined ? `${points} of ${usualPoints}` : `${points} pts`}
                   </span>

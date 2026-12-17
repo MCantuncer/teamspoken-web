@@ -169,7 +169,7 @@ function StreamHeader({
         <StreamTools stage={stage} onFullscreen={onFullscreen} within={within} compact={compact} />
         {/* A phone has room for the stream's name or its numbers, not both (as in its header). */}
         {stage.label && !compact && (
-          <span className="ts-mono" title={stage.labelDetail ?? 'Stream quality'}>
+          <span className="ts-nums" title={stage.labelDetail ?? 'Stream quality'}>
             {stage.label}
           </span>
         )}

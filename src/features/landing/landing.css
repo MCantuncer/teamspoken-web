@@ -44,7 +44,8 @@
   flex: none;
 }
 .ld-mono {
-  font-family: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum";
   letter-spacing: 0;
 }

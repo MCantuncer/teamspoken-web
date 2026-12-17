@@ -171,7 +171,7 @@ function MeetingForm({
               value={start}
               onChange={(event) => setStart(event.target.value)}
               required
-              className={`${fieldClass} ts-mono min-w-0 flex-1 [color-scheme:dark]`}
+              className={`${fieldClass} ts-nums min-w-0 flex-1 [color-scheme:dark]`}
             />
             <span aria-hidden className="shrink-0 text-[13px] text-(--ts-text-3)">
               to
@@ -183,7 +183,7 @@ function MeetingForm({
               value={end}
               onChange={(event) => setEnd(event.target.value)}
               required
-              className={`${fieldClass} ts-mono min-w-0 flex-1 [color-scheme:dark]`}
+              className={`${fieldClass} ts-nums min-w-0 flex-1 [color-scheme:dark]`}
             />
           </div>
           <span id={ids.when} className="text-[13px] leading-5 text-(--ts-text-2)">
