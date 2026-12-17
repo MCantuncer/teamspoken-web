@@ -171,12 +171,31 @@ async function readTwice(read: () => Promise<RTCStatsReport | undefined>): Promi
   return [[...(before?.values() ?? [])], [...(after?.values() ?? [])]]
 }
 /**
- * How long a call that has just connected keeps the noise filter's model waiting. Joining turns
- * the page (the ring from Join voice), and the model's start is heavy: its files are read and
- * compiled, then the mic is reopened. The two at once made the ring stutter. The browser's own
- * suppression covers these seconds, as it covers the model's first download.
+ * How long a call that has connected waits for the noise model before it opens the mic. The model
+ * starts loading with the click on Join, beside the connection, so once its files are cached it is
+ * ready by now and the mic opens on it: one capture for the whole call. A first download takes
+ * longer; then the mic opens on the browser's own suppression and moves to the model once (see
+ * `routeMic`), rather than the call waiting silent.
  */
-const NOISE_FILTER_HOLD_MS = 4000
+const NOISE_MODEL_WAIT_MS = 2500
+
+/**
+ * How the mic is captured for each route. Echo cancelling is on in all of them: it must see the
+ * raw mic to remove what the speakers play back. With the model, the browser's own suppression and
+ * gain are off: the model is the one denoiser (two in a row damage the voice), and gain before it
+ * would raise speaker bleed and room noise to voice level first. The model levels the voice after
+ * cleaning it instead (`postGain` in noiseFilter.ts). Voice isolation (a heavier denoiser of the
+ * browser's or the system's, which LiveKit asks for by default) follows the browser's suppression.
+ */
+type MicRoute = 'model' | 'browser' | 'off'
+const CAPTURE: Record<
+  MicRoute,
+  { noiseSuppression: boolean; autoGainControl: boolean; voiceIsolation: boolean }
+> = {
+  model: { noiseSuppression: false, autoGainControl: false, voiceIsolation: false },
+  browser: { noiseSuppression: true, autoGainControl: true, voiceIsolation: true },
+  off: { noiseSuppression: false, autoGainControl: true, voiceIsolation: false },
+}
 
 /** Does this device encode H.264 in hardware? Null when the browser cannot say. */
 async function askH264(): Promise<EncoderAnswer> {
@@ -267,9 +286,8 @@ class VoiceSession {
    * until the page is loaded again; a load that `failed` is tried again on the next call.
    */
   private modelRuledOut: 'slow' | 'failed' | null = null
-  /** When the model may start in this call (`performance.now()`), and what ends a wait for it. */
-  private modelFrom = 0
-  private endModelWait: (() => void) | null = null
+  /** The noise model for this call, loading or loaded (null when it failed to load). */
+  private filterLoad: Promise<NoiseFilter | null> | null = null
   private noticeListeners = new Set<(notice: VoiceNotice) => void>()
   private noiseLoad: NoiseFilterLoad | null = null
   private levels = new Map<string, number>()
@@ -364,6 +382,8 @@ class VoiceSession {
     if (this.modelRuledOut === 'failed') this.modelRuledOut = null
     this.set({ ...this.idle(), status: 'connecting', channelId, roomId })
     const settings = getSettings()
+    // From the click: the model loads while the call connects, so the mic can open on it.
+    if (this.modelWanted()) void this.loadFilter()
     const lk = await loadLiveKit()
     this.lk = lk
     const room = new lk.Room({
@@ -372,12 +392,7 @@ class VoiceSession {
       // dense display is sent the full picture rather than the 720p layer scaled up.
       adaptiveStream: { pixelDensity: 'screen' },
       dynacast: true,
-      audioCaptureDefaults: {
-        deviceId: settings.inputDeviceId,
-        echoCancellation: true,
-        noiseSuppression: this.snapshot.noiseSuppression,
-        autoGainControl: true,
-      },
+      audioCaptureDefaults: this.micOptions(this.snapshot.noiseSuppression ? 'browser' : 'off'),
       audioOutput: { deviceId: settings.outputDeviceId },
     })
     this.room = room
@@ -392,8 +407,10 @@ class VoiceSession {
       if (superseded()) throw new Error('Voice join was cancelled')
       // Joining is a click, so playback is allowed now.
       await room.startAudio()
+      // The mic opens on the model when it is ready in time (`NOISE_MODEL_WAIT_MS`).
+      if (this.modelWanted()) await this.filterWithin(NOISE_MODEL_WAIT_MS)
+      if (superseded()) throw new Error('Voice join was cancelled')
       this.set({ status: 'connected' })
-      this.modelFrom = performance.now() + NOISE_FILTER_HOLD_MS
       void askH264().then((answer) => {
         this.h264 = answer
         this.screenCodec = chooseCodec(answer)
@@ -418,7 +435,14 @@ class VoiceSession {
     const room = this.room
     this.room = null
     this.pttHeld = false
-    this.endModelWait?.()
+    // The model goes with the mic it runs on; one that never got a mic is freed here.
+    const load = this.filterLoad
+    this.filterLoad = null
+    const source = this.lk?.Track.Source.Microphone
+    const running = source && room?.localParticipant.getTrackPublication(source)?.audioTrack?.getProcessor()
+    void load?.then((filter) => {
+      if (filter && filter !== running) void filter.destroy()
+    })
     this.stopLevels()
     this.watchScreen(false)
     for (const fade of this.streamFades.values()) fade.stop()
@@ -467,7 +491,7 @@ class VoiceSession {
       .on(RoomEvent.TrackMuted, this.sync)
       .on(RoomEvent.TrackUnmuted, this.sync)
       .on(RoomEvent.LocalTrackPublished, (publication) => {
-        // A new mic (the first time it opens in this call) starts on the browser's suppression.
+        // A new mic: on the model if it opened on it, else moved to it once it is ready.
         if (publication.source === Track.Source.Microphone) void this.applyNoise()
         this.sync()
       })
@@ -601,7 +625,7 @@ class VoiceSession {
     const open = !held && !muted && !deafened && (!getSettings().pushToTalk || this.pttHeld)
     if (room.localParticipant.isMicrophoneEnabled !== open) {
       try {
-        await room.localParticipant.setMicrophoneEnabled(open)
+        if (!open || !(await this.openOnModel(room))) await room.localParticipant.setMicrophoneEnabled(open)
       } catch (error) {
         this.set({ error: error instanceof Error ? error.message : 'Microphone unavailable', muted: true })
       }
@@ -633,14 +657,12 @@ class VoiceSession {
   }
 
   /**
-   * Turns the noise model on or off on this device (a console switch for now, see `noiseModel` in
+   * Turns the noise model on or off on this device (a console switch, see `ownNoiseModel` in
    * the settings), applied to the live mic. Off, the browser's own suppression does the work.
    */
   async setNoiseModel(on: boolean) {
-    updateSettings({ noiseModel: on })
+    updateSettings({ ownNoiseModel: on })
     if (on && this.modelRuledOut === 'failed') this.modelRuledOut = null
-    this.modelFrom = 0
-    this.endModelWait?.()
     await this.applyNoise()
   }
 
@@ -648,9 +670,6 @@ class VoiceSession {
   async setNoiseSuppression(on: boolean) {
     updateSettings({ noiseSuppression: on })
     this.set({ noiseSuppression: on })
-    // A choice made by hand applies now, also in a call's first seconds.
-    this.modelFrom = 0
-    this.endModelWait?.()
     await this.applyNoise()
   }
 
@@ -659,13 +678,41 @@ class VoiceSession {
     return (source && this.room?.localParticipant.getTrackPublication(source)?.audioTrack) || undefined
   }
 
-  private micOptions(noiseSuppression: boolean): AudioCaptureOptions {
-    return {
-      deviceId: getSettings().inputDeviceId,
-      echoCancellation: true,
-      autoGainControl: true,
-      noiseSuppression,
+  private micOptions(route: MicRoute): AudioCaptureOptions {
+    return { deviceId: getSettings().inputDeviceId, echoCancellation: true, ...CAPTURE[route] }
+  }
+
+  /**
+   * Opens this call's first mic on the model, when it is loaded: captured for it (`CAPTURE`) and
+   * published with the model already in place, so it never has to reopen. False when there is a
+   * mic already (it is just unmuted) or no model to open on; the caller opens it the usual way.
+   * (LiveKit cannot take the model in the capture options: it sets processors before the track
+   * has the room's audio context, and refuses.)
+   */
+  private async openOnModel(room: Room): Promise<boolean> {
+    const lk = this.lk
+    if (!lk || room.localParticipant.getTrackPublication(lk.Track.Source.Microphone)) return false
+    const filter = this.modelWanted() ? await this.filterWithin(0) : null
+    if (!filter) return false
+    const [track] = await room.localParticipant.createTracks({ audio: this.micOptions('model') })
+    if (!track || !(track instanceof lk.LocalAudioTrack)) {
+      track?.stop()
+      return false
     }
+    try {
+      await track.setProcessor(filter)
+    } catch {
+      // A model that does not take: this mic goes out on the browser's own suppression instead.
+      this.modelRuledOut = 'failed'
+      this.notify({ kind: 'noise-filter', reason: 'failed' })
+      await track.restartTrack(this.micOptions('browser')).catch(() => {})
+    }
+    if (this.room !== room) {
+      track.stop()
+      return true
+    }
+    await room.localParticipant.publishTrack(track)
+    return true
   }
 
   /** Brings the live mic in line with the noise suppression choice, after any change under way. */
@@ -675,25 +722,62 @@ class VoiceSession {
   }
 
   /**
-   * Noise suppression on: the browser's own (echo cancelling, suppression and gain together, as
-   * the mic opens). With the noise model switched on (`noiseModel`, off by default: on real calls
-   * reopening the mic without the browser's suppression let echo and game sound through, and the
-   * model crackled beside games), the model takes over. The mic opens on the browser's own suppression, which covers
-   * the wait for the model's first download; once the model runs it is the one denoiser in the
-   * chain (two in a row damage the voice). On a device that cannot load or keep up with the
-   * model, the browser's own suppression takes over and the person is told once. Off: neither.
+   * Noise suppression on: the model, DeepFilterNet3 (noiseFilter.ts), when it is switched on for
+   * this device (`ownNoiseModel`). The mic normally opens on it (`openOnModel`) and this only checks
+   * it. A mic that opened before the model was ready (its first download) moves to it here, once.
+   * A device that cannot load or keep up with the model goes to the browser's own suppression,
+   * and the person is told once. Model off: the browser's own suppression. Noise suppression off:
+   * neither. Echo cancelling stays on in every route (`CAPTURE`).
    */
   private async routeMic() {
     const track = this.micTrack()
     if (!track) return
     const on = this.snapshot.noiseSuppression
-    const filtered = track.getProcessor()?.name === NOISE_FILTER_NAME
-    if (on && getSettings().noiseModel && !this.modelRuledOut && noiseFilterSupported()) {
-      if (filtered) return
-      this.set({ noiseEngine: 'browser' })
-      await this.modelTime()
-      // The call ended or the choice changed during the wait: whatever asked for that is next.
+    if (on && this.modelWanted()) {
+      const running = track.getProcessor()?.name === NOISE_FILTER_NAME
+      const filter = running ? null : await this.liveFilter()
+      // The call ended or the choice changed meanwhile: whatever asked for that is next in line.
       if (this.micTrack() !== track || !this.modelWanted()) return
+      try {
+        if (filter) await track.setProcessor(filter)
+        if (running || filter) {
+          await this.captureFor(track, 'model')
+          this.set({ noiseEngine: 'model' })
+          return
+        }
+      } catch {
+        // Falls through to the browser's own suppression, below.
+      }
+      if (!this.modelRuledOut) {
+        this.modelRuledOut = 'failed'
+        this.notify({ kind: 'noise-filter', reason: 'failed' })
+      }
+    }
+    try {
+      if (track.getProcessor()) {
+        await track.stopProcessor()
+        // stopProcessor destroyed it: the next call loads a fresh one.
+        this.filterLoad = null
+      }
+      await this.captureFor(track, on ? 'browser' : 'off')
+    } catch {
+      // The choice still applies from the next join.
+    }
+    this.set({ noiseEngine: on ? 'browser' : 'off' })
+  }
+
+  private modelWanted() {
+    return (
+      this.snapshot.noiseSuppression &&
+      getSettings().ownNoiseModel &&
+      !this.modelRuledOut &&
+      noiseFilterSupported()
+    )
+  }
+
+  /** The model for this call: loads it the first time it is asked for. Null when it cannot load. */
+  private loadFilter() {
+    this.filterLoad ??= (async () => {
       const filter = new NoiseFilter({
         onOverload: () => this.ruleOutModel('slow'),
         onLoad: (load) => {
@@ -702,52 +786,38 @@ class VoiceSession {
       })
       try {
         await filter.prepare()
-        // The call ended or the choice changed while the model was loading: whatever asked for
-        // that is next in line.
-        if (this.micTrack() !== track || !this.modelWanted()) return await filter.destroy()
-        await track.setProcessor(filter)
-        await this.captureWith(track, false)
-        this.set({ noiseEngine: 'model' })
-        return
+        return filter
       } catch {
         await filter.destroy()
-        if (this.micTrack() !== track) return
-        this.modelRuledOut = 'failed'
-        this.notify({ kind: 'noise-filter', reason: 'failed' })
+        return null
       }
-    }
-    try {
-      if (track.getProcessor()) await track.stopProcessor()
-      await this.captureWith(track, on)
-    } catch {
-      // The choice still applies from the next join.
-    }
-    this.set({ noiseEngine: on ? 'browser' : 'off' })
+    })()
+    return this.filterLoad
   }
 
-  private modelWanted() {
-    return this.snapshot.noiseSuppression && getSettings().noiseModel
+  /** The model for this call, loading a new one if LiveKit destroyed the last with its mic. */
+  private async liveFilter() {
+    const filter = await this.loadFilter()
+    if (!filter?.destroyed) return filter
+    this.filterLoad = null
+    return this.loadFilter()
   }
 
-  /** Resolves once the model may start: at once, except in the seconds after a call connects. */
-  private modelTime() {
-    const wait = this.modelFrom - performance.now()
-    if (wait <= 0) return Promise.resolve()
-    return new Promise<void>((resolve) => {
-      const end = () => {
-        clearTimeout(timer)
-        this.endModelWait = null
-        resolve()
-      }
-      const timer = setTimeout(end, wait)
-      this.endModelWait = end
+  /** The model if it is ready within `ms`, else null (it keeps loading). */
+  private filterWithin(ms: number) {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), ms)
     })
+    return Promise.race([this.liveFilter(), late]).finally(() => clearTimeout(timer))
   }
 
-  /** Reopens the mic with the browser's own suppression on or off, unless it already is. */
-  private async captureWith(track: LocalAudioTrack, noiseSuppression: boolean) {
-    if (track.constraints.noiseSuppression === noiseSuppression) return
-    await track.restartTrack(this.micOptions(noiseSuppression))
+  /** Reopens the mic with the capture its route needs (`CAPTURE`), unless it already has it. */
+  private async captureFor(track: LocalAudioTrack, route: MicRoute) {
+    const want = CAPTURE[route]
+    const { noiseSuppression, autoGainControl } = track.constraints
+    if (noiseSuppression === want.noiseSuppression && autoGainControl === want.autoGainControl) return
+    await track.restartTrack(this.micOptions(route))
   }
 
   /** The model is out for this mic: say so once and fall back to the browser's own suppression. */

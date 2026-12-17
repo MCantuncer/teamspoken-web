@@ -48,6 +48,8 @@ export class NoiseFilter implements TrackProcessor<Track.Kind.Audio, AudioProces
   private worklet: DeepFilterNetAudioWorkletHandle | null = null
   private source: MediaStreamAudioSourceNode | null = null
   private preparing: Promise<void> | null = null
+  /** Destroyed (by LiveKit with its mic, or by the call ending): it cannot run again. */
+  destroyed = false
 
   constructor(private options: NoiseFilterOptions) {}
 
@@ -70,6 +72,12 @@ export class NoiseFilter implements TrackProcessor<Track.Kind.Audio, AudioProces
         // Two speech frames in a row before the gate opens: a single tap the model let through
         // does not open it. The gate's 30 ms of lookahead keeps the start of every word.
         minSpeechFrames: 2,
+        // The mic comes in without the browser's gain (see CAPTURE in session.ts): the voice is
+        // levelled here, after the model, so noise and speaker bleed are not raised with it.
+        postGain: true,
+        // Half of real time, not the package's 70%: beside a game the audio thread needs room,
+        // or short stalls are heard as crackle long before an overload would show.
+        maxLoad: 0.5,
         onOverload: (load) => this.options.onOverload(load),
         onLoadReport: this.options.onLoad,
         loadReportAfterMs: 10_000,
@@ -106,6 +114,7 @@ export class NoiseFilter implements TrackProcessor<Track.Kind.Audio, AudioProces
   }
 
   destroy = async () => {
+    this.destroyed = true
     this.source?.disconnect()
     this.source = null
     this.worklet?.dispose()
