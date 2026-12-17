@@ -1,17 +1,19 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { getSettings, updateSettings, useSettings } from '@/features/settings/settingsStore'
 import { dayOf, type Occasion, occasionOn } from './calendar'
+import { useFunHere } from './funHere'
 import { THEMES, type Theme, type ThemeId, tintOf } from './themes'
 
 /**
- * The theme in use: a special day's, taken from its suggestion, until that day is over; otherwise
- * the one picked in Settings. The day is checked again every minute, so a theme taken for the
+ * The theme in use: a special day's, taken from its suggestion, until that day is over (but not in
+ * a channel with themes turned off); otherwise the one picked in Settings. The day is checked again every minute, so a theme taken for the
  * day lets go at midnight even in a tab that stays open.
  */
 export function useTheme(): Theme {
   const { theme, dayTheme } = useSettings()
   const today = useToday()
-  if (dayTheme && today <= dayTheme.until) return THEMES[dayTheme.theme]
+  const fun = useFunHere()
+  if (fun && dayTheme && today <= dayTheme.until) return THEMES[dayTheme.theme]
   return THEMES[theme]
 }
 

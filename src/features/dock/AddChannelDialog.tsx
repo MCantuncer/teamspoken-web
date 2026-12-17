@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router'
 import { errorCode } from '@/api/client'
 import { api } from '@/api/endpoints'
 import { keys, useChannelMutations, useMe } from '@/api/queries'
+import type { ChannelKind } from '@/api/types'
 import {
   DialogCancel,
   DialogContent,
@@ -17,6 +18,7 @@ import { GlassDialog } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { textAction } from '@/features/auth/CenteredCard'
 import type { DialogController } from '@/lib/dialog'
+import { ChannelKindPicker } from './ChannelKindPicker'
 
 /** The code from a pasted invite: a whole link (`…/invite/<code>`) or the code alone. */
 export function inviteCodeFrom(input: string): string | null {
@@ -38,8 +40,13 @@ export function AddChannelDialog({ controller }: { controller: DialogController 
   const [name, setName] = useState('')
   const [invite, setInvite] = useState('')
   const [inviteError, setInviteError] = useState<string | null>(null)
+  // Creating asks one more thing on its own page: what the channel is for.
+  const [asking, setAsking] = useState(false)
+  const [kind, setKind] = useState<ChannelKind>('friends')
 
   const reset = () => {
+    setAsking(false)
+    setKind('friends')
     setName('')
     setInvite('')
     setInviteError(null)
@@ -56,20 +63,28 @@ export function AddChannelDialog({ controller }: { controller: DialogController 
     onError: (error) => toast.error('Link not sent', { description: error.message }),
   })
 
+  const next = (event: FormEvent) => {
+    event.preventDefault()
+    if (name.trim()) setAsking(true)
+  }
+
   const createChannel = (event: FormEvent) => {
     event.preventDefault()
     const trimmed = name.trim()
     if (!trimmed) return
-    create.mutate(trimmed, {
-      onSuccess: (channel) => {
-        controller.setOpen(false)
-        navigate(`/c/${channel.id}`)
+    create.mutate(
+      { name: trimmed, kind },
+      {
+        onSuccess: (channel) => {
+          controller.setOpen(false)
+          navigate(`/c/${channel.id}`)
+        },
+        onError: (error) => {
+          if (errorCode(error) === 'email_unconfirmed') void client.invalidateQueries({ queryKey: keys.me })
+          toast.error('Channel not created', { description: error.message })
+        },
       },
-      onError: (error) => {
-        if (errorCode(error) === 'email_unconfirmed') void client.invalidateQueries({ queryKey: keys.me })
-        toast.error('Channel not created', { description: error.message })
-      },
-    })
+    )
   }
 
   const join = (event: FormEvent) => {
@@ -88,6 +103,37 @@ export function AddChannelDialog({ controller }: { controller: DialogController 
       onError: () => setInviteError('This invite doesn’t work. It may have expired or been used up.'),
     })
   }
+
+  if (asking)
+    return (
+      <GlassDialog controller={controller} onOpenChange={(open) => open && reset()}>
+        <DialogContent className="w-[min(40rem,calc(100%-2rem))]">
+          <DialogTitle>What is {name.trim()} for?</DialogTitle>
+          <DialogDescription>
+            It sets what the channel starts with. Each part can be switched later in Channel settings.
+          </DialogDescription>
+          <form className="flex flex-col gap-4" onSubmit={createChannel}>
+            <ChannelKindPicker value={kind} onChange={setKind} />
+            <DialogFooter>
+              <button
+                type="button"
+                onClick={() => setAsking(false)}
+                className={`${secondary} flex-1 bg-white/10 text-(--ts-text) hover:bg-white/15`}
+              >
+                Back
+              </button>
+              <button
+                type="submit"
+                disabled={create.isPending}
+                className={`${secondary} flex-1 ${mainAnswer}`}
+              >
+                Create channel
+              </button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </GlassDialog>
+    )
 
   return (
     <GlassDialog controller={controller} onOpenChange={(open) => open && reset()}>
@@ -115,7 +161,7 @@ export function AddChannelDialog({ controller }: { controller: DialogController 
             )}
           </div>
         ) : (
-          <form className="flex flex-col gap-2" onSubmit={createChannel}>
+          <form className="flex flex-col gap-2" onSubmit={next}>
             <label htmlFor="new-channel" className="text-[13px] text-(--ts-text-2)">
               Create a channel
             </label>
@@ -134,7 +180,7 @@ export function AddChannelDialog({ controller }: { controller: DialogController 
                 disabled={!name.trim() || create.isPending}
                 className={`${secondary} ${mainAnswer}`}
               >
-                Create
+                Next
               </button>
             </div>
           </form>
