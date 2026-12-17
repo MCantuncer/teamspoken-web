@@ -227,7 +227,7 @@ export function VolumePopover({
               </SliderTrack>
             </SliderControl>
           </Slider>
-          <output aria-hidden className="ts-mono leading-4 text-(--ts-text-2) select-none">
+          <output aria-hidden className="ts-nums leading-4 text-(--ts-text-2) select-none">
             {volume}
           </output>
         </div>

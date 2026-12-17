@@ -206,7 +206,7 @@ export function CalendarScreen({ channel }: { channel: MyChannel }) {
         <Icon icon={PlusSignIcon} size={14} />
         New meeting
         {!isPhone && (
-          <kbd className="ts-mono grid h-6 place-items-center rounded-md border border-(--ts-accent)/30 px-2 text-[11px] text-[#b6f5e4]/80">
+          <kbd className="ts-nums grid h-6 place-items-center rounded-md border border-(--ts-accent)/30 px-2 text-[11px] text-[#b6f5e4]/80">
             N
           </kbd>
         )}
@@ -375,7 +375,7 @@ function WeekList({
                         : 'border-(--ts-line) bg-(--ts-raised)'
                     }`}
                   >
-                    <span className="ts-mono w-11 shrink-0 text-[13px] text-(--ts-text-2) tabular-nums">
+                    <span className="ts-nums w-11 shrink-0 text-[13px] text-(--ts-text-2) tabular-nums">
                       {timeValue(new Date(meeting.startsAt))}
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col">

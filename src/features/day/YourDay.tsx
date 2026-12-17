@@ -63,7 +63,7 @@ export function YourDay() {
         >
           <div className="flex min-w-0 flex-col gap-8">
             <header className="flex flex-col gap-2">
-              <p className="ts-mono text-[13px] leading-5 text-(--ts-text-3)">
+              <p className="ts-nums text-[13px] leading-5 text-(--ts-text-3)">
                 <time dateTime={now.toISOString()}>{timeValue(now)}</time> · Your day
               </p>
               <h1 className="text-[32px] leading-10 font-semibold tracking-[-0.02em] text-balance text-(--ts-text) sm:text-[40px] sm:leading-[48px]">
@@ -184,7 +184,7 @@ function DayStrip({ meetings, meId, now }: { meetings: Meeting[]; meId: string; 
         {hours.map((hour, index) => (
           <span
             key={hour}
-            className={`ts-mono absolute text-[12px] leading-4 text-(--ts-text-3) ${
+            className={`ts-nums absolute text-[12px] leading-4 text-(--ts-text-3) ${
               index === 0 ? '' : hour === to ? '-translate-x-full' : '-translate-x-1/2'
             }`}
             style={{ left: `${((hour - from) / (to - from)) * 100}%` }}
@@ -273,7 +273,7 @@ function FocusCard({
         <span className="max-w-full truncate text-[22px] leading-7 font-semibold tracking-[-0.01em] text-(--ts-text)">
           {meeting.title}
         </span>
-        <span className="ts-mono max-w-full truncate text-[13px] leading-5 text-(--ts-text-2)">
+        <span className="ts-nums max-w-full truncate text-[13px] leading-5 text-(--ts-text-2)">
           {timeValue(start)} to {timeValue(new Date(meeting.endsAt))}
           {channel && <span className="font-sans"> · {channel.name}</span>}
         </span>
@@ -298,7 +298,7 @@ function FocusCard({
             Join
           </button>
         ) : sameDate(start, now) ? (
-          <span className="ts-mono shrink-0 text-[13px] leading-5 text-(--ts-text-3)">
+          <span className="ts-nums shrink-0 text-[13px] leading-5 text-(--ts-text-3)">
             Opens at {timeValue(opensAt)}
           </span>
         ) : null}
@@ -340,7 +340,7 @@ function MeetingList({
                 className={`-mx-2 flex ${compact ? 'min-h-12' : 'min-h-14'} w-[calc(100%+16px)] cursor-pointer items-center gap-3 rounded-lg px-2 text-left outline-none transition-colors hover:bg-white/[0.04] focus-visible:ring-2 focus-visible:ring-(--ts-accent) focus-visible:ring-inset`}
               >
                 <span
-                  className={`ts-mono w-12 shrink-0 text-[13px] leading-5 ${state === 'past' ? 'text-(--ts-text-3)' : 'text-(--ts-text-2)'}`}
+                  className={`ts-nums w-12 shrink-0 text-[13px] leading-5 ${state === 'past' ? 'text-(--ts-text-3)' : 'text-(--ts-text-2)'}`}
                 >
                   {timeValue(new Date(meeting.startsAt))}
                 </span>

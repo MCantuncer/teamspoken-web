@@ -176,7 +176,7 @@ function ScopeCard({
                 {newMonth || index === 0 ? month.format(day) : weekday.format(day)}
               </span>
               <span
-                className={`ts-mono text-[15px] leading-5 font-medium tabular-nums ${lit && tone === 'cancel' ? 'line-through decoration-[#ffc9c0]/70' : ''}`}
+                className={`ts-nums text-[15px] leading-5 font-medium tabular-nums ${lit && tone === 'cancel' ? 'line-through decoration-[#ffc9c0]/70' : ''}`}
               >
                 {day.getDate()}
               </span>

@@ -198,7 +198,7 @@ function ColumnHead({
           />
         ))}
       </span>
-      <span aria-hidden className="ts-mono">
+      <span aria-hidden className="ts-nums">
         {count}/{limit}
       </span>
       <span className="sr-only">
@@ -231,9 +231,9 @@ function ColumnHead({
         <StatusIcon icon={status.icon} size={13} />
       </span>
       <span className="min-w-0 truncate text-[14px] leading-5 font-medium">{status.name}</span>
-      {limit === null && <span className="ts-mono text-[12px] leading-5 text-(--ts-text-3)">{count}</span>}
+      {limit === null && <span className="ts-nums text-[12px] leading-5 text-(--ts-text-3)">{count}</span>}
       {limit !== null && (editable ? limitMenu(mark) : mark)}
-      <span className="ts-mono ml-auto shrink-0 text-[12px] leading-5 text-(--ts-text-3)">{points} pts</span>
+      <span className="ts-nums ml-auto shrink-0 text-[12px] leading-5 text-(--ts-text-3)">{points} pts</span>
       {limit === null && editable ? (
         limitMenu(<Icon icon={SlidersHorizontalIcon} size={14} />)
       ) : (
@@ -288,14 +288,14 @@ function Card({
       <span className="flex h-6 items-center gap-2">
         <TypeGlyph type={item.type} size={14} />
         <span
-          className={`ts-mono text-[12px] leading-5 text-(--ts-text-3) ${done ? 'line-through decoration-white/25' : ''}`}
+          className={`ts-nums text-[12px] leading-5 text-(--ts-text-3) ${done ? 'line-through decoration-white/25' : ''}`}
         >
           {item.key}
         </span>
         <span className="ml-auto flex items-center gap-2">
           <PriorityMark priority={item.priority} size={16} />
           {item.points !== null && (
-            <span className="ts-mono grid h-6 min-w-6 place-items-center rounded-md bg-white/[0.06] px-[8px] text-[12px] text-(--ts-text-2)">
+            <span className="ts-nums grid h-6 min-w-6 place-items-center rounded-md bg-white/[0.06] px-[8px] text-[12px] text-(--ts-text-2)">
               {item.points}
             </span>
           )}

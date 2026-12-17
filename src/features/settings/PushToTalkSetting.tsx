@@ -46,7 +46,7 @@ export function PushToTalkSetting() {
         <div className="flex h-10 items-center justify-between gap-2">
           <span className="flex items-center gap-2 text-[13px] text-(--ts-text-2)" id="ptt-key">
             Key
-            <kbd className="ts-mono inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-(--ts-line) bg-(--ts-raised) px-2 leading-none text-(--ts-text)">
+            <kbd className="ts-nums inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-(--ts-line) bg-(--ts-raised) px-2 leading-none text-(--ts-text)">
               {keyLabel(pushToTalkKey)}
             </kbd>
           </span>

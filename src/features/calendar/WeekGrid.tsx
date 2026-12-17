@@ -162,7 +162,7 @@ function HourGutter() {
       {Array.from({ length: 23 }, (_, index) => index + 1).map((hour) => (
         <span
           key={hour}
-          className="ts-mono absolute right-2 -translate-y-1/2 text-[11px] text-(--ts-text-3) tabular-nums"
+          className="ts-nums absolute right-2 -translate-y-1/2 text-[11px] text-(--ts-text-3) tabular-nums"
           style={{ top: hour * HOUR_PX }}
         >
           {String(hour).padStart(2, '0')}:00
@@ -343,7 +343,7 @@ function MeetingCard({
       <span
         className={`min-w-0 items-center gap-2 ${oneLine ? 'hidden @[7.5rem]:flex' : 'hidden @[3rem]:flex'}`}
       >
-        <span className="ts-mono shrink-0 text-[11px] leading-4 text-(--ts-text-3) tabular-nums">
+        <span className="ts-nums shrink-0 text-[11px] leading-4 text-(--ts-text-3) tabular-nums">
           {timeValue(new Date(meeting.startsAt))}
         </span>
         {meeting.repeat && (

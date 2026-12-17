@@ -234,7 +234,7 @@ function VoicePlayer({ file }: { file: FileInfo }) {
           }
         />
       )}
-      <span className="ts-mono shrink-0 text-(--ts-text-2)">{formatDuration(shown)}</span>
+      <span className="ts-nums shrink-0 text-(--ts-text-2)">{formatDuration(shown)}</span>
     </div>
   )
 }

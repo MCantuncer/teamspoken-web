@@ -98,7 +98,7 @@ function CreateForm({
   return (
     <form className="flex flex-col gap-4" onSubmit={submit}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="ts-mono rounded-md border border-(--ts-line) px-[7px] text-[12px] leading-5 text-(--ts-text-2)">
+        <span className="ts-nums rounded-md border border-(--ts-line) px-[7px] text-[12px] leading-5 text-(--ts-text-2)">
           {project.key}
         </span>
         <span className="text-[13px] text-(--ts-text-2)">{project.name}</span>
@@ -163,7 +163,7 @@ function CreateForm({
             Due {dueWords.format(new Date(`${parsed.dueOn}T00:00`))}
           </span>
         )}
-        <span id="create-hints" className="ts-mono ml-auto text-[12px] leading-5 text-(--ts-text-3)">
+        <span id="create-hints" className="ts-nums ml-auto text-[12px] leading-5 text-(--ts-text-3)">
           @ person · ! priority · a day at the end
         </span>
       </div>
@@ -183,7 +183,7 @@ function CreateForm({
           className={`flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border bg-linear-to-b px-4 text-[13px] font-medium outline-none transition-[filter,scale,opacity] duration-150 hover:brightness-115 focus-visible:ring-2 focus-visible:ring-(--ts-accent) active:scale-[0.97] disabled:cursor-default disabled:opacity-50 ${TYPE_TINT[type]}`}
         >
           Create {TYPE_NAMES[type].toLowerCase()}
-          <kbd className="ts-mono grid h-6 place-items-center rounded-md border border-current/30 px-[7px] text-[11px] opacity-80">
+          <kbd className="ts-nums grid h-6 place-items-center rounded-md border border-current/30 px-[7px] text-[11px] opacity-80">
             ↵
           </kbd>
         </button>

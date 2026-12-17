@@ -170,8 +170,8 @@
   }
 }
 
-.ts-mono {
-  font-family: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
+.ts-nums {
+  font-family: var(--font-sans);
   font-size: 13px;
   letter-spacing: 0;
   font-variant-numeric: tabular-nums;
@@ -657,7 +657,8 @@
 }
 .ts-day-eyebrow {
   margin-top: 22px;
-  font-family: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
   letter-spacing: 0.22em;
   text-transform: uppercase;

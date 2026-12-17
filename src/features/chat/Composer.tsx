@@ -688,7 +688,7 @@ function RecordingBar({
           {sending ? 'Sending…' : starting ? 'Starting the microphone…' : 'Recording'}
         </span>
         {!starting && !sending && (
-          <span className="ts-mono ml-auto shrink-0" title={`${formatDuration(left)} left`}>
+          <span className="ts-nums ml-auto shrink-0" title={`${formatDuration(left)} left`}>
             {formatDuration(elapsed)}
           </span>
         )}

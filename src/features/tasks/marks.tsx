@@ -133,7 +133,7 @@ export function FlowMark({
         </span>
         {status.name}
         {showTime && (
-          <span className="ts-mono text-[12px] text-(--ts-text-3)">
+          <span className="ts-nums text-[12px] text-(--ts-text-3)">
             {doneDay.format(new Date(item.statusAt))}
           </span>
         )}
@@ -175,7 +175,7 @@ export function FlowMark({
       </span>
       <span className="truncate text-[13px] leading-5 text-(--ts-text)">{status.name}</span>
       {showTime && (
-        <span className="ts-mono shrink-0 text-[12px] leading-5 text-(--ts-text-3)">
+        <span className="ts-nums shrink-0 text-[12px] leading-5 text-(--ts-text-3)">
           {since(item.statusAt, now)}
         </span>
       )}

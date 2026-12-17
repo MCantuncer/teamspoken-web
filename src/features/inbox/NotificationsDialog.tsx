@@ -131,7 +131,7 @@ export function NotificationsDialog({ controller }: { controller: DialogControll
                   event.target.value &&
                   updateSettings({ quietHours: { ...quietHours, from: event.target.value } })
                 }
-                className={`${fieldClass} ts-mono min-w-0 flex-1 [color-scheme:dark]`}
+                className={`${fieldClass} ts-nums min-w-0 flex-1 [color-scheme:dark]`}
               />
               <span aria-hidden className="shrink-0 text-[13px] text-(--ts-text-3)">
                 to
@@ -144,7 +144,7 @@ export function NotificationsDialog({ controller }: { controller: DialogControll
                   event.target.value &&
                   updateSettings({ quietHours: { ...quietHours, to: event.target.value } })
                 }
-                className={`${fieldClass} ts-mono min-w-0 flex-1 [color-scheme:dark]`}
+                className={`${fieldClass} ts-nums min-w-0 flex-1 [color-scheme:dark]`}
               />
             </span>
           </div>

@@ -241,7 +241,8 @@
 .ls-chip-q {
   right: 8px;
   top: 8px;
-  font-family: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   font-weight: 400;
   letter-spacing: 0.01em;
 }
