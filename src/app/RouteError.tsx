@@ -28,9 +28,7 @@ export function RouteError() {
     <CenteredCard
       title={release ? 'Speik was updated' : 'Something went wrong'}
       description={
-        release
-          ? 'This page is from the old version. Reload to get the new one.'
-          : 'This screen hit a problem. Reloading usually clears it.'
+        release ? 'Reload to get the new version.' : 'This screen hit a problem. Reloading usually clears it.'
       }
     >
       <GlassButton material="tinted" className={primaryButton} onClick={() => window.location.reload()}>
