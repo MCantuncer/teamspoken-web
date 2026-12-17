@@ -27,6 +27,7 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { ActionItems, type MenuAction, menuContentClass } from '@/components/Menu'
 import { canModerate, NameWithRole, outranks } from '@/features/members/roles'
 import { useReport } from '@/features/safety/useReport'
+import { useFunHere } from '@/features/theme/funHere'
 import { formatDay, formatFull, formatTime } from '@/lib/format'
 import { useArrivals } from '@/lib/useArrivals'
 import { Emoji, EmojiText } from './emoji/FluentEmoji'
@@ -725,7 +726,9 @@ function MessageBody({
   )
   const has = useFluent()
   // A message of only a few emoji draws them large, as Discord does.
-  const big = useMemo(() => onlyEmoji(splitEmoji(body, has)), [body, has])
+  // Not in a channel with big emoji turned off.
+  const fun = useFunHere()
+  const big = useMemo(() => fun && onlyEmoji(splitEmoji(body, has)), [body, has, fun])
   return parts.map((part, index) =>
     part.mention ? (
       <span

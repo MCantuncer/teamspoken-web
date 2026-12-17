@@ -3,6 +3,7 @@ import type {
   Account,
   AdminUser,
   ChannelBan,
+  ChannelKind,
   CreatedInvite,
   Features,
   FileInfo,
@@ -35,6 +36,8 @@ export type ChannelPatch = {
   slowModeSeconds?: number
   calendarEnabled?: boolean
   tasksEnabled?: boolean
+  kind?: ChannelKind
+  funEnabled?: boolean
 }
 
 /** Every route of the API v1 the app uses, typed. */
@@ -94,8 +97,8 @@ export const api = {
 
   // Channels
   channels: async () => (await request<{ channels: MyChannel[] }>('GET', '/channels')).channels,
-  createChannel: async (name: string) =>
-    (await request<{ channel: MyChannel }>('POST', '/channels', { name })).channel,
+  createChannel: async (input: { name: string; kind: ChannelKind }) =>
+    (await request<{ channel: MyChannel }>('POST', '/channels', input)).channel,
   updateChannel: async (id: string, patch: ChannelPatch) =>
     (await request<{ channel: MyChannel }>('PATCH', `/channels/${id}`, patch)).channel,
   /** A square image (the app sends a 256 px WebP) as the channel's icon. */

@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { type CSSProperties, useCallback, useEffect, useMemo, useState } from 'react'
 import { Outlet, useMatch, useNavigate } from 'react-router'
-import { keys, useMe } from '@/api/queries'
+import { keys, useChannels, useMe } from '@/api/queries'
 import type { Account, MyChannel } from '@/api/types'
 import { createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
@@ -21,6 +21,7 @@ import { useShortcutKeys } from '@/features/shortcuts/useShortcuts'
 import { QuickSwitcher } from '@/features/switcher/QuickSwitcher'
 import { useNavigationKeys } from '@/features/switcher/useNavigationKeys'
 import { DayMark } from '@/features/theme/DayMark'
+import { setFunHere } from '@/features/theme/funHere'
 import { ThemeMotif } from '@/features/theme/ThemeMotif'
 import { glowOf } from '@/features/theme/themes'
 import { useDaySuggestion } from '@/features/theme/useDaySuggestion'
@@ -58,6 +59,11 @@ export function AppShell() {
   usePushToTalk()
   useShortcutKeys()
   useVoiceNotices()
+  // The open channel's switch for themes and big emoji, for the theme above the router.
+  const channels = useChannels().data
+  const funHere = channels?.find((channel) => channel.id === channelId)?.funEnabled !== false
+  useEffect(() => setFunHere(funHere), [funHere])
+  useEffect(() => () => setFunHere(true), [])
   const theme = useTheme()
   const glow = glowOf(theme)
   // On a special day, in its own theme, the day's words take the place of the theme's emblem.

@@ -1269,9 +1269,12 @@ async function main() {
           'Channel settings',
           'channel',
           async (page) => {
-            await page.getByRole('radio', { name: 'Everyone' }).check({ force: true })
-            await page.getByRole('radio', { name: '30 seconds' }).check({ force: true })
-            await page.getByRole('radio', { name: 'Amber' }).check({ force: true })
+            await page.getByRole('radio', { name: 'Everyone' }).evaluate((el) => el.click())
+            await page.getByRole('radio', { name: '30 seconds' }).evaluate((el) => el.click())
+            await page.getByRole('radio', { name: 'Amber' }).evaluate((el) => el.click())
+            const work = page.locator('[data-channel-kind] label', { hasText: 'Work' })
+            await work.scrollIntoViewIfNeeded()
+            await work.click()
             // Both switches on: their lines say what each turns on.
             for (const toggle of await page.locator('[role=dialog] [role=switch]').all()) await toggle.click()
             // Clicking them scrolls the form; back to its top, where the other picks were checked.
@@ -1297,6 +1300,12 @@ async function main() {
         await screen(label, viewport, {
           who: alex,
           path: roomPath(friday, rooms.gameNight),
+          shot:
+            label === 'channel settings dialog (picked)'
+              ? phone
+                ? 'channel-settings-phone.png'
+                : 'channel-settings.png'
+              : undefined,
           setup: async (page) => {
             if (phone) {
               await page.getByRole('button', { name: /Channels and rooms/ }).click()
@@ -1852,6 +1861,26 @@ async function main() {
           await settle(page)
           await page.getByPlaceholder('Paste an invite link').fill('nope')
           await page.getByRole('button', { name: 'Join', exact: true }).click()
+          await settle(page, 300)
+          return '[role=dialog]:not([aria-label="Channels and rooms"])'
+        },
+      })
+      // New channel, its second page: Work or Friends, with Work picked (pressed).
+      await screen('add channel kind', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        shot: phone ? 'channel-kind-phone.png' : 'channel-kind.png',
+        setup: async (page) => {
+          if (phone) {
+            await page.getByRole('button', { name: /Channels and rooms/ }).click()
+            await settle(page, 400)
+          }
+          await page.getByRole('button', { name: 'Create or join a channel' }).click()
+          await settle(page)
+          await page.getByPlaceholder('Channel name').fill('Atlas team')
+          await page.getByRole('button', { name: 'Next', exact: true }).click()
+          await page.locator('[data-kind-picker]').waitFor({ timeout: 5000 })
+          await page.locator('[data-kind="work"]').click()
           await settle(page, 300)
           return '[role=dialog]:not([aria-label="Channels and rooms"])'
         },

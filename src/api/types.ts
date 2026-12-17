@@ -52,8 +52,14 @@ export type Channel = {
   calendarEnabled?: boolean
   /** The channel shows Tasks. Off until an admin turns it on; a server one release behind sends none. */
   tasksEnabled?: boolean
+  /** What the channel is for; a server one release behind sends none (Friends). */
+  kind?: ChannelKind
+  /** Special-day themes and big emoji-only messages; a server one release behind sends none (on). */
+  funEnabled?: boolean
   createdAt: string
 }
+
+export type ChannelKind = 'work' | 'friends'
 
 export type InvitePolicy = 'admins' | 'everyone'
 

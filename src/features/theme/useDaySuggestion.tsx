@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { getSettings, updateSettings } from '@/features/settings/settingsStore'
 import { occasionOn } from './calendar'
+import { useFunHere } from './funHere'
 import { THEMES } from './themes'
 import { useToday } from './useTheme'
 
@@ -12,8 +13,10 @@ import { useToday } from './useTheme'
  */
 export function useDaySuggestion(signedIn: boolean) {
   const today = useToday()
+  // Not offered in a channel with themes off; it waits for one where they are on.
+  const fun = useFunHere()
   useEffect(() => {
-    if (!signedIn) return
+    if (!signedIn || !fun) return
     const [y, m, d] = today.split('-').map(Number) as [number, number, number]
     const occasion = occasionOn(new Date(y, m - 1, d, 12))
     const settings = getSettings()
@@ -40,5 +43,5 @@ export function useDaySuggestion(signedIn: boolean) {
       })
     }, 1200)
     return () => clearTimeout(id)
-  }, [today, signedIn])
+  }, [today, signedIn, fun])
 }

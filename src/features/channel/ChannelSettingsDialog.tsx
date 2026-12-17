@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { api } from '@/api/endpoints'
 import { keys, upsertChannel, useBans, useFeatures } from '@/api/queries'
-import type { ChannelBan, InvitePolicy, MyChannel } from '@/api/types'
+import type { ChannelBan, ChannelKind, InvitePolicy, MyChannel } from '@/api/types'
 import { ChannelTile } from '@/components/ChannelTile'
 import { Choice } from '@/components/Choice'
 import {
@@ -47,6 +47,11 @@ const SLOW_MODES = [
   { value: 300, label: '5 min', 'aria-label': '5 minutes' },
 ] as const
 
+const KIND_CHOICES = [
+  { value: 'work', label: 'Work' },
+  { value: 'friends', label: 'Friends' },
+] as const
+
 const INVITE_POLICIES = [
   { value: 'admins', label: 'Admins' },
   { value: 'everyone', label: 'Everyone' },
@@ -86,6 +91,9 @@ function SettingsForm({ channel }: { channel: MyChannel }) {
   const [slowMode, setSlowMode] = useState(channel.slowModeSeconds ?? 0)
   const [calendarOn, setCalendarOn] = useState(channel.calendarEnabled === true)
   const [tasksOn, setTasksOn] = useState(channel.tasksEnabled === true)
+  const [kind, setKind] = useState<ChannelKind>(channel.kind ?? 'friends')
+  const [funOn, setFunOn] = useState(channel.funEnabled !== false)
+  const owner = channel.role === 'owner'
   const bans = useBans(channel.id)
   /** Bans to lift on Save. */
   const [unbans, setUnbans] = useState<ReadonlySet<string>>(new Set())
@@ -96,7 +104,7 @@ function SettingsForm({ channel }: { channel: MyChannel }) {
       return next
     })
   const picker = useRef<HTMLInputElement>(null)
-  const ids = { color: useId(), invite: useId(), slow: useId(), icon: useId(), bans: useId() }
+  const ids = { kind: useId(), color: useId(), invite: useId(), slow: useId(), icon: useId(), bans: useId() }
 
   // A picked image's preview lives as long as it is the one shown.
   useEffect(() => () => (icon.kind === 'picked' ? URL.revokeObjectURL(icon.url) : undefined), [icon])
@@ -120,6 +128,8 @@ function SettingsForm({ channel }: { channel: MyChannel }) {
       ...(slowMode !== channel.slowModeSeconds ? { slowModeSeconds: slowMode } : {}),
       ...(calendarOn !== (channel.calendarEnabled === true) ? { calendarEnabled: calendarOn } : {}),
       ...(tasksOn !== (channel.tasksEnabled === true) ? { tasksEnabled: tasksOn } : {}),
+      ...(kind !== (channel.kind ?? 'friends') ? { kind } : {}),
+      ...(funOn !== (channel.funEnabled !== false) ? { funEnabled: funOn } : {}),
     }
     if (!trimmed) event.preventDefault()
     const iconChange =
@@ -257,6 +267,22 @@ function SettingsForm({ channel }: { channel: MyChannel }) {
           </div>
         </div>
 
+        <div className="flex flex-col gap-2" data-channel-kind>
+          <span className="flex flex-col">
+            <span className="text-[15px] leading-5 text-(--ts-text)" id={ids.kind}>
+              What it’s for
+            </span>
+            <span className="text-[13px] leading-5 text-pretty text-(--ts-text-2)">
+              {owner
+                ? kind === 'work'
+                  ? 'A team, a company or a client project. Changing it keeps the settings below.'
+                  : 'Friends, a gaming group or a club. Changing it keeps the settings below.'
+                : `${kind === 'work' ? 'Work' : 'Friends'}. Only the owner changes it.`}
+            </span>
+          </span>
+          {owner && <Choice options={KIND_CHOICES} value={kind} onChange={setKind} labelledBy={ids.kind} />}
+        </div>
+
         <div className="flex flex-col gap-2">
           <span className="flex flex-col">
             <span className="text-[15px] leading-5 text-(--ts-text)" id={ids.invite}>
@@ -309,6 +335,16 @@ function SettingsForm({ channel }: { channel: MyChannel }) {
             checked={tasksOn}
             onChange={setTasksOn}
           />
+          <ToolSwitch
+            title="Themes and big emoji"
+            body={
+              funOn
+                ? 'Special-day themes show here, and a message of only emoji is drawn large.'
+                : 'This channel keeps everyone’s usual theme and draws emoji at text size.'
+            }
+            checked={funOn}
+            onChange={setFunOn}
+          />
         </div>
 
         <section aria-labelledby={ids.bans} className="flex flex-col gap-2">
@@ -348,7 +384,7 @@ function SettingsForm({ channel }: { channel: MyChannel }) {
   )
 }
 
-/** Calendar or Tasks for the whole channel: a row above the rooms when on. Saved with Save. */
+/** A part of the channel turned on or off for everyone in it (Calendar, Tasks, themes). Saved with Save. */
 function ToolSwitch({
   title,
   body,
