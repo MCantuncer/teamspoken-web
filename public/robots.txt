@@ -1,0 +1,6 @@
+# Every crawler may read Speik's public pages, search engines and AI assistants alike. The app's
+# own pages carry a noindex tag; private rooms and chats need a login, so no crawler sees them.
+User-agent: *
+Allow: /
+
+Sitemap: https://{{.Host}}/sitemap.xml
