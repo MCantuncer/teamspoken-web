@@ -162,7 +162,7 @@ These console helpers work in production builds too: they only read this tab's o
 | --------------------------- | ---------------------------------------------------------- |
 | `pnpm dev`                  | Vite dev server                                            |
 | `pnpm dev:demo`             | the same, with the demo call in place of a media server    |
-| `pnpm build`                | type check, production build, precompress, first-load size |
+| `pnpm build`                | type check, production build, pre-rendered landing page, precompress, first-load size |
 | `pnpm typecheck`            | type check only                                            |
 | `pnpm test`                 | unit tests (`node --test`, the screen share arithmetic)    |
 | `pnpm lint` / `pnpm format` | Biome check / fix and format                               |
@@ -214,7 +214,8 @@ resolved from this project, `NODE_PATH` or `/opt/node-tools/node_modules`.
 as the unprivileged `nobody` user. `Caddyfile` holds the serving rules: built
 files under `/assets/` are cached for a year, the app shell is revalidated on
 every load so a release reaches people on their next visit, every app route
-gets the shell, and the security headers (a Content-Security-Policy that only
+gets the shell (an unknown address gets it with a 404), `/` with no session
+cookie gets the pre-rendered landing page, and the security headers (a Content-Security-Policy that only
 allows the app's own files plus the LiveKit host in `RTC_DOMAIN`) are set here.
 
 `pnpm build` ends with `scripts/precompress.mjs`: it writes Brotli, zstd and
@@ -222,6 +223,14 @@ gzip copies of every built file that compresses, which Caddy serves as they are
 (no compression work per request, and 15 to 20 percent smaller than on the
 fly), then prints what a first visit downloads against a 360 KB budget. Over
 budget is a warning, so a release is never blocked by it.
+
+Before that, `scripts/prerender.mjs` renders the landing page to plain HTML
+(`dist/landing.html`, with its own title, description, canonical address and
+schema.org data). Search engines and AI assistants that do not run JavaScript
+read it, and visitors see the page before the code arrives. The app shell
+(`index.html`) carries `noindex`, so only the landing page is in search.
+`public/robots.txt` and `public/sitemap.xml` are Caddy templates for the
+site's own address; add new public pages to the sitemap.
 
 TLS and the `/api` proxy belong to the reverse proxy in front of it. The whole
 setup for one server is in `teamspoken-api`: `docs/DEPLOYMENT.md`.

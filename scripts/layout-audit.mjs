@@ -436,6 +436,29 @@ async function main() {
         shot: phone ? undefined : '01-invite.png',
       })
       await screen('invite (signed in)', viewport, { who: alex, path: `/invite/${data.weekendCode}` })
+      // A Work channel's invite asks Alex, who has no work profile yet, for one above Join.
+      await screen('invite work (signed in)', viewport, {
+        who: alex,
+        path: `/invite/${data.atlasCode}`,
+        shot: phone ? 'invite-work-phone.png' : 'invite-work.png',
+        setup: async (page) => {
+          await page.locator('[data-work-field="firstName"]').fill('Alex')
+          await page.getByRole('button', { name: 'Join Atlas team' }).click()
+          await page.locator('[data-work-profile] [role=alert]').waitFor({ timeout: 5000 })
+          await settle(page, 300)
+        },
+      })
+      await screen('invite work (new user)', viewport, {
+        path: `/invite/${data.atlasCode}`,
+        setup: async (page) => {
+          await page.getByPlaceholder('Your nickname').fill('Robin')
+          await page.getByPlaceholder('Email').fill('robin.new@example.com')
+          await page.getByPlaceholder(/^Password/).fill('a strong password')
+          await page.getByRole('button', { name: 'Join', exact: true }).click()
+          await page.locator('[data-work-profile]').waitFor({ timeout: 5000 })
+          await settle(page, 300)
+        },
+      })
       await screen('invite (new user, problem)', viewport, {
         path: `/invite/${data.weekendCode}`,
         setup: async (page) => {
@@ -1881,6 +1904,63 @@ async function main() {
           await page.getByRole('button', { name: 'Next', exact: true }).click()
           await page.locator('[data-kind-picker]').waitFor({ timeout: 5000 })
           await page.locator('[data-kind="work"]').click()
+          await settle(page, 300)
+          return '[role=dialog]:not([aria-label="Channels and rooms"])'
+        },
+      })
+      // Alex has no work profile: a Work channel asks for it on a page of its own, once.
+      await screen('add channel work profile', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        shot: phone ? 'work-profile-phone.png' : 'work-profile.png',
+        setup: async (page) => {
+          if (phone) {
+            await page.getByRole('button', { name: /Channels and rooms/ }).click()
+            await settle(page, 400)
+          }
+          await page.getByRole('button', { name: 'Create or join a channel' }).click()
+          await settle(page)
+          await page.getByPlaceholder('Channel name').fill('Atlas team')
+          await page.getByRole('button', { name: 'Next', exact: true }).click()
+          await page.locator('[data-kind="work"]').click()
+          await page.getByRole('button', { name: 'Create channel' }).click()
+          await page.locator('[data-work-profile]').waitFor({ timeout: 5000 })
+          await page.locator('[data-work-field="firstName"]').fill('Alex')
+          await page.locator('[data-work-field="lastName"]').fill('Morgan')
+          await settle(page, 300)
+          return '[role=dialog]:not([aria-label="Channels and rooms"])'
+        },
+      })
+      // A Work channel: real names, and roles under them.
+      await screen('work channel members', viewport, {
+        who: maya,
+        path: roomPath(data.atlas, rooms.atlasRoom),
+        shot: phone ? undefined : 'work-members.png',
+        setup: async (page) => {
+          if (phone) return
+          const show = page.getByRole('button', { name: 'Show members' })
+          if (await show.count()) await show.first().click()
+          await page.locator('[data-panel=members] li', { hasText: 'Leo Martins' }).waitFor({ timeout: 5000 })
+          await settle(page, 300)
+        },
+      })
+      await screen('work profile card', viewport, {
+        who: maya,
+        path: roomPath(friday, rooms.gameNight),
+        setup: async (page) => {
+          if (phone) {
+            await page.getByRole('button', { name: /Channels and rooms/ }).click()
+            await settle(page, 400)
+          }
+          await page
+            .getByRole('button', { name: /profile (menu|and settings)/ })
+            .first()
+            .click()
+          const item = page.getByRole('menuitem', { name: 'Settings' })
+          if (await item.count()) await item.click()
+          await settle(page)
+          await page.getByRole('button', { name: 'Edit', exact: true }).click()
+          await page.locator('[data-work-profile]').waitFor({ timeout: 5000 })
           await settle(page, 300)
           return '[role=dialog]:not([aria-label="Channels and rooms"])'
         },

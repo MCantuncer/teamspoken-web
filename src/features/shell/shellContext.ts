@@ -5,6 +5,8 @@ export type Shell = {
   openSettings: () => void
   /** The keyboard shortcuts card, in place of Settings; closing it goes back to Settings. */
   openShortcuts: () => void
+  /** The work profile card, in place of Settings; closing it goes back to Settings. */
+  openWorkProfile: () => void
   openAddChannel: () => void
   /** The quick switcher (Ctrl+K / ⌘K): go to any room by name. */
   openSwitcher: () => void

@@ -8,6 +8,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { useMemo } from 'react'
+import { shownMember } from '@/features/work/workName'
 import { isUnauthorized } from './client'
 import { api, type ChannelPatch, type TimeOutMinutes } from './endpoints'
 import { byRoomOrder } from './roomOrder'
@@ -110,7 +111,7 @@ export function useRoomChannelIndex(channels: MyChannel[] | undefined) {
 export function useMembers(channelId: string | undefined) {
   return useQuery({
     queryKey: keys.members(channelId ?? ''),
-    queryFn: () => api.members(channelId ?? ''),
+    queryFn: async () => (await api.members(channelId ?? '')).map(shownMember),
     enabled: !!channelId,
     staleTime: 60_000,
   })
@@ -204,7 +205,8 @@ export function setVoice(
   )
 }
 
-export function upsertMember(client: QueryClient, channelId: string, member: Member) {
+export function upsertMember(client: QueryClient, channelId: string, sent: Member) {
+  const member = shownMember(sent)
   client.setQueryData<Member[]>(keys.members(channelId), (members) => {
     if (!members) return members
     const found = members.some((m) => m.id === member.id)
@@ -223,7 +225,10 @@ export function dropMember(client: QueryClient, channelId: string, userId: strin
 export function patchUser(client: QueryClient, userId: string, patch: Partial<User> & { online?: boolean }) {
   for (const [key] of client.getQueriesData<Member[]>({ queryKey: ['members'] })) {
     client.setQueryData<Member[]>(key, (members) =>
-      members?.map((m) => (m.id === userId ? { ...m, ...patch } : m)),
+      // A new nickname does not change the real name a Work channel shows.
+      members?.map((m) =>
+        m.id === userId ? { ...m, ...patch, ...(m.work ? { nickname: m.nickname } : {}) } : m,
+      ),
     )
   }
   client.setQueryData<User | null>(keys.me, (me) => (me && me.id === userId ? { ...me, ...patch } : me))

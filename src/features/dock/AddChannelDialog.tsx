@@ -17,6 +17,7 @@ import {
 import { GlassDialog } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { textAction } from '@/features/auth/CenteredCard'
+import { draftOf, readDraft, type WorkDraft, WorkProfileFields } from '@/features/work/WorkProfileFields'
 import type { DialogController } from '@/lib/dialog'
 import { ChannelKindPicker } from './ChannelKindPicker'
 
@@ -36,17 +37,25 @@ export function AddChannelDialog({ controller }: { controller: DialogController 
   const { create, accept } = useChannelMutations()
   const navigate = useNavigate()
   const client = useQueryClient()
-  const account = useMe().data?.account
+  const me = useMe().data
+  const account = me?.account
   const [name, setName] = useState('')
   const [invite, setInvite] = useState('')
   const [inviteError, setInviteError] = useState<string | null>(null)
   // Creating asks one more thing on its own page: what the channel is for.
   const [asking, setAsking] = useState(false)
   const [kind, setKind] = useState<ChannelKind>('friends')
+  // A Work channel needs a work profile first: asked on a page of its own, once.
+  const [profileFor, setProfileFor] = useState<null | { to: 'create' } | { to: 'join'; code: string }>(null)
+  const [draft, setDraft] = useState<WorkDraft>(() => draftOf(null))
+  const [missing, setMissing] = useState<'firstName' | 'lastName' | null>(null)
 
   const reset = () => {
     setAsking(false)
     setKind('friends')
+    setProfileFor(null)
+    setDraft(draftOf(me?.workProfile))
+    setMissing(null)
     setName('')
     setInvite('')
     setInviteError(null)
@@ -68,10 +77,23 @@ export function AddChannelDialog({ controller }: { controller: DialogController 
     if (name.trim()) setAsking(true)
   }
 
-  const createChannel = (event: FormEvent) => {
-    event.preventDefault()
+  const saveProfile = useMutation({
+    mutationFn: api.setWorkProfile,
+    onSuccess: (workProfile) =>
+      client.setQueryData(keys.me, (old: typeof me) => old && { ...old, workProfile }),
+  })
+
+  const askProfile = (then: NonNullable<typeof profileFor>) => {
+    setDraft(draftOf(me?.workProfile))
+    setMissing(null)
+    setProfileFor(then)
+  }
+
+  const createChannel = (event?: FormEvent) => {
+    event?.preventDefault()
     const trimmed = name.trim()
     if (!trimmed) return
+    if (kind === 'work' && !me?.workProfile) return askProfile({ to: 'create' })
     create.mutate(
       { name: trimmed, kind },
       {
@@ -80,12 +102,27 @@ export function AddChannelDialog({ controller }: { controller: DialogController 
           navigate(`/c/${channel.id}`)
         },
         onError: (error) => {
+          if (errorCode(error) === 'work_profile_required') return askProfile({ to: 'create' })
           if (errorCode(error) === 'email_unconfirmed') void client.invalidateQueries({ queryKey: keys.me })
           toast.error('Channel not created', { description: error.message })
         },
       },
     )
   }
+
+  const joinWith = (code: string) =>
+    accept.mutate(code, {
+      onSuccess: (channel) => {
+        controller.setOpen(false)
+        navigate(`/c/${channel.id}`)
+        toast.success(`You joined ${channel.name}`)
+      },
+      onError: (error) => {
+        if (errorCode(error) === 'work_profile_required') return askProfile({ to: 'join', code })
+        setProfileFor(null)
+        setInviteError('This invite doesn’t work. It may have expired or been used up.')
+      },
+    })
 
   const join = (event: FormEvent) => {
     event.preventDefault()
@@ -94,14 +131,52 @@ export function AddChannelDialog({ controller }: { controller: DialogController 
       setInviteError('Paste an invite link or its code.')
       return
     }
-    accept.mutate(code, {
-      onSuccess: (channel) => {
-        controller.setOpen(false)
-        navigate(`/c/${channel.id}`)
-        toast.success(`You joined ${channel.name}`)
-      },
-      onError: () => setInviteError('This invite doesn’t work. It may have expired or been used up.'),
+    joinWith(code)
+  }
+
+  const finishProfile = (event: FormEvent) => {
+    event.preventDefault()
+    const read = readDraft(draft)
+    setMissing(read.missing ?? null)
+    if (!read.profile || !profileFor) {
+      if (read.missing)
+        document.querySelector<HTMLInputElement>(`[data-work-field="${read.missing}"]`)?.focus()
+      return
+    }
+    saveProfile.mutate(read.profile, {
+      onSuccess: () => (profileFor.to === 'join' ? joinWith(profileFor.code) : createChannel()),
+      onError: (error) => toast.error('Work profile not saved', { description: error.message }),
     })
+  }
+
+  if (profileFor) {
+    const busy = saveProfile.isPending || create.isPending || accept.isPending
+    const joining = profileFor.to === 'join'
+    return (
+      <GlassDialog controller={controller} onOpenChange={(open) => open && reset()}>
+        <DialogContent className="w-[min(40rem,calc(100%-2rem))]">
+          <DialogTitle>Your work profile</DialogTitle>
+          <DialogDescription>
+            Work channels show your real name. You fill this in once, and every Work channel you join uses it.
+          </DialogDescription>
+          <form className="flex flex-col gap-4" noValidate onSubmit={finishProfile} data-work-profile>
+            <WorkProfileFields draft={draft} onChange={setDraft} nickname={me?.nickname} missing={missing} />
+            <DialogFooter>
+              <button
+                type="button"
+                onClick={() => setProfileFor(null)}
+                className={`${secondary} flex-1 bg-white/10 text-(--ts-text) hover:bg-white/15`}
+              >
+                Back
+              </button>
+              <button type="submit" disabled={busy} className={`${secondary} flex-1 ${mainAnswer}`}>
+                {joining ? 'Join channel' : 'Create channel'}
+              </button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </GlassDialog>
+    )
   }
 
   if (asking)

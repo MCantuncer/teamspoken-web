@@ -12,6 +12,7 @@ import {
   GlassToaster,
   GlassToastTitle,
 } from '@/components/liquid-glass/glass-toast'
+import { loadPrerenderedLanding } from '@/features/landing/prerendered'
 import { useApplyTheme, useTheme } from '@/features/theme/useTheme'
 import { relayOnly, setRelayOnly } from '@/features/voice/connectionPath'
 import { voice } from '@/features/voice/session'
@@ -74,24 +75,27 @@ function Theme() {
 const root = document.getElementById('root')
 if (!root) throw new Error('No #root element')
 
-createRoot(root).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <Theme />
-      <RouterProvider router={router} />
-      <GlassToaster side="top" align="center" aria-label="Notifications">
-        {/* The kit's parts in the app's type: 15 / 13 px at weight 500 / 400 (its own are 14 px
+// A pre-rendered landing page loads its own code before the first render, which then draws over it.
+void loadPrerenderedLanding(root).then(() =>
+  createRoot(root).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <Theme />
+        <RouterProvider router={router} />
+        <GlassToaster side="top" align="center" aria-label="Notifications">
+          {/* The kit's parts in the app's type: 15 / 13 px at weight 500 / 400 (its own are 14 px
             semibold), and a description that wraps anywhere, so a link never runs out of it. */}
-        {() => (
-          <GlassToast>
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <GlassToastTitle className="!text-[15px] !leading-5 !font-medium" />
-              <GlassToastDescription className="!text-[13px] !leading-5 text-(--ts-text-2) !opacity-100 [overflow-wrap:anywhere] empty:hidden" />
-            </div>
-            <GlassToastAction />
-          </GlassToast>
-        )}
-      </GlassToaster>
-    </QueryClientProvider>
-  </StrictMode>,
+          {() => (
+            <GlassToast>
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <GlassToastTitle className="!text-[15px] !leading-5 !font-medium" />
+                <GlassToastDescription className="!text-[13px] !leading-5 text-(--ts-text-2) !opacity-100 [overflow-wrap:anywhere] empty:hidden" />
+              </div>
+              <GlassToastAction />
+            </GlassToast>
+          )}
+        </GlassToaster>
+      </QueryClientProvider>
+    </StrictMode>,
+  ),
 )

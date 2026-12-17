@@ -19,6 +19,7 @@ import { RouteError } from './RouteError'
 
 // One pathless parent, so every screen breaks into the same error card (RouteError) and an old tab
 // after a release reloads instead.
+// A new top-level address also goes in the Caddyfile's @app list; any other gets a 404 status.
 export const router = createBrowserRouter([
   {
     errorElement: <RouteError />,

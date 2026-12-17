@@ -22,6 +22,7 @@ import type {
   Room,
   User,
   VoiceToken,
+  WorkProfile,
 } from './types'
 
 const code = (value: string) => encodeURIComponent(value)
@@ -55,8 +56,11 @@ export const wholeMessage = (message: Message): Message => ({
 export const api = {
   // Auth and invites
   checkInvite: (invite: string) => request<InviteCheck>('GET', `/invites/${code(invite)}`),
-  join: (invite: string, body: { nickname: string; email: string; password: string }) =>
-    request<{ user: User; channel: MyChannel }>('POST', '/auth/join', { code: invite, ...body }),
+  /** `workProfile` is required when the invite is for a Work channel. */
+  join: (
+    invite: string,
+    body: { nickname: string; email: string; password: string; workProfile?: WorkProfile },
+  ) => request<{ user: User; channel: MyChannel }>('POST', '/auth/join', { code: invite, ...body }),
   /** An account with no invite: it starts in no channel. */
   signUp: async (body: { nickname: string; email: string; password: string }) =>
     (await request<{ user: User }>('POST', '/auth/sign-up', body)).user,
@@ -75,9 +79,16 @@ export const api = {
 
   // Me
   me: async (): Promise<Me> => {
-    const { user, account } = await request<{ user: User; account: Account }>('GET', '/me')
-    return { ...user, account }
+    const { user, account, workProfile } = await request<{
+      user: User
+      account: Account
+      workProfile: WorkProfile | null
+    }>('GET', '/me')
+    return { ...user, account, workProfile }
   },
+  /** What Work channels show instead of my nickname; every Work channel I am in follows. */
+  setWorkProfile: async (profile: WorkProfile) =>
+    (await request<{ workProfile: WorkProfile }>('PUT', '/me/work-profile', profile)).workProfile,
   /** Adds or changes my email (`currentPassword` once I have a password) and mails a confirmation. */
   setEmail: async (body: { email: string; currentPassword?: string }) =>
     (await request<{ account: Account }>('PUT', '/me/email', body)).account,
