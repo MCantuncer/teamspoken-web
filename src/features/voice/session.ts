@@ -128,6 +128,10 @@ const loadLiveKit = () => {
   livekit ??= __DEMO_CALL__
     ? (import('@/dev/demoCall') as unknown as Promise<LiveKit>)
     : import('livekit-client')
+  // A failed fetch (an old tab after a release) is not kept: the next join asks again.
+  livekit.catch(() => {
+    livekit = null
+  })
   return livekit
 }
 
@@ -135,6 +139,9 @@ const loadLiveKit = () => {
 let inkModule: Promise<typeof import('./ink')> | null = null
 const loadInk = () => {
   inkModule ??= import('./ink')
+  inkModule.catch(() => {
+    inkModule = null
+  })
   return inkModule
 }
 

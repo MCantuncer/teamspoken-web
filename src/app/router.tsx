@@ -15,48 +15,58 @@ import { ChannelIndex, ChannelLayout, HomeRedirect, RoomRoute } from '@/features
 import { AppShell } from '@/features/shell/AppShell'
 import { ItemScreen } from '@/features/tasks/ItemScreen'
 import { TasksScreen } from '@/features/tasks/TasksScreen'
+import { RouteError } from './RouteError'
 
+// One pathless parent, so every screen breaks into the same error card (RouteError) and an old tab
+// after a release reloads instead.
 export const router = createBrowserRouter([
-  { path: '/invite/:code', element: <InvitePage /> },
-  { path: '/sign-in/:token', element: <SignInPage /> },
-  { path: '/login', element: <LoginPage /> },
-  { path: '/sign-up', element: <SignUpPage /> },
-  { path: '/forgot-password', element: <ForgotPasswordPage /> },
-  { path: '/reset-password/:token', element: <ResetPasswordPage /> },
-  { path: '/verify-email/:token', element: <VerifyEmailPage /> },
   {
-    path: '/',
-    element: (
-      <RequireAuth>
-        <AppShell />
-      </RequireAuth>
-    ),
+    errorElement: <RouteError />,
     children: [
-      { index: true, element: <HomeRedirect /> },
-      { path: 'admin', element: <AdminPage /> },
-      { path: 'day', element: <YourDay /> },
+      { path: '/invite/:code', element: <InvitePage /> },
+      { path: '/sign-in/:token', element: <SignInPage /> },
+      { path: '/login', element: <LoginPage /> },
+      { path: '/sign-up', element: <SignUpPage /> },
+      { path: '/forgot-password', element: <ForgotPasswordPage /> },
+      { path: '/reset-password/:token', element: <ResetPasswordPage /> },
+      { path: '/verify-email/:token', element: <VerifyEmailPage /> },
       {
-        path: 'c/:channelId',
-        element: <ChannelLayout />,
+        path: '/',
+        element: (
+          <RequireAuth>
+            <AppShell />
+          </RequireAuth>
+        ),
         children: [
-          { index: true, element: <ChannelIndex /> },
-          { path: 'r/:roomId', element: <RoomRoute /> },
+          { index: true, element: <HomeRedirect /> },
+          { path: 'admin', element: <AdminPage /> },
+          { path: 'day', element: <YourDay /> },
           {
-            path: 'calendar',
-            element: <ToolRoute tool="calendar" render={(channel) => <CalendarScreen channel={channel} />} />,
+            path: 'c/:channelId',
+            element: <ChannelLayout />,
+            children: [
+              { index: true, element: <ChannelIndex /> },
+              { path: 'r/:roomId', element: <RoomRoute /> },
+              {
+                path: 'calendar',
+                element: (
+                  <ToolRoute tool="calendar" render={(channel) => <CalendarScreen channel={channel} />} />
+                ),
+              },
+              {
+                path: 'tasks',
+                element: <ToolRoute tool="tasks" render={(channel) => <TasksScreen channel={channel} />} />,
+              },
+              {
+                path: 'tasks/:key',
+                element: <ToolRoute tool="tasks" render={(channel) => <ItemScreen channel={channel} />} />,
+              },
+              { path: '*', element: <Navigate to=".." replace /> },
+            ],
           },
-          {
-            path: 'tasks',
-            element: <ToolRoute tool="tasks" render={(channel) => <TasksScreen channel={channel} />} />,
-          },
-          {
-            path: 'tasks/:key',
-            element: <ToolRoute tool="tasks" render={(channel) => <ItemScreen channel={channel} />} />,
-          },
-          { path: '*', element: <Navigate to=".." replace /> },
         ],
       },
+      { path: '*', element: <Navigate to="/" replace /> },
     ],
   },
-  { path: '*', element: <Navigate to="/" replace /> },
 ])

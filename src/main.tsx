@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { RouterProvider } from 'react-router'
 import { isUnauthorized } from '@/api/client'
+import { watchForNewRelease } from '@/app/newRelease'
 import { router } from '@/app/router'
 import {
   GlassToast,
@@ -52,6 +53,8 @@ Object.assign(window, {
     },
   },
 })
+
+watchForNewRelease()
 
 const queryClient = new QueryClient({
   defaultOptions: {
