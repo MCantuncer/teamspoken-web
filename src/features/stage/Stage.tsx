@@ -3,6 +3,7 @@ import { useMe } from '@/api/queries'
 import type { MyChannel, Room } from '@/api/types'
 import { Face } from '@/components/Face'
 import { LiveDot } from '@/components/Panel'
+import { QuietBoundary } from '@/components/QuietBoundary'
 import { MeetingAbsent, MeetingGateWords, useMeetingGate } from '@/features/calendar/meetingRoom'
 import { ShowChat } from '@/features/shell/ChatToggle'
 import { useShortcut } from '@/features/shortcuts/useShortcuts'
@@ -270,16 +271,19 @@ export function StageInk({ stage }: { stage: StageModel }) {
   }, [on, set])
   if (!hero || !pen) return null
   return (
-    <Suspense fallback={null}>
-      <InkLayer
-        screen={hero.identity}
-        aspect={stage.aspect}
-        me={stage.me}
-        pen={pen.on}
-        colorOf={stage.colorOf}
-        nameOf={stage.personName}
-      />
-    </Suspense>
+    // Gone after a release (an old tab), the layer is left out and the call goes on (newRelease.ts).
+    <QuietBoundary>
+      <Suspense fallback={null}>
+        <InkLayer
+          screen={hero.identity}
+          aspect={stage.aspect}
+          me={stage.me}
+          pen={pen.on}
+          colorOf={stage.colorOf}
+          nameOf={stage.personName}
+        />
+      </Suspense>
+    </QuietBoundary>
   )
 }
 
