@@ -33,7 +33,20 @@ export type Account = {
 }
 
 /** The signed-in user; `account` is unknown (left out) right after a login, until `/me` is read again. */
-export type Me = User & { account?: Account }
+/**
+ * How a person appears in Work channels: their real name, and their role and time zone when
+ * they gave them. Friends channels never see it.
+ */
+export type WorkProfile = {
+  firstName: string
+  lastName: string
+  role: string | null
+  /** An IANA zone such as `Europe/Istanbul`. */
+  timeZone: string | null
+}
+
+/** `workProfile`: null until I fill it in (on my first Work join). */
+export type Me = User & { account?: Account; workProfile?: WorkProfile | null }
 
 export type Channel = {
   id: string
@@ -76,6 +89,8 @@ export type Member = User & {
   online: boolean
   voiceMuted: boolean
   timedOutUntil: string | null
+  /** In a Work channel only, once they filled it in. */
+  work?: WorkProfile
 }
 
 /** An account as the Admin page lists it. */
@@ -220,7 +235,10 @@ export type Features = { files: boolean; maxBytes: { image: number; audio: numbe
 export type MessagePage = { messages: Message[]; hasMore: boolean }
 
 export type InviteCheck =
-  | { valid: true; channel: Pick<Channel, 'name' | 'initials' | 'color' | 'iconUrl'> & { id?: string } }
+  | {
+      valid: true
+      channel: Pick<Channel, 'name' | 'initials' | 'color' | 'iconUrl'> & { id?: string; kind?: ChannelKind }
+    }
   | { valid: false; channel: null }
 
 export type Invite = {

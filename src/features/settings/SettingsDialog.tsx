@@ -4,6 +4,7 @@ import { keys, useMe } from '@/api/queries'
 import { DialogContent, DialogDescription, DialogFooter, DialogMain, DialogTitle } from '@/components/Dialog'
 import { GlassDialog } from '@/components/liquid-glass/glass-dialog'
 import { voice } from '@/features/voice/session'
+import { WorkProfileSetting } from '@/features/work/WorkProfileSetting'
 import type { DialogController } from '@/lib/dialog'
 import { AccountSettings } from './AccountSettings'
 import { AlertsSetting } from './AlertsSetting'
@@ -32,11 +33,12 @@ export function SettingsDialog({ controller }: Props) {
       <DialogContent className="w-[min(30rem,calc(100%-2rem))] text-[13px]">
         <DialogTitle>Settings</DialogTitle>
         <DialogDescription>
-          Saved on this device, except your photo, nickname, email and password.
+          Saved on this device, except your photo, nickname, work profile, email and password.
         </DialogDescription>
         <div className="-mx-3 flex min-h-0 flex-col gap-6 overflow-x-hidden overflow-y-auto px-3 pb-1">
           <ProfilePhoto />
           <NicknameField />
+          <WorkProfileSetting />
           <AccountSettings />
           <ThemeSetting />
           <PushToTalkSetting />
