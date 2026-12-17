@@ -43,10 +43,20 @@ export type WorkProfile = {
   role: string | null
   /** An IANA zone such as `Europe/Istanbul`. */
   timeZone: string | null
+  /** Confirmed: the sign-in email, or another one whose code was typed back. */
+  email: string | null
 }
 
+/** What the person fills in; the email is set on its own, through a code. */
+export type WorkProfileInput = Omit<WorkProfile, 'email'>
+
 /** `workProfile`: null until I fill it in (on my first Work join). */
-export type Me = User & { account?: Account; workProfile?: WorkProfile | null }
+export type Me = User & {
+  account?: Account
+  workProfile?: WorkProfile | null
+  /** A work email whose code is still waiting to be typed back. */
+  workEmailPending?: string | null
+}
 
 export type Channel = {
   id: string

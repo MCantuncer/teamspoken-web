@@ -1,11 +1,12 @@
 import { UserGroupIcon } from '@hugeicons/core-free-icons'
 import { useChannel, useMe, useMembers, useRooms } from '@/api/queries'
-import type { Member } from '@/api/types'
+import type { Member, MyChannel, Room } from '@/api/types'
 import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
 import { ContextMenu, type MenuAction, MoreMenu } from '@/components/Menu'
 import { Panel } from '@/components/Panel'
 import { HideChat } from '@/features/shell/ChatToggle'
+import { MemberCard } from './MemberCard'
 import { useMembersOpen } from './membersOpen'
 import { byRole, NameWithRole, StatusDot } from './roles'
 import { useMemberActions } from './useMemberActions'
@@ -62,11 +63,24 @@ export function MembersPanel({
   )
 }
 
+/** A Work channel's sections: one per role people gave, by name, and the rest under "Other". */
+export function byWorkRole(members: Member[]): { title: string; members: Member[] }[] {
+  const groups = new Map<string, Member[]>()
+  for (const member of members) {
+    const role = member.work?.role?.trim() || ''
+    groups.set(role, [...(groups.get(role) ?? []), member])
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => (!a ? 1 : !b ? -1 : a.localeCompare(b)))
+    .map(([role, list]) => ({ title: role || 'Other', members: list }))
+}
+
 /**
- * Everyone in the channel, online first, as Discord does: there is no need to join a call to see
- * who is around. Someone in one of the channel's calls is online too, whatever their tab says.
- * Highest role first within each, then by name. Offline people are dimmed. Managers and up find
- * what they may do to someone in the "…" beside their name.
+ * Everyone in the channel. A Friends channel lists them online first, as Discord does: there is
+ * no need to join a call to see who is around. A Work channel groups them by the role they work
+ * in, online first in each, and dims who is offline. Someone in one of the channel's calls is
+ * online too, whatever their tab says. Highest channel role first, then by name. A press on a
+ * person opens their card; managers and up find what they may do in the "…" beside their name.
  */
 export function MemberList({ channelId }: { channelId: string }) {
   const { data: members = [], isPending } = useMembers(channelId)
@@ -78,39 +92,45 @@ export function MemberList({ channelId }: { channelId: string }) {
   const sorted = [...members].sort((a, b) => byRole(a.role, b.role) || a.nickname.localeCompare(b.nickname))
   const online = sorted.filter(isOnline)
   const offline = sorted.filter((member) => !isOnline(member))
+  const sections =
+    channel?.kind === 'work'
+      ? byWorkRole([...online, ...offline])
+      : [
+          { title: 'Online', members: online },
+          { title: 'Offline', members: offline },
+        ]
+  const common = { meId, isOnline, channel, rooms }
   return (
     <div
       aria-busy={isPending}
       className="-mx-3 mt-2 min-h-0 flex-1 overflow-y-auto px-3 [scrollbar-width:thin]"
     >
       {channel ? (
-        <Moderated channel={channel} meId={meId} online={online} offline={offline} />
+        <Moderated sections={sections} {...common} channel={channel} />
       ) : (
-        <>
-          <Section title="Online" members={online} meId={meId} />
-          <Section title="Offline" members={offline} meId={meId} />
-        </>
+        sections.map((section) => <Section key={section.title} {...section} {...common} />)
       )}
     </div>
   )
 }
 
-function Moderated({
-  channel,
-  meId,
-  online,
-  offline,
-}: {
-  channel: NonNullable<ReturnType<typeof useChannel>>
+type Common = {
   meId: string | undefined
-  online: Member[]
-  offline: Member[]
-}) {
-  const { actionsFor, dialogs } = useMemberActions(channel, meId)
+  isOnline: (member: Member) => boolean
+  channel: MyChannel | undefined
+  rooms: Room[]
+}
+
+function Moderated({
+  sections,
+  ...common
+}: Common & { channel: MyChannel; sections: { title: string; members: Member[] }[] }) {
+  const { actionsFor, dialogs } = useMemberActions(common.channel, common.meId)
   return (
     <>
-      <Section title="Online" members={online} meId={meId} actionsFor={actionsFor} />
-      <Section title="Offline" members={offline} meId={meId} actionsFor={actionsFor} />
+      {sections.map((section) => (
+        <Section key={section.title} {...section} {...common} actionsFor={actionsFor} />
+      ))}
       {dialogs}
     </>
   )
@@ -120,30 +140,28 @@ function Section({
   title,
   members,
   meId,
+  isOnline,
+  channel,
+  rooms,
   actionsFor = () => [],
-}: {
+}: Common & {
   title: string
   members: Member[]
-  meId: string | undefined
   actionsFor?: (member: Member) => (MenuAction | null)[]
 }) {
   if (!members.length) return null
-  const headingId = `members-${title.toLowerCase()}`
-  const online = title === 'Online'
+  const headingId = `members-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
   return (
     <section aria-labelledby={headingId} className="mb-4 last:mb-0">
       <h3 id={headingId} className="flex h-8 items-center text-[13px] text-(--ts-text-3)">
-        {title}
+        <span className="truncate">{title}</span>
         <span className="ml-2 tabular-nums">{members.length}</span>
       </h3>
       <ul>
-        {members.map((member) => (
-          <li key={member.id}>
-            {/* A right-click on someone offers what their "…" does. */}
-            <ContextMenu
-              actions={actionsFor(member)}
-              className={`group flex items-center gap-3 ${member.work?.role ? 'h-12' : 'h-10'}`}
-            >
+        {members.map((member) => {
+          const online = isOnline(member)
+          const who = (
+            <>
               <span className={`relative shrink-0 ${online ? '' : 'opacity-50'}`}>
                 <Face userId={member.id} name={member.nickname} size={28} />
                 <StatusDot online={online} />
@@ -163,14 +181,31 @@ function Section({
                   </span>
                 )}
               </span>
-              <MoreMenu
-                label={`Options for ${member.nickname}`}
+            </>
+          )
+          return (
+            <li key={member.id}>
+              {/* A right-click on someone offers what their "…" does. */}
+              <ContextMenu
                 actions={actionsFor(member)}
-                className="-mr-3 ml-auto opacity-0 group-hover:opacity-100 group-data-[open]:opacity-100 focus-visible:opacity-100 data-[popup-open]:opacity-100 [@media(hover:none)]:opacity-100"
-              />
-            </ContextMenu>
-          </li>
-        ))}
+                className={`group flex items-center gap-3 ${member.work?.role ? 'h-12' : 'h-10'}`}
+              >
+                {channel ? (
+                  <MemberCard member={member} channel={channel} rooms={rooms} isMe={member.id === meId}>
+                    {who}
+                  </MemberCard>
+                ) : (
+                  who
+                )}
+                <MoreMenu
+                  label={`Options for ${member.nickname}`}
+                  actions={actionsFor(member)}
+                  className="-mr-3 ml-auto opacity-0 group-hover:opacity-100 group-data-[open]:opacity-100 focus-visible:opacity-100 data-[popup-open]:opacity-100 [@media(hover:none)]:opacity-100"
+                />
+              </ContextMenu>
+            </li>
+          )
+        })}
       </ul>
     </section>
   )

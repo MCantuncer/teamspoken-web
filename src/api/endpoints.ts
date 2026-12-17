@@ -23,6 +23,7 @@ import type {
   User,
   VoiceToken,
   WorkProfile,
+  WorkProfileInput,
 } from './types'
 
 const code = (value: string) => encodeURIComponent(value)
@@ -59,7 +60,7 @@ export const api = {
   /** `workProfile` is required when the invite is for a Work channel. */
   join: (
     invite: string,
-    body: { nickname: string; email: string; password: string; workProfile?: WorkProfile },
+    body: { nickname: string; email: string; password: string; workProfile?: WorkProfileInput },
   ) => request<{ user: User; channel: MyChannel }>('POST', '/auth/join', { code: invite, ...body }),
   /** An account with no invite: it starts in no channel. */
   signUp: async (body: { nickname: string; email: string; password: string }) =>
@@ -79,16 +80,29 @@ export const api = {
 
   // Me
   me: async (): Promise<Me> => {
-    const { user, account, workProfile } = await request<{
+    const { user, account, workProfile, workEmailPending } = await request<{
       user: User
       account: Account
       workProfile: WorkProfile | null
+      workEmailPending: string | null
     }>('GET', '/me')
-    return { ...user, account, workProfile }
+    return { ...user, account, workProfile, workEmailPending }
   },
   /** What Work channels show instead of my nickname; every Work channel I am in follows. */
-  setWorkProfile: async (profile: WorkProfile) =>
+  setWorkProfile: async (profile: WorkProfileInput) =>
     (await request<{ workProfile: WorkProfile }>('PUT', '/me/work-profile', profile)).workProfile,
+  /**
+   * My work email: the confirmed sign-in email is kept at once; another address gets a code first
+   * (`pending`). `sent: false`: a code went there under a minute ago.
+   */
+  setWorkEmail: (email: string) =>
+    request<{ workProfile: WorkProfile; pending: string | null; sent: boolean }>('PUT', '/me/work-email', {
+      email,
+    }),
+  confirmWorkEmail: async (code: string) =>
+    (await request<{ workProfile: WorkProfile }>('POST', '/me/work-email/confirm', { code })).workProfile,
+  removeWorkEmail: async () =>
+    (await request<{ workProfile: WorkProfile }>('DELETE', '/me/work-email')).workProfile,
   /** Adds or changes my email (`currentPassword` once I have a password) and mails a confirmation. */
   setEmail: async (body: { email: string; currentPassword?: string }) =>
     (await request<{ account: Account }>('PUT', '/me/email', body)).account,

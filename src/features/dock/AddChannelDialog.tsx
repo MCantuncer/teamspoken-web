@@ -17,7 +17,10 @@ import {
 import { GlassDialog } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { textAction } from '@/features/auth/CenteredCard'
-import { draftOf, readDraft, type WorkDraft, WorkProfileFields } from '@/features/work/WorkProfileFields'
+import { useWorkProfileFlow } from '@/features/work/useWorkProfileFlow'
+import { WorkEmailCode } from '@/features/work/WorkEmailCode'
+import { WorkProfileFields } from '@/features/work/WorkProfileFields'
+import { submitButton } from '@/features/work/WorkProfileSetting'
 import type { DialogController } from '@/lib/dialog'
 import { ChannelKindPicker } from './ChannelKindPicker'
 
@@ -47,15 +50,17 @@ export function AddChannelDialog({ controller }: { controller: DialogController 
   const [kind, setKind] = useState<ChannelKind>('friends')
   // A Work channel needs a work profile first: asked on a page of its own, once.
   const [profileFor, setProfileFor] = useState<null | { to: 'create' } | { to: 'join'; code: string }>(null)
-  const [draft, setDraft] = useState<WorkDraft>(() => draftOf(null))
-  const [missing, setMissing] = useState<'firstName' | 'lastName' | null>(null)
+  // Runs after the profile (and its email's code) are through; the action is defined below.
+  const flow = useWorkProfileFlow({
+    me,
+    done: () => (profileFor?.to === 'join' ? joinWith(profileFor.code) : createChannel(undefined, true)),
+  })
 
   const reset = () => {
     setAsking(false)
     setKind('friends')
     setProfileFor(null)
-    setDraft(draftOf(me?.workProfile))
-    setMissing(null)
+    flow.reset()
     setName('')
     setInvite('')
     setInviteError(null)
@@ -77,23 +82,17 @@ export function AddChannelDialog({ controller }: { controller: DialogController 
     if (name.trim()) setAsking(true)
   }
 
-  const saveProfile = useMutation({
-    mutationFn: api.setWorkProfile,
-    onSuccess: (workProfile) =>
-      client.setQueryData(keys.me, (old: typeof me) => old && { ...old, workProfile }),
-  })
-
   const askProfile = (then: NonNullable<typeof profileFor>) => {
-    setDraft(draftOf(me?.workProfile))
-    setMissing(null)
+    flow.reset()
     setProfileFor(then)
   }
 
-  const createChannel = (event?: FormEvent) => {
+  /** `profiled`: the work profile was just saved (this render's `me` does not have it yet). */
+  const createChannel = (event?: FormEvent, profiled = false) => {
     event?.preventDefault()
     const trimmed = name.trim()
     if (!trimmed) return
-    if (kind === 'work' && !me?.workProfile) return askProfile({ to: 'create' })
+    if (kind === 'work' && !me?.workProfile && !profiled) return askProfile({ to: 'create' })
     create.mutate(
       { name: trimmed, kind },
       {
@@ -134,46 +133,65 @@ export function AddChannelDialog({ controller }: { controller: DialogController 
     joinWith(code)
   }
 
-  const finishProfile = (event: FormEvent) => {
-    event.preventDefault()
-    const read = readDraft(draft)
-    setMissing(read.missing ?? null)
-    if (!read.profile || !profileFor) {
-      if (read.missing)
-        document.querySelector<HTMLInputElement>(`[data-work-field="${read.missing}"]`)?.focus()
-      return
-    }
-    saveProfile.mutate(read.profile, {
-      onSuccess: () => (profileFor.to === 'join' ? joinWith(profileFor.code) : createChannel()),
-      onError: (error) => toast.error('Work profile not saved', { description: error.message }),
-    })
-  }
-
   if (profileFor) {
-    const busy = saveProfile.isPending || create.isPending || accept.isPending
-    const joining = profileFor.to === 'join'
+    const busy = flow.busy || create.isPending || accept.isPending
+    const action = profileFor.to === 'join' ? 'Join channel' : 'Create channel'
+    const submit = (event: FormEvent) => {
+      event.preventDefault()
+      void flow.submit()
+    }
     return (
       <GlassDialog controller={controller} onOpenChange={(open) => open && reset()}>
         <DialogContent className="w-[min(40rem,calc(100%-2rem))]">
-          <DialogTitle>Your work profile</DialogTitle>
-          <DialogDescription>
-            Work channels show your real name. You fill this in once, and every Work channel you join uses it.
-          </DialogDescription>
-          <form className="flex flex-col gap-4" noValidate onSubmit={finishProfile} data-work-profile>
-            <WorkProfileFields draft={draft} onChange={setDraft} nickname={me?.nickname} missing={missing} />
-            <DialogFooter>
-              <button
-                type="button"
-                onClick={() => setProfileFor(null)}
-                className={`${secondary} flex-1 bg-white/10 text-(--ts-text) hover:bg-white/15`}
-              >
-                Back
-              </button>
-              <button type="submit" disabled={busy} className={`${secondary} flex-1 ${mainAnswer}`}>
-                {joining ? 'Join channel' : 'Create channel'}
-              </button>
-            </DialogFooter>
-          </form>
+          <DialogTitle>{flow.pending ? 'Confirm your work email' : 'Your work profile'}</DialogTitle>
+          {!flow.pending && (
+            <DialogDescription>
+              Work channels show your real name. You fill this in once, and every Work channel you join uses
+              it.
+            </DialogDescription>
+          )}
+          {flow.pending ? (
+            <WorkEmailCode
+              email={flow.pending}
+              formId="work-code-add"
+              problem={flow.problem}
+              onConfirm={(code) => void flow.confirm(code)}
+              onResend={() => flow.resend()}
+              onLater={flow.later}
+            />
+          ) : (
+            <form id="work-profile-add" noValidate onSubmit={submit} data-work-profile>
+              <WorkProfileFields
+                draft={flow.draft}
+                onChange={flow.setDraft}
+                nickname={me?.nickname}
+                missing={flow.missing}
+                signInEmail={flow.signInEmail}
+              />
+              {flow.problem && (
+                <p role="alert" className="mt-3 text-[13px] leading-5 text-(--ts-text-2)">
+                  {flow.problem}
+                </p>
+              )}
+            </form>
+          )}
+          <DialogFooter>
+            <button
+              type="button"
+              onClick={() => setProfileFor(null)}
+              className={`${secondary} flex-1 bg-white/10 text-(--ts-text) hover:bg-white/15`}
+            >
+              Back
+            </button>
+            <button
+              type="submit"
+              form={flow.pending ? 'work-code-add' : 'work-profile-add'}
+              disabled={busy}
+              className={`${submitButton} ${mainAnswer}`}
+            >
+              {flow.pending ? 'Confirm' : action}
+            </button>
+          </DialogFooter>
         </DialogContent>
       </GlassDialog>
     )

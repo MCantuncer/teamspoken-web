@@ -1944,6 +1944,69 @@ async function main() {
           await settle(page, 300)
         },
       })
+      // Cards: a Work channel's shows role, work email and local time; a Friends one never does.
+      await screen('work member card', viewport, {
+        who: maya,
+        path: roomPath(data.atlas, rooms.atlasRoom),
+        shot: phone ? undefined : 'work-member-card.png',
+        setup: async (page) => {
+          if (phone) return
+          const show = page.getByRole('button', { name: 'Show members' })
+          if (await show.count()) await show.first().click()
+          await page.getByRole('button', { name: 'Leo Martins’s card' }).click()
+          await page.locator('[data-member-card=work]').waitFor({ timeout: 5000 })
+          await settle(page, 300)
+          return '[data-member-card]'
+        },
+      })
+      await screen('friends member card', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.news),
+        shot: phone ? undefined : 'friends-member-card.png',
+        setup: async (page) => {
+          if (phone) return
+          const show = page.getByRole('button', { name: 'Show members' })
+          if (await show.count()) await show.first().click()
+          await page.getByRole('button', { name: 'Maya’s card' }).click()
+          await page.locator('[data-member-card=friends]').waitFor({ timeout: 5000 })
+          await settle(page, 300)
+          return '[data-member-card]'
+        },
+      })
+      // Another address for work: a code goes to it, and the step asks for it.
+      await screen('work email code', viewport, {
+        who: alex,
+        path: roomPath(friday, rooms.gameNight),
+        shot: phone ? undefined : 'work-email-code.png',
+        setup: async (page) => {
+          if (phone) {
+            await page.getByRole('button', { name: /Channels and rooms/ }).click()
+            await settle(page, 400)
+          }
+          await page.getByRole('button', { name: 'Create or join a channel' }).click()
+          await settle(page)
+          await page.getByPlaceholder('Channel name').fill('Morgan studio')
+          await page.getByRole('button', { name: 'Next', exact: true }).click()
+          await page.locator('[data-kind="work"]').click()
+          await page.getByRole('button', { name: 'Create channel' }).click()
+          await page.locator('[data-work-profile]').waitFor({ timeout: 5000 })
+          await page.locator('[data-work-field="firstName"]').fill('Alex')
+          await page.locator('[data-work-field="lastName"]').fill('Morgan')
+          await page.locator('[data-work-field="email"]').fill('alex@morgan.studio')
+          // Answered here, so Alex keeps no profile and the next size asks again.
+          const profile = { firstName: 'Alex', lastName: 'Morgan', role: null, timeZone: null, email: null }
+          await page.route('**/api/me/work-profile', (route) =>
+            route.fulfill({ json: { workProfile: profile } }),
+          )
+          await page.route('**/api/me/work-email', (route) =>
+            route.fulfill({ json: { workProfile: profile, pending: 'alex@morgan.studio', sent: true } }),
+          )
+          await page.getByRole('button', { name: 'Create channel' }).click()
+          await page.locator('[data-work-code]').waitFor({ timeout: 5000 })
+          await settle(page, 300)
+          return '[role=dialog]:not([aria-label="Channels and rooms"])'
+        },
+      })
       await screen('work profile card', viewport, {
         who: maya,
         path: roomPath(friday, rooms.gameNight),
