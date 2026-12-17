@@ -29,6 +29,7 @@ import { useDayOccasion, useTheme } from '@/features/theme/useTheme'
 import { voice } from '@/features/voice/session'
 import { usePushToTalk } from '@/features/voice/usePushToTalk'
 import { useVoiceNotices } from '@/features/voice/useVoiceNotices'
+import { WorkProfileDialog } from '@/features/work/WorkProfileSetting'
 import { useIsPhone } from '@/lib/media'
 import { useVisibleViewport } from '@/lib/visibleViewport'
 import { useWash } from '@/lib/wash'
@@ -52,6 +53,7 @@ export function AppShell() {
   const [addChannel] = useState(() => createDialogController())
   const [switcher] = useState(() => createDialogController())
   const [shortcuts] = useState(() => createDialogController())
+  const [workProfile] = useState(() => createDialogController())
   const [navOpen, setNavOpen] = useState(false)
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
   useVisibleViewport(root)
@@ -99,6 +101,10 @@ export function AppShell() {
         settings.close()
         void shortcuts.open()
       },
+      openWorkProfile: () => {
+        settings.close()
+        void workProfile.open()
+      },
       openAddChannel: () => void addChannel.open(),
       openNavigation: () => setNavOpen(true),
       openSwitcher: () => {
@@ -106,7 +112,7 @@ export function AppShell() {
         void switcher.open()
       },
     }),
-    [settings, addChannel, switcher, shortcuts],
+    [settings, addChannel, switcher, shortcuts, workProfile],
   )
 
   useAccountReminder(me?.account, shell.openSettings)
@@ -167,6 +173,7 @@ export function AppShell() {
       )}
       <SettingsDialog controller={settings} />
       <ShortcutsDialog controller={shortcuts} onClose={shell.openSettings} />
+      <WorkProfileDialog controller={workProfile} onClose={shell.openSettings} />
       <QuickSwitcher controller={switcher} />
       <AddChannelDialog controller={addChannel} />
       <ChatWindowHost />

@@ -242,6 +242,37 @@ export async function seed({ api, ownerInviteCode, webhook, emailToken }) {
   if ((await alex.get('/features')).files) await bart.photo('photo-cat.webp')
   await leo.post(`/channels/${weekend}/members/${bart.user.id}/report`, { reason: 'spam' })
 
+  // Atlas team: Maya's Work channel. Work channels show real names and roles: Maya, Leo and Sam
+  // gave their work profiles; Alex has none yet, so the Work join asks for it.
+  await maya.put('/me/work-profile', {
+    firstName: 'Maya',
+    lastName: 'Collins',
+    role: 'Product designer',
+    timeZone: 'Europe/Istanbul',
+  })
+  await leo.put('/me/work-profile', {
+    firstName: 'Leo',
+    lastName: 'Martins',
+    role: 'Engineer',
+    timeZone: 'Europe/Lisbon',
+  })
+  await sam.put('/me/work-profile', { firstName: 'Sam', lastName: 'Reyes', timeZone: 'America/New_York' })
+  const atlas = (await maya.post('/channels', { name: 'Atlas team', kind: 'work' })).channel.id
+  const atlasRoom = (await maya.post(`/channels/${atlas}/rooms`, { name: 'general', voiceEnabled: false }))
+    .room
+  const atlasCode = await invite(maya, atlas, 20)
+  await leo.post(`/invites/${atlasCode}/accept`)
+  await sam.post(`/invites/${atlasCode}/accept`)
+  await leo.post(`/rooms/${atlasRoom.id}/messages`, {
+    body: 'Release 2.4 is on staging. Shout if anything looks off.',
+  })
+  await maya.post(`/rooms/${atlasRoom.id}/messages`, {
+    body: 'Looks good from here. The invite card is much sharper.',
+  })
+  await sam.post(`/rooms/${atlasRoom.id}/messages`, {
+    body: 'Same. I will do the phone pass in the morning.',
+  })
+
   const longBodies = [
     'https://example.com/a/very/long/link/without/any/spaces/at/all/that/keeps/going/and/going/0123456789abcdef0123456789abcdef',
     'Plan for Saturday:\n1. Warm-up at 7\n2. Bracket at 8\n3. Finals around 10\n\nBring snacks.',
@@ -347,7 +378,9 @@ export async function seed({ api, ownerInviteCode, webhook, emailToken }) {
     fridayCode,
     weekend,
     weekendCode,
+    atlas,
+    atlasCode,
     bookClub,
-    rooms: { lounge, gameNight, study, movies, news, history, longRoom },
+    rooms: { lounge, gameNight, study, movies, news, history, longRoom, atlasRoom },
   }
 }

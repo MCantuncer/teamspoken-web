@@ -53,11 +53,16 @@ function myId(client: QueryClient) {
 export function applyEvent(client: QueryClient, event: WsEvent, handlers: RealtimeHandlers) {
   switch (event.type) {
     case 'channel.created':
-    case 'channel.updated':
+    case 'channel.updated': {
+      const before = client.getQueryData<MyChannel[]>(keys.channels)?.find((c) => c.id === event.data.id)
       upsertChannel(client, event.data)
+      // Work and Friends channels show people under different names.
+      if (before && before.kind !== event.data.kind)
+        void client.invalidateQueries({ queryKey: keys.members(event.data.id) })
       // Calendar may have been switched on or off there.
       void client.invalidateQueries({ queryKey: ['my-meetings'] })
       break
+    }
     case 'channel.deleted':
       // The handler still reads the channel's name from the cache.
       handlers.onChannelGone(event.data.id, 'deleted')

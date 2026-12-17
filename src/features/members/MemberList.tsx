@@ -140,18 +140,29 @@ function Section({
         {members.map((member) => (
           <li key={member.id}>
             {/* A right-click on someone offers what their "…" does. */}
-            <ContextMenu actions={actionsFor(member)} className="group flex h-10 items-center gap-3">
+            <ContextMenu
+              actions={actionsFor(member)}
+              className={`group flex items-center gap-3 ${member.work?.role ? 'h-12' : 'h-10'}`}
+            >
               <span className={`relative shrink-0 ${online ? '' : 'opacity-50'}`}>
                 <Face userId={member.id} name={member.nickname} size={28} />
                 <StatusDot online={online} />
               </span>
-              <NameWithRole
-                name={member.nickname}
-                role={member.role}
-                className={`text-[15px] leading-5 text-(--ts-text) ${online ? '' : 'opacity-50'}`}
-              >
-                {member.id === meId && <span className="text-(--ts-text-3)"> (you)</span>}
-              </NameWithRole>
+              <span className={`flex min-w-0 flex-col ${online ? '' : 'opacity-50'}`}>
+                <NameWithRole
+                  name={member.nickname}
+                  role={member.role}
+                  className="text-[15px] leading-5 text-(--ts-text)"
+                >
+                  {member.id === meId && <span className="text-(--ts-text-3)"> (you)</span>}
+                </NameWithRole>
+                {/* A Work channel's member: their role at work, under their real name. */}
+                {member.work?.role && (
+                  <span className="truncate text-[12px] leading-4 text-(--ts-text-3)">
+                    {member.work.role}
+                  </span>
+                )}
+              </span>
               <MoreMenu
                 label={`Options for ${member.nickname}`}
                 actions={actionsFor(member)}
