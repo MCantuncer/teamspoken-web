@@ -9,9 +9,13 @@
     <!--
       What WhatsApp, iMessage, Telegram, Slack and the like show for a shared link. The page is a
       Caddy template, so the web server fills in this site's address; invite links get their own
-      tags from the API, which swaps this block for them.
+      tags from the API, which swaps this block for them, and the landing page gets its own from
+      scripts/prerender.mjs.
     -->
     <!-- share -->
+    <!-- The app's own pages (login, rooms) stay out of search; speik.app/ itself is the landing
+         page, which scripts/prerender.mjs gives its own tags. -->
+    <meta name="robots" content="noindex" />
     <meta name="description" content="Clear voice, chat and sharp screen share. Free, in your browser." />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Speik" />

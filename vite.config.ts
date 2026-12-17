@@ -56,6 +56,8 @@ export default defineConfig(({ mode }) => ({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   build: {
+    // Read by scripts/prerender.mjs to find the landing page's chunk and sheet, then deleted.
+    manifest: true,
     // The glass engine (WebGL shaders) and UI SDK are most of the first load; livekit-client
     // and the call UI load on the first join. Split stable vendors out so app updates stay small.
     chunkSizeWarningLimit: 700,

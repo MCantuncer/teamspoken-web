@@ -2,6 +2,7 @@ import { lazy, type ReactNode, Suspense } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { useMe } from '@/api/queries'
 import { GlassButton } from '@/components/liquid-glass'
+import { prerenderedLanding } from '@/features/landing/prerendered'
 import { CenteredCard, primaryButton } from './CenteredCard'
 
 /** speik.app for people who are not logged in: its own chunk, so the app's first visit is unchanged. */
@@ -12,7 +13,10 @@ const LandingPage = lazy(() =>
 export function RequireAuth({ children }: { children: ReactNode }) {
   const me = useMe()
   const location = useLocation()
+  // Sent as HTML by the server (logged out, at /): the same page stays up while we ask.
+  const Prerendered = location.pathname === '/' ? prerenderedLanding() : null
   if (me.isPending) {
+    if (Prerendered) return <Prerendered />
     return (
       <div className="ts grid place-items-center text-[13px] text-(--ts-text-3)" role="status">
         Loading…
@@ -30,6 +34,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   }
   if (!me.data) {
     // The address itself shows what Speik is; logged in, the same address is the app.
+    if (Prerendered) return <Prerendered />
     if (location.pathname === '/') {
       return (
         <Suspense fallback={null}>

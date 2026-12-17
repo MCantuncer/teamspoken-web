@@ -44,13 +44,51 @@
 		}
 	}
 
-	# Everything else is the app shell, whatever the route. Always revalidate it,
-	# so a release reaches people on their next load. As a template, so its link
-	# preview tags carry this site's own address ({{.Host}} in index.html).
+	# speik.app/ for a visitor with no session cookie (first visits, search engines, AI assistants):
+	# the landing page as real HTML, written by scripts/prerender.mjs. Logged in, the same address
+	# is the app, so the answer depends on the cookie. A template, for its own address.
+	@landing {
+		path /
+		not header Cookie *ts_session=*
+	}
+	handle @landing {
+		header Cache-Control "no-cache"
+		header Vary Cookie
+		rewrite * /landing.html
+		templates
+		file_server
+	}
+
+	# The app's own addresses (src/app/router.tsx): the app shell, which keeps itself out of search.
+	# Always revalidate it, so a release reaches people on their next load. As a template, so its
+	# link preview tags carry this site's own address ({{.Host}} in index.html).
+	@app path / /login /sign-up /forgot-password /admin /day /invite/* /sign-in/* /reset-password/* /verify-email/* /c/*
+	handle @app {
+		header Cache-Control "no-cache"
+		header / Vary Cookie
+		rewrite * /index.html
+		templates
+		file_server
+	}
+
+	# Files that exist: robots.txt and sitemap.xml are templates too, for the site's address.
+	@file file
+	handle @file {
+		header Cache-Control "no-cache"
+		templates {
+			mime text/html text/plain application/xml text/xml
+		}
+		file_server
+	}
+
+	# Anything else is not a page: the app shell (its own screen for a wrong address) with a real
+	# 404, so search engines do not take every mistyped address for a page.
 	handle {
 		header Cache-Control "no-cache"
+		rewrite * /index.html
 		templates
-		try_files {path} /index.html
-		file_server
+		file_server {
+			status 404
+		}
 	}
 }
