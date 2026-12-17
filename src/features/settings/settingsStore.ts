@@ -22,14 +22,14 @@ export type Settings = {
   pushToTalkKey: string
   inputDeviceId: string
   outputDeviceId: string
-  /** Noise suppression in calls: the browser's own, plus the noise model when `noiseModel` is on. */
+  /** Noise suppression in calls: Speik's noise model (`ownNoiseModel`), or the browser's own. */
   noiseSuppression: boolean
   /**
-   * Run the DeepFilterNet model in place of the browser's suppression. Off by default until it is
-   * compared on a real call: its first version reopened the mic mid-call and let echo and game
-   * sound through. For trying it: `teamspoken.noiseModel(true)` in the console.
+   * Run the DeepFilterNet model in place of the browser's suppression: on by default, Speik's own
+   * noise suppression. The browser's is only the fallback for a device that cannot run it. For
+   * comparing on a call: `teamspoken.noiseModel(false)` in the console, `true` to go back.
    */
-  noiseModel: boolean
+  ownNoiseModel: boolean
   /** How a shared screen is sent: Smooth for games and video, Crisp for text and code. */
   screenMode: ScreenMode
   /** How other people's screens are received: Full, or Light for a slow line. */
@@ -65,7 +65,7 @@ const DEFAULTS: Settings = {
   inputDeviceId: 'default',
   outputDeviceId: 'default',
   noiseSuppression: true,
-  noiseModel: false,
+  ownNoiseModel: true,
   screenMode: 'smooth',
   watchQuality: 'full',
   drawings: true,
@@ -101,7 +101,7 @@ function read(): Settings {
     settings.shortcuts = readShortcuts(settings.shortcuts)
     settings.inboxReach = readReach(settings.inboxReach)
     settings.quietHours = readQuiet(settings.quietHours)
-    for (const key of ['sounds', 'notifications', 'notifyAsked', 'noiseModel'] as const)
+    for (const key of ['sounds', 'notifications', 'notifyAsked', 'ownNoiseModel'] as const)
       if (typeof settings[key] !== 'boolean') settings[key] = DEFAULTS[key]
     return settings
   } catch {

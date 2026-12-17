@@ -657,11 +657,11 @@ class VoiceSession {
   }
 
   /**
-   * Turns the noise model on or off on this device (a console switch for now, see `noiseModel` in
+   * Turns the noise model on or off on this device (a console switch, see `ownNoiseModel` in
    * the settings), applied to the live mic. Off, the browser's own suppression does the work.
    */
   async setNoiseModel(on: boolean) {
-    updateSettings({ noiseModel: on })
+    updateSettings({ ownNoiseModel: on })
     if (on && this.modelRuledOut === 'failed') this.modelRuledOut = null
     await this.applyNoise()
   }
@@ -723,7 +723,7 @@ class VoiceSession {
 
   /**
    * Noise suppression on: the model, DeepFilterNet3 (noiseFilter.ts), when it is switched on for
-   * this device (`noiseModel`). The mic normally opens on it (`newMicOptions`) and this only checks
+   * this device (`ownNoiseModel`). The mic normally opens on it (`openOnModel`) and this only checks
    * it. A mic that opened before the model was ready (its first download) moves to it here, once.
    * A device that cannot load or keep up with the model goes to the browser's own suppression,
    * and the person is told once. Model off: the browser's own suppression. Noise suppression off:
@@ -769,7 +769,7 @@ class VoiceSession {
   private modelWanted() {
     return (
       this.snapshot.noiseSuppression &&
-      getSettings().noiseModel &&
+      getSettings().ownNoiseModel &&
       !this.modelRuledOut &&
       noiseFilterSupported()
     )
