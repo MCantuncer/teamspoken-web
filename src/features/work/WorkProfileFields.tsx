@@ -1,35 +1,54 @@
 import { ArrowDown01Icon, ViewIcon } from '@hugeicons/core-free-icons'
 import { useId, useMemo } from 'react'
-import type { WorkProfile } from '@/api/types'
+import type { WorkProfile, WorkProfileInput } from '@/api/types'
 import { fieldClass } from '@/components/Dialog'
 import { Icon } from '@/components/Icon'
 import { allZones, browserZone, zoneLabel } from './workName'
 
 /** The form's values: plain strings while typing. */
-export type WorkDraft = { firstName: string; lastName: string; role: string; timeZone: string }
+export type WorkDraft = { firstName: string; lastName: string; role: string; timeZone: string; email: string }
 
 export const NAME_MAX = 40
 export const ROLE_MAX = 60
 
-/** A draft from a saved profile, or a blank one in this browser's time zone. */
-export const draftOf = (profile: WorkProfile | null | undefined): WorkDraft => ({
+/**
+ * A draft from a saved profile, or a blank one in this browser's time zone. The email starts as
+ * the saved work email, else the sign-in email.
+ */
+export const draftOf = (profile: WorkProfile | null | undefined, signInEmail?: string | null): WorkDraft => ({
   firstName: profile?.firstName ?? '',
   lastName: profile?.lastName ?? '',
   role: profile?.role ?? '',
   timeZone: profile ? (profile.timeZone ?? '') : browserZone(),
+  email: profile?.email ?? signInEmail ?? '',
 })
 
-/** The profile to save, or the first field still missing. */
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+export type Missing = 'firstName' | 'lastName' | 'email'
+
+/** The profile to save with its email, or the first field still wrong. */
 export function readDraft(
   draft: WorkDraft,
-): { profile: WorkProfile; missing?: never } | { profile?: never; missing: 'firstName' | 'lastName' } {
+):
+  | { profile: WorkProfileInput; email: string | null; missing?: never }
+  | { profile?: never; email?: never; missing: Missing } {
   const firstName = draft.firstName.trim()
   const lastName = draft.lastName.trim()
+  const email = draft.email.trim()
   if (!firstName) return { missing: 'firstName' }
   if (!lastName) return { missing: 'lastName' }
+  if (email && !EMAIL.test(email)) return { missing: 'email' }
   return {
     profile: { firstName, lastName, role: draft.role.trim() || null, timeZone: draft.timeZone || null },
+    email: email || null,
   }
+}
+
+const PROBLEM: Record<Missing, string> = {
+  firstName: 'Add your first name.',
+  lastName: 'Add your last name.',
+  email: 'Enter a valid email, or leave it empty.',
 }
 
 const label = 'text-[13px] leading-5 text-(--ts-text-2)'
@@ -43,15 +62,22 @@ export function WorkProfileFields({
   onChange,
   nickname,
   missing,
+  signInEmail,
+  showEmail = true,
 }: {
   draft: WorkDraft
   onChange: (draft: WorkDraft) => void
   /** Shown in the line about Friends channels. */
   nickname: string | undefined
-  /** The required field left empty after a try, which gets a line under it. */
-  missing?: 'firstName' | 'lastName' | null
+  /** The field still wrong after a try, which gets a line under it. */
+  missing?: Missing | null
+  /** The account's sign-in email: the work email field says so while it holds it. */
+  signInEmail?: string | null | undefined
+  /** A new account has no confirmed email yet: its sign-in email becomes the work email later. */
+  showEmail?: boolean
 }) {
   const id = useId()
+  const same = !!signInEmail && draft.email.trim().toLowerCase() === signInEmail.toLowerCase()
   const zones = useMemo(() => {
     const known = allZones()
     // A zone the list leaves out (some browsers say plain "UTC") stays pickable as it is.
@@ -85,16 +111,55 @@ export function WorkProfileFields({
       <div className="grid gap-3 sm:grid-cols-2">
         {name('firstName', 'First name', 'given-name')}
         {name('lastName', 'Last name', 'family-name')}
-        {missing && (
+        {(missing === 'firstName' || missing === 'lastName') && (
           <p
             id={`${id}-missing`}
             role="alert"
             className="text-[13px] leading-5 text-(--ts-text-2) sm:col-span-2"
           >
-            {missing === 'firstName' ? 'Add your first name.' : 'Add your last name.'}
+            {PROBLEM[missing]}
           </p>
         )}
       </div>
+      {showEmail && (
+        <span className="flex min-w-0 flex-col gap-1.5">
+          <label htmlFor={`${id}-email`} className={label}>
+            Work email
+          </label>
+          <span className="relative flex">
+            <input
+              id={`${id}-email`}
+              data-work-field="email"
+              type="email"
+              value={draft.email}
+              onChange={set('email')}
+              autoComplete="email"
+              aria-invalid={missing === 'email' ? true : undefined}
+              aria-describedby={`${id}-email-note`}
+              className={`${fieldClass} ${same ? 'sm:pr-40' : ''}`}
+            />
+            {same && (
+              <span
+                aria-hidden
+                className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-[13px] text-(--ts-text-3) max-sm:hidden"
+              >
+                Your sign-in email
+              </span>
+            )}
+          </span>
+          <span
+            id={`${id}-email-note`}
+            role={missing === 'email' ? 'alert' : undefined}
+            className="text-[13px] leading-5 text-(--ts-text-3)"
+          >
+            {missing === 'email'
+              ? PROBLEM.email
+              : same
+                ? 'Your sign-in email. Use another address for work and we send it a code to confirm it.'
+                : 'We send this address a code to confirm it.'}
+          </span>
+        </span>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <span className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-role`} className={label}>
@@ -142,7 +207,9 @@ export function WorkProfileFields({
           <Icon icon={ViewIcon} size={14} />
         </span>
         <span>
-          Only shown in Work channels.
+          {showEmail
+            ? 'Only shown in Work channels.'
+            : 'Only shown in Work channels. Your sign-in email joins it once you confirm it.'}
           {nickname ? (
             <>
               {' '}

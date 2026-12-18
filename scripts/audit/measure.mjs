@@ -80,6 +80,8 @@ export function measurePage(options) {
   /** The clipping box of an element's overflow ancestors (what of it can be seen). */
   const clipOf = (el) => {
     let box = { left: 0, top: 0, right: viewport.width, bottom: viewport.height }
+    // A popup in the top layer is clipped by nothing it sits in, also when it is the box asked about.
+    if (el.matches(':popover-open, :modal')) return box
     for (let node = el.parentElement; node && node !== document.documentElement; node = node.parentElement) {
       const style = getComputedStyle(node)
       if (style.overflowX !== 'visible' || style.overflowY !== 'visible') {
@@ -557,6 +559,8 @@ export function focusRingProblem(el) {
     bottom: box.bottom + reach,
   }
   for (let node = el.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+    // Above a popup in the top layer nothing clips (see clipOf).
+    if (node.matches(':popover-open, :modal')) break
     const s = getComputedStyle(node)
     if (s.overflowX === 'visible' && s.overflowY === 'visible') continue
     const rect = node.getBoundingClientRect()

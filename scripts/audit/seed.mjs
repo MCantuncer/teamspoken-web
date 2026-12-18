@@ -257,6 +257,10 @@ export async function seed({ api, ownerInviteCode, webhook, emailToken }) {
     timeZone: 'Europe/Lisbon',
   })
   await sam.put('/me/work-profile', { firstName: 'Sam', lastName: 'Reyes', timeZone: 'America/New_York' })
+  // Their confirmed sign-in emails become their work emails at once; Sam shows none.
+  for (const person of [maya, leo]) {
+    await person.put('/me/work-email', { email: (await person.get('/me')).account.email })
+  }
   const atlas = (await maya.post('/channels', { name: 'Atlas team', kind: 'work' })).channel.id
   const atlasRoom = (await maya.post(`/channels/${atlas}/rooms`, { name: 'general', voiceEnabled: false }))
     .room
