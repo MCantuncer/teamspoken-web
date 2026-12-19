@@ -18,6 +18,14 @@ export type InboxData = {
   count?: number
   /** Why someone declined my meeting. */
   reason?: string
+  /** A task's key then ("ATL-142"). */
+  key?: string
+  /** A moved task's status before and after. */
+  from?: string
+  to?: string
+  /** The start of a comment; people it names are `<@id>`. */
+  excerpt?: string
+  commentId?: string
 }
 
 export type InboxItem = {
@@ -25,6 +33,8 @@ export type InboxItem = {
   channelId: string
   kind: InboxKind
   meetingId: string | null
+  /** The task it is about. */
+  itemId?: string | null
   actorId: string | null
   data: InboxData
   createdAt: string

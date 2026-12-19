@@ -1,4 +1,4 @@
-import { Calendar03Icon, Moon02Icon } from '@hugeicons/core-free-icons'
+import { Calendar03Icon, CheckListIcon, Moon02Icon } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 import {
   DialogContent,
@@ -18,12 +18,32 @@ import type { DialogController } from '@/lib/dialog'
 import { useReach } from './api'
 import type { InboxKind, Reach } from './kinds'
 
-const ROWS: { kind: InboxKind; name: string; hint?: string }[] = [
-  { kind: 'meeting.soon', name: 'Meeting starts in 5 minutes' },
-  { kind: 'meeting.invited', name: 'Invited to a meeting' },
-  { kind: 'meeting.moved', name: 'Meeting moved', hint: 'meetings I’m in' },
-  { kind: 'meeting.cancelled', name: 'Meeting cancelled', hint: 'meetings I’m in' },
-  { kind: 'meeting.declined', name: 'Someone declined', hint: 'my meetings' },
+type Row = { kind: InboxKind; name: string; hint?: string }
+
+const GROUPS: { name: string; icon: typeof Calendar03Icon; rows: Row[] }[] = [
+  {
+    name: 'Calendar',
+    icon: Calendar03Icon,
+    rows: [
+      { kind: 'meeting.soon', name: 'Meeting starts in 5 minutes' },
+      { kind: 'meeting.invited', name: 'Invited to a meeting' },
+      { kind: 'meeting.moved', name: 'Meeting moved', hint: 'meetings I’m in' },
+      { kind: 'meeting.cancelled', name: 'Meeting cancelled', hint: 'meetings I’m in' },
+      { kind: 'meeting.declined', name: 'Someone declined', hint: 'my meetings' },
+    ],
+  },
+  {
+    name: 'Tasks',
+    icon: CheckListIcon,
+    rows: [
+      { kind: 'task.assigned', name: 'Given an item' },
+      { kind: 'task.asked', name: 'Asked for input' },
+      { kind: 'task.mentioned', name: 'Mentioned in a comment' },
+      { kind: 'task.answered', name: 'Input answered', hint: 'what I asked' },
+      { kind: 'task.commented', name: 'New comment', hint: 'items I follow' },
+      { kind: 'task.moved', name: 'Item moved', hint: 'items I follow' },
+    ],
+  },
 ]
 
 function setReach(kind: InboxKind, reach: Reach) {
@@ -65,40 +85,48 @@ export function NotificationsDialog({ controller }: { controller: DialogControll
           Pick what reaches you, in Speik and as a browser alert. Saved on this device, for every channel.
         </DialogDescription>
         <div className="-mx-3 flex min-h-0 flex-col overflow-x-hidden overflow-y-auto px-3 pb-1">
-          <div className={`${columns} h-8 text-[13px] text-(--ts-text-3)`}>
-            <span className="flex items-center gap-2 text-(--ts-text-2)">
-              <Icon icon={Calendar03Icon} size={16} />
-              Calendar
-            </span>
-            <span className="text-center">In Speik</span>
-            <span className="text-center">Browser</span>
-          </div>
-          <ul className="flex flex-col">
-            {ROWS.map(({ kind, name, hint }) => (
-              <li key={kind} data-reach={kind} className={`${columns} min-h-12 border-t border-(--ts-line)`}>
-                <span className="flex min-w-0 flex-col py-2">
-                  <span className="text-[15px] leading-5 text-(--ts-text)">{name}</span>
-                  {hint && <span className="text-[13px] leading-5 text-(--ts-text-3)">{hint}</span>}
+          {GROUPS.map((group, index) => (
+            <section key={group.name} aria-label={group.name} className="flex flex-col">
+              <div className={`${columns} h-8 text-[13px] text-(--ts-text-3) ${index ? 'mt-4' : ''}`}>
+                <span className="flex items-center gap-2 text-(--ts-text-2)">
+                  <Icon icon={group.icon} size={16} />
+                  {group.name}
                 </span>
-                {(['speik', 'browser'] as const).map((side) => (
-                  // biome-ignore lint/a11y/noLabelWithoutControl: the kit's Switch renders a button[role=switch] inside, which this label names.
-                  <label key={side} className="flex h-12 cursor-pointer items-center justify-center">
-                    <span className="sr-only">
-                      {name}, {side === 'speik' ? 'in Speik' : 'browser alert'}
+                <span className="text-center">In Speik</span>
+                <span className="text-center">Browser</span>
+              </div>
+              <ul className="flex flex-col">
+                {group.rows.map(({ kind, name, hint }) => (
+                  <li
+                    key={kind}
+                    data-reach={kind}
+                    className={`${columns} min-h-12 border-t border-(--ts-line)`}
+                  >
+                    <span className="flex min-w-0 flex-col py-2">
+                      <span className="text-[15px] leading-5 text-(--ts-text)">{name}</span>
+                      {hint && <span className="text-[13px] leading-5 text-(--ts-text-3)">{hint}</span>}
                     </span>
-                    <Switch
-                      label=""
-                      checked={side === 'browser' && blocked ? false : reach[kind][side]}
-                      disabled={side === 'browser' && blocked}
-                      onChange={(on) => toggle(kind, side, on)}
-                      color={accent}
-                      theme="dark"
-                    />
-                  </label>
+                    {(['speik', 'browser'] as const).map((side) => (
+                      // biome-ignore lint/a11y/noLabelWithoutControl: the kit's Switch renders a button[role=switch] inside, which this label names.
+                      <label key={side} className="flex h-12 cursor-pointer items-center justify-center">
+                        <span className="sr-only">
+                          {name}, {side === 'speik' ? 'in Speik' : 'browser alert'}
+                        </span>
+                        <Switch
+                          label=""
+                          checked={side === 'browser' && blocked ? false : reach[kind][side]}
+                          disabled={side === 'browser' && blocked}
+                          onChange={(on) => toggle(kind, side, on)}
+                          color={accent}
+                          theme="dark"
+                        />
+                      </label>
+                    ))}
+                  </li>
                 ))}
-              </li>
-            ))}
-          </ul>
+              </ul>
+            </section>
+          ))}
           {blocked && (
             <p className="pt-2 text-[13px] leading-5 text-pretty text-(--ts-text-2)">
               {state === 'denied'

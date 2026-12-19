@@ -30,6 +30,8 @@ import {
   useSprints,
   useTaskMutations,
 } from './api'
+import { FollowButton } from './FollowButton'
+import { ItemActivity, ItemCommentBox } from './ItemActivity'
 import { FlowMark, PRIORITY_NAMES, PriorityMark, StatusIcon, TYPE_NAMES, TypeGlyph } from './marks'
 import { PickMenu } from './PickMenu'
 import { POINTS } from './sprint'
@@ -117,9 +119,9 @@ export function ItemScreen({ channel }: { channel: MyChannel }) {
     <ToolScreen
       channel={channel}
       name="tasks"
+      oneLine
       title={
-        // On a phone the title leaves room for its two buttons on the same line.
-        <span className={`flex min-w-0 items-center gap-3 ${isPhone ? 'max-w-[calc(100vw-184px)]' : ''}`}>
+        <span className="flex min-w-0 items-center gap-3">
           <TypeGlyph type={item.type} size={22} />
           <span className="truncate">{item.title}</span>
         </span>
@@ -127,6 +129,7 @@ export function ItemScreen({ channel }: { channel: MyChannel }) {
       subtitle={`${project.name} / ${item.key}`}
       actions={
         <div className="flex items-center gap-1">
+          <FollowButton itemId={item.id} compact={isPhone} />
           <MoreMenu
             label="Item options"
             actions={[
@@ -183,6 +186,10 @@ export function ItemScreen({ channel }: { channel: MyChannel }) {
           onSave={(description) => save({ description })}
         />
         {isPhone && <div className="border-t border-(--ts-line) pt-5">{details}</div>}
+        <ItemActivity item={item} channel={channel} now={now} />
+      </div>
+      <div className="shrink-0 px-2 pt-2 pb-2">
+        <ItemCommentBox item={item} channel={channel} />
       </div>
       <NameDialog
         controller={rename}

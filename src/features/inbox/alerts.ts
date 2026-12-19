@@ -6,9 +6,11 @@ import type { InboxItem } from './api'
 import { DEFAULT_REACH, isQuiet } from './kinds'
 import { sentenceOf, wordsOf } from './words'
 
-/** Where an item opens: a reminder's room, or the meeting in its channel's Calendar. */
+/** Where an item opens: a reminder's room, the meeting in its channel's Calendar, or the task. */
 export function placeOf(item: InboxItem): string {
   const channel = `/c/${encodeURIComponent(item.channelId)}`
+  if (item.kind.startsWith('task.'))
+    return item.data.key ? `${channel}/tasks/${encodeURIComponent(item.data.key)}` : `${channel}/tasks`
   if (item.kind === 'meeting.soon' && item.data.roomId)
     return `${channel}/r/${encodeURIComponent(item.data.roomId)}`
   if (item.kind === 'meeting.cancelled' || !item.meetingId) return `${channel}/calendar`
@@ -41,7 +43,7 @@ export function inboxArrived(client: QueryClient, item: InboxItem, open: (path: 
     const notification = new Notification(sentenceOf(item, actor), {
       body: [detail, channel?.name].filter(Boolean).join(' · '),
       // One per meeting and kind: a newer one takes the older one's place.
-      tag: `speik-${item.kind}-${item.meetingId ?? item.id}`,
+      tag: `speik-${item.kind}-${item.meetingId ?? item.itemId ?? item.id}`,
     })
     notification.onclick = () => {
       window.focus()

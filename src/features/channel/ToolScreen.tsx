@@ -30,6 +30,7 @@ export function ToolScreen({
   subtitle,
   actions,
   aside,
+  oneLine = false,
   children,
 }: {
   channel: MyChannel
@@ -40,6 +41,8 @@ export function ToolScreen({
   actions?: ReactNode
   /** Desktop: a column of its own in the chat's place (a Panel), e.g. the picked meeting. */
   aside?: ReactNode
+  /** Keeps the actions on the title's line; a long title shortens instead. */
+  oneLine?: boolean
   children: ReactNode
 }) {
   const isPhone = useIsPhone()
@@ -52,8 +55,10 @@ export function ToolScreen({
         label={typeof title === 'string' ? title : undefined}
         className={isPhone ? 'mx-3 mb-3 flex-1' : aside ? 'col-[3]' : 'col-[3/-1]'}
       >
-        <header className="flex shrink-0 flex-wrap items-start justify-between gap-x-4 gap-y-3 px-2 pt-1">
-          <div className="flex min-w-0 flex-col gap-1">
+        <header
+          className={`flex shrink-0 items-start justify-between gap-x-4 gap-y-3 px-2 pt-1 ${oneLine ? '' : 'flex-wrap'}`}
+        >
+          <div className={`flex min-w-0 flex-col gap-1 ${oneLine ? 'flex-1' : ''}`}>
             <h1 className="-mx-3 -my-1 truncate px-3 py-1 text-[28px] leading-9 font-semibold tracking-[-0.02em] text-(--ts-text)">
               {title}
             </h1>

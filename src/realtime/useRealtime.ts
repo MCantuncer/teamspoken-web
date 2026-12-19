@@ -26,6 +26,7 @@ import { applyMeetingEvent } from '@/features/calendar/api'
 import { knocks } from '@/features/calendar/knocks'
 import { inboxArrived } from '@/features/inbox/alerts'
 import { applyInboxEvent } from '@/features/inbox/api'
+import { applyActivityEvent } from '@/features/tasks/activity'
 import { applyTaskEvent } from '@/features/tasks/api'
 import { connectSocket, type SocketStatus } from './socket'
 import { noteTyping, stopTyping } from './typing'
@@ -134,6 +135,9 @@ export function applyEvent(client: QueryClient, event: WsEvent, handlers: Realti
     case 'sprint.updated':
     case 'sprint.deleted':
       applyTaskEvent(client, event)
+      break
+    case 'item.activity':
+      applyActivityEvent(client, event)
       break
     case 'room.created':
     case 'room.updated':

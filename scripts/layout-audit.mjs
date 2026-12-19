@@ -650,6 +650,7 @@ async function main() {
     // project, Summer league (SUM), has a finished sprint behind it and the next one planned, so
     // Start sprint can set the plan against what each person usually finishes.
     let firstItemKey = ''
+    let firstItemId = ''
     {
       const { project } = await maya.post(`/channels/${weekend}/projects`, { name: 'Tournament', key: 'CUP' })
       const [todo, doing, review, done] = project.statuses.map((status) => status.id)
@@ -683,9 +684,29 @@ async function main() {
               }
             : {}),
         })
-        firstItemKey ||= item.key
+        if (!firstItemKey) {
+          firstItemKey = item.key
+          firstItemId = item.id
+        }
         if (statusId !== todo) await maya.patch(`/items/${item.id}`, { statusId })
       }
+      // The first item's conversation: Leo's note with a config block, a question to Leo he
+      // answered, and one Maya asked Alex that waits on him.
+      await data.leo.post(`/items/${firstItemId}/comments`, {
+        body: 'The EU box has 16 slots, enough for Saturday. This is what I set:\n```\nslots = 16\nregion = eu-central\ntickrate = 128\n```',
+      })
+      const { comment: question } = await maya.post(`/items/${firstItemId}/comments`, {
+        body: `<@${data.leo.user.id}> is the box free on Saturday afternoon?`,
+        ask: true,
+      })
+      await data.leo.post(`/items/${firstItemId}/comments`, {
+        body: 'Yes, free from 12:00 until late.',
+        parentId: question.id,
+      })
+      await maya.post(`/items/${firstItemId}/comments`, {
+        body: `<@${alex.user.id}> can you confirm the slot count with the captains before Friday?`,
+        ask: true,
+      })
       const today = new Date()
       const day = (offset) => {
         const date = new Date(today.getTime() + offset * 86_400_000)
@@ -1411,6 +1432,20 @@ async function main() {
           return '[data-panel=inbox]'
         },
       })
+      await screen('inbox following', viewport, {
+        who: alex,
+        path: calendarPath,
+        check: { hover: phone ? [] : ['[data-inbox-tab]', '[data-inbox-item] > button'] },
+        shot: phone ? 'inbox-following-phone.png' : 'inbox-following.png',
+        setup: async (page) => {
+          await openInbox(page)
+          // Pressed: the Following tab, news about items Alex follows.
+          await page.locator('[data-inbox-tab=following]').click()
+          await page.locator('[data-inbox-item="task.commented"]').first().waitFor({ timeout: 5000 })
+          await settle(page, 300)
+          return '[data-panel=inbox]'
+        },
+      })
       await screen('inbox notification settings', viewport, {
         who: alex,
         path: calendarPath,
@@ -1776,6 +1811,83 @@ async function main() {
         shot: phone ? 'tasks-item-phone.png' : 'tasks-item.png',
         setup: async (page) => {
           await page.locator('[data-item-details]').waitFor({ timeout: 5000 })
+          await settle(page, 300)
+        },
+      })
+      // The item's conversation: the waiting strip (Maya's question to Alex, Leo's answered one),
+      // Leo's note with its code block, a reply, and the box at the bottom.
+      const openComments = async (page) => {
+        await page.locator('[data-item-activity] [data-comment]').first().waitFor({ timeout: 5000 })
+        await settle(page, 300)
+      }
+      await screen('task comments', viewport, {
+        who: alex,
+        path: `${tasksPath}/${firstItemKey}`,
+        check: {
+          hover: phone ? [] : ['[data-comment] button', '[data-ask] button', '[data-activity-view]'],
+        },
+        shot: phone ? 'tasks-comments-phone.png' : 'tasks-comments.png',
+        setup: async (page) => {
+          await openComments(page)
+          await page.locator('[data-item-activity]').scrollIntoViewIfNeeded()
+          await settle(page, 300)
+        },
+      })
+      await screen('task comment asking (pressed)', viewport, {
+        who: alex,
+        path: `${tasksPath}/${firstItemKey}`,
+        shot: phone ? 'tasks-ask-phone.png' : 'tasks-ask.png',
+        setup: async (page) => {
+          await openComments(page)
+          // Typed with a name picked from the @ list, then "Ask Maya for input" pressed.
+          const box = page.locator('[data-comment-box]').last()
+          const field = box.getByRole('combobox')
+          await field.click()
+          await field.pressSequentially('Done, 16 it is. @Ma', { delay: 10 })
+          await page.getByRole('option', { name: /Maya/ }).first().click()
+          await field.pressSequentially('can you post it in the rules?', { delay: 5 })
+          await box.locator('[data-ask-toggle]').click()
+          await settle(page, 300)
+        },
+      })
+      await screen('task reply box', viewport, {
+        who: alex,
+        path: `${tasksPath}/${firstItemKey}`,
+        shot: phone ? undefined : 'tasks-reply.png',
+        setup: async (page) => {
+          await openComments(page)
+          await page.locator('[data-comment]').first().getByRole('button', { name: 'Reply' }).click()
+          await page.locator('[data-thread] [data-comment-box]').waitFor({ timeout: 5000 })
+          await settle(page, 300)
+        },
+      })
+      await screen('task history', viewport, {
+        who: alex,
+        path: `${tasksPath}/${firstItemKey}`,
+        shot: phone ? 'tasks-history-phone.png' : 'tasks-history.png',
+        setup: async (page) => {
+          await openComments(page)
+          await page.locator('[data-activity-view=all]').click()
+          await page.locator('[data-history]').first().waitFor({ timeout: 5000 })
+          await page.locator('[data-item-activity]').scrollIntoViewIfNeeded()
+          await settle(page, 300)
+        },
+      })
+      await screen('task unfollowed (pressed)', viewport, {
+        who: alex,
+        path: `${tasksPath}/${firstItemKey}`,
+        setup: async (page) => {
+          await openComments(page)
+          // Pressed on this page only: the server keeps Alex following for the next sizes.
+          await page.route('**/follow', (route) =>
+            route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({ followers: [maya.user.id, data.leo.user.id] }),
+            }),
+          )
+          await page.locator('[data-follow=on]').click()
+          await page.locator('[data-follow=off]').waitFor({ timeout: 5000 })
           await settle(page, 300)
         },
       })

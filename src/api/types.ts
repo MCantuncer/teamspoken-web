@@ -1,5 +1,6 @@
 import type { MeetingEvent } from '@/features/calendar/api'
 import type { InboxEvent } from '@/features/inbox/api'
+import type { ActivityEvent } from '@/features/tasks/activity'
 import type { TaskEvent } from '@/features/tasks/api'
 
 /**
@@ -280,6 +281,7 @@ export type WsEvent =
   | MeetingEvent
   | InboxEvent
   | TaskEvent
+  | ActivityEvent
   | { type: 'room.created'; data: Room }
   | { type: 'room.updated'; data: Room }
   | { type: 'room.deleted'; data: { id: string; channelId: string } }
