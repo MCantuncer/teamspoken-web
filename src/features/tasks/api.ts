@@ -67,6 +67,11 @@ export type Item = {
   sprintId: string | null
   /** Lower comes first. */
   rank: number
+  /** The message it was made from, and that message's room. */
+  sourceMessageId: string | null
+  sourceRoomId: string | null
+  /** The meeting it was made in, or put on. */
+  meetingId: string | null
   createdAt: string
   updatedAt: string
 }
@@ -81,7 +86,11 @@ export type ItemInput = {
   dueOn: string | null
   points: number | null
   sprintId: string | null
+  meetingId: string | null
 }
+
+/** A new item; it may be made from a message. */
+export type NewItem = Partial<ItemInput> & { title: string; sourceMessageId?: string }
 
 export type ItemPatch = Partial<ItemInput> & { rank?: number }
 
@@ -112,7 +121,7 @@ export const tasksApi = {
     (await request<{ items: Item[] }>('GET', `/projects/${id(projectId)}/items`)).items,
   item: async (channelId: string, key: string) =>
     (await request<{ item: Item }>('GET', `/channels/${id(channelId)}/items/${id(key)}`)).item,
-  createItem: async (projectId: string, input: Partial<ItemInput> & { title: string }) =>
+  createItem: async (projectId: string, input: NewItem) =>
     (await request<{ item: Item }>('POST', `/projects/${id(projectId)}/items`, input)).item,
   updateItem: async (itemId: string, patch: ItemPatch) =>
     (await request<{ item: Item }>('PATCH', `/items/${id(itemId)}`, patch)).item,
@@ -133,6 +142,15 @@ export const tasksApi = {
   deleteSprint: async (sprintId: string) => {
     await request('DELETE', `/sprints/${id(sprintId)}`)
   },
+  roomTasks: async (roomId: string) =>
+    (await request<{ items: Item[] }>('GET', `/rooms/${id(roomId)}/tasks`)).items,
+  meetingTasks: async (meetingId: string) =>
+    (await request<{ items: Item[] }>('GET', `/meetings/${id(meetingId)}/tasks`)).items,
+  myDue: async (from: string, to: string) =>
+    (await request<{ items: Item[] }>('GET', `/me/items/due?from=${from}&to=${to}`)).items,
+  channelDue: async (channelId: string, from: string, to: string) =>
+    (await request<{ items: Item[] }>('GET', `/channels/${id(channelId)}/items/due?from=${from}&to=${to}`))
+      .items,
   setLimit: async (statusId: string, wipLimit: number | null) =>
     (await request<{ project: Project }>('PATCH', `/statuses/${id(statusId)}`, { wipLimit })).project,
 }
@@ -142,6 +160,39 @@ export const taskKeys = {
   items: (projectId: string) => ['items', projectId] as const,
   item: (channelId: string, key: string) => ['item', channelId, key.toUpperCase()] as const,
   sprints: (projectId: string) => ['sprints', projectId] as const,
+  roomTasks: (roomId: string) => ['room-tasks', roomId] as const,
+  meetingTasks: (meetingId: string) => ['meeting-tasks', meetingId] as const,
+  /** Due items: mine (`me`) or a channel's, for a range of days. */
+  due: (scope: string, from: string, to: string) => ['due-items', scope, from, to] as const,
+}
+
+/** Items made from messages in a room, kept live by item events. */
+export function useRoomTasks(roomId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: taskKeys.roomTasks(roomId),
+    queryFn: () => tasksApi.roomTasks(roomId),
+    enabled,
+    staleTime: 60_000,
+  })
+}
+
+export function useMeetingTasks(meetingId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: taskKeys.meetingTasks(meetingId),
+    queryFn: () => tasksApi.meetingTasks(meetingId),
+    enabled,
+    staleTime: 60_000,
+  })
+}
+
+/** Items due between two days (YYYY-MM-DD): mine across channels, or one channel's. */
+export function useDueItems(channelId: string | 'me', from: string, to: string, enabled = true) {
+  return useQuery({
+    queryKey: taskKeys.due(channelId, from, to),
+    queryFn: () => (channelId === 'me' ? tasksApi.myDue(from, to) : tasksApi.channelDue(channelId, from, to)),
+    enabled,
+    staleTime: 60_000,
+  })
 }
 
 export function useSprints(projectId: string | undefined) {
@@ -225,6 +276,21 @@ function placeItem(client: QueryClient, item: Item | null, gone?: { id: string; 
     else void client.invalidateQueries({ queryKey: key })
   }
   if (item) client.setQueryData(taskKeys.item(item.channelId, item.key), item)
+  // The lists that hold items by where they came from, or by when they are due.
+  const swap = (list: Item[] | undefined, keep: boolean) => {
+    if (!list) return list
+    const rest = list.filter((each) => each.id !== itemId)
+    return item && keep
+      ? list.some((each) => each.id === item.id)
+        ? list.map((each) => (each.id === item.id ? item : each))
+        : [...rest, item]
+      : rest
+  }
+  for (const [key] of client.getQueriesData<Item[]>({ queryKey: ['room-tasks'] }))
+    client.setQueryData<Item[]>(key, (list) => swap(list, !!item && item.sourceRoomId === key[1]))
+  for (const [key] of client.getQueriesData<Item[]>({ queryKey: ['meeting-tasks'] }))
+    client.setQueryData<Item[]>(key, (list) => swap(list, !!item && item.meetingId === key[1]))
+  void client.invalidateQueries({ queryKey: ['due-items'] })
 }
 
 export function applyTaskEvent(client: QueryClient, event: TaskEvent) {
@@ -281,7 +347,7 @@ export function useTaskMutations() {
         }),
     }),
     createItem: useMutation({
-      mutationFn: (args: { projectId: string; input: Partial<ItemInput> & { title: string } }) =>
+      mutationFn: (args: { projectId: string; input: NewItem }) =>
         tasksApi.createItem(args.projectId, args.input),
       onSuccess: (item) => placeItem(client, item),
     }),

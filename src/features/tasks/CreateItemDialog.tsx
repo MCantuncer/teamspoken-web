@@ -8,6 +8,7 @@ import { GlassDialog } from '@/components/liquid-glass/glass-dialog'
 import type { DialogController } from '@/lib/dialog'
 import { ITEM_TYPES, type ItemInput, type ItemType, type Project } from './api'
 import { PRIORITY_NAMES, PriorityMark, TYPE_NAMES, TypeGlyph } from './marks'
+import { PickMenu } from './PickMenu'
 import { parseLine } from './parse'
 
 /** The create button takes its item's type colour: a story mint, a task blue, a bug a soft red. */
@@ -29,23 +30,37 @@ const chip =
 export function CreateItemDialog({
   controller,
   project,
+  projects,
   members,
+  initial = '',
+  note,
   onCreate,
 }: {
   controller: DialogController
   project: Project
+  /** Projects to pick from (a task from a message); without, the item goes in `project`. */
+  projects?: Project[]
   members: Member[]
-  onCreate: (input: Partial<ItemInput> & { title: string }) => Promise<unknown>
+  /** The line to start from. */
+  initial?: string
+  /** A quiet line over the buttons, saying what happens. */
+  note?: string
+  onCreate: (input: Partial<ItemInput> & { title: string }, project: Project) => Promise<unknown>
 }) {
   const [session, setSession] = useState(0)
   return (
     <GlassDialog controller={controller} onOpenChange={(open) => open && setSession((n) => n + 1)}>
       <DialogContent className="w-[min(40rem,calc(100%-2rem))] text-[13px]">
-        <DialogTitle className="sr-only">New item in {project.name}</DialogTitle>
+        <DialogTitle className="sr-only">
+          {note ? 'New task from this message' : `New item in ${project.name}`}
+        </DialogTitle>
         <CreateForm
           key={session}
           project={project}
+          projects={projects}
           members={members}
+          initial={initial}
+          note={note}
           onCreate={onCreate}
           onDone={() => controller.close()}
         />
@@ -55,18 +70,25 @@ export function CreateItemDialog({
 }
 
 function CreateForm({
-  project,
+  project: first,
+  projects,
   members,
+  initial,
+  note,
   onCreate,
   onDone,
 }: {
   project: Project
+  projects: Project[] | undefined
   members: Member[]
-  onCreate: (input: Partial<ItemInput> & { title: string }) => Promise<unknown>
+  initial: string
+  note: string | undefined
+  onCreate: (input: Partial<ItemInput> & { title: string }, project: Project) => Promise<unknown>
   onDone: () => void
 }) {
+  const [project, setProject] = useState(first)
   const [type, setType] = useState<ItemType>('task')
-  const [line, setLine] = useState('')
+  const [line, setLine] = useState(initial)
   const [another, setAnother] = useState(false)
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -79,13 +101,16 @@ function CreateForm({
     event.preventDefault()
     if (!ready) return
     setBusy(true)
-    void onCreate({
-      type,
-      title: parsed.title,
-      ...(parsed.priority && { priority: parsed.priority }),
-      ...(parsed.assignee && { assigneeId: parsed.assignee.id }),
-      ...(parsed.dueOn && { dueOn: parsed.dueOn }),
-    })
+    void onCreate(
+      {
+        type,
+        title: parsed.title,
+        ...(parsed.priority && { priority: parsed.priority }),
+        ...(parsed.assignee && { assigneeId: parsed.assignee.id }),
+        ...(parsed.dueOn && { dueOn: parsed.dueOn }),
+      },
+      project,
+    )
       .then(() => {
         if (another) {
           setLine('')
@@ -98,10 +123,27 @@ function CreateForm({
   return (
     <form className="flex flex-col gap-4" onSubmit={submit}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="ts-nums rounded-md border border-(--ts-line) px-[7px] text-[12px] leading-5 text-(--ts-text-2)">
-          {project.key}
-        </span>
-        <span className="text-[13px] text-(--ts-text-2)">{project.name}</span>
+        {projects && projects.length > 1 ? (
+          <PickMenu
+            label={`Project: ${project.name}`}
+            value={project.id}
+            options={projects.map((each) => ({ value: each.id, label: each.name, hint: each.key }))}
+            onPick={(id) => setProject(projects.find((each) => each.id === id) ?? project)}
+            className="flex h-8 cursor-pointer items-center gap-2 rounded-full px-2 text-[13px] text-(--ts-text-2) outline-none hover:bg-white/[0.05] focus-visible:ring-2 focus-visible:ring-(--ts-accent) data-[popup-open]:bg-white/[0.05]"
+          >
+            <span className="ts-nums rounded-md border border-(--ts-line) px-[7px] text-[12px] leading-5">
+              {project.key}
+            </span>
+            {project.name}
+          </PickMenu>
+        ) : (
+          <>
+            <span className="ts-nums rounded-md border border-(--ts-line) px-[7px] text-[12px] leading-5 text-(--ts-text-2)">
+              {project.key}
+            </span>
+            <span className="text-[13px] text-(--ts-text-2)">{project.name}</span>
+          </>
+        )}
         <span aria-hidden className="text-(--ts-text-3)">
           /
         </span>
@@ -167,20 +209,25 @@ function CreateForm({
           @ person · ! priority · a day at the end
         </span>
       </div>
+      {note && <p className="-mt-1 text-[13px] leading-5 text-pretty text-(--ts-text-2)">{note}</p>}
       <div className="flex items-center gap-3 border-t border-(--ts-line) pt-4">
-        <label className="mr-auto flex h-10 cursor-pointer items-center gap-2 text-[13px] text-(--ts-text-2)">
-          <input
-            type="checkbox"
-            checked={another}
-            onChange={(event) => setAnother(event.target.checked)}
-            className="size-4 cursor-pointer accent-(--ts-accent)"
-          />
-          Create another
-        </label>
+        {!note && (
+          <label
+            className={`mr-auto flex h-10 cursor-pointer items-center gap-2 text-[13px] text-(--ts-text-2)`}
+          >
+            <input
+              type="checkbox"
+              checked={another}
+              onChange={(event) => setAnother(event.target.checked)}
+              className="size-4 cursor-pointer accent-(--ts-accent)"
+            />
+            Create another
+          </label>
+        )}
         <button
           type="submit"
           disabled={!ready}
-          className={`flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border bg-linear-to-b px-4 text-[13px] font-medium outline-none transition-[filter,scale,opacity] duration-150 hover:brightness-115 focus-visible:ring-2 focus-visible:ring-(--ts-accent) active:scale-[0.97] disabled:cursor-default disabled:opacity-50 ${TYPE_TINT[type]}`}
+          className={`ml-auto flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border bg-linear-to-b px-4 text-[13px] font-medium outline-none transition-[filter,scale,opacity] duration-150 hover:brightness-115 focus-visible:ring-2 focus-visible:ring-(--ts-accent) active:scale-[0.97] disabled:cursor-default disabled:opacity-50 ${TYPE_TINT[type]}`}
         >
           Create {TYPE_NAMES[type].toLowerCase()}
           <kbd className="ts-nums grid h-6 place-items-center rounded-md border border-current/30 px-[7px] text-[11px] opacity-80">

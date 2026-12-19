@@ -11,9 +11,11 @@ import { type Meeting, useMyMeetings } from '@/features/calendar/api'
 import { OPENS_BEFORE_MS } from '@/features/calendar/gate'
 import { mintButton } from '@/features/calendar/meetingRoom'
 import { myAnswer } from '@/features/calendar/WeekGrid'
-import { addDays, sameDate, startOfDay, timeValue } from '@/features/calendar/week'
+import { addDays, dateValue, sameDate, startOfDay, timeValue } from '@/features/calendar/week'
 import { PhoneBar } from '@/features/room/routes'
 import { JOIN_ON_ARRIVAL } from '@/features/stage/useJoinOnArrival'
+import { useDueItems } from '@/features/tasks/api'
+import { DueToday } from '@/features/tasks/dueTasks'
 import { useIsPhone } from '@/lib/media'
 import { type DayState, planDay, stateOf, stripHours, summaryOf } from './day'
 
@@ -46,6 +48,8 @@ export function YourDay() {
   const { data: meetings = [], isPending, isError } = useMyMeetings(from, !!meId)
   const channels = new Map((useChannels().data ?? []).map((channel) => [channel.id, channel]))
   const plan = planDay(meetings, meId, now)
+  const today = dateValue(now)
+  const dueToday = useDueItems('me', today, today, !!meId).data ?? []
 
   return (
     <>
@@ -106,6 +110,7 @@ export function YourDay() {
                 now={now}
               />
             )}
+            <DueToday items={dueToday} />
             {plan.earlierToday.length > 0 && (
               <MeetingList
                 title="Earlier today"

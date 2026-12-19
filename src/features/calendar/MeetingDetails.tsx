@@ -14,6 +14,7 @@ import { Icon } from '@/components/Icon'
 import { type MenuAction, MoreMenu } from '@/components/Menu'
 import { Panel } from '@/components/Panel'
 import { ChatContents } from '@/features/chat/ChatPanel'
+import { MeetingTasks } from '@/features/tasks/chatTasks'
 import { type Answer, type Meeting, useDeclineReasons } from './api'
 import { duration } from './MeetingDialog'
 import { everyLabel } from './repeat'
@@ -179,6 +180,7 @@ export function MeetingDetails({
               onAnswer={onAnswer}
             />
           )}
+          <MeetingTasks meetingId={meeting.id} channelId={meeting.channelId} on={!!channel.tasksEnabled} />
           <section className="flex flex-col gap-2" aria-label="People">
             <span className="flex items-baseline justify-between text-[13px]">
               <span className="text-(--ts-text-2)">People</span>

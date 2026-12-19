@@ -11,8 +11,10 @@ import {
 import type { Member } from '@/api/types'
 import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
+import type { Item } from '@/features/tasks/api'
+import { DueChip } from '@/features/tasks/dueTasks'
 import type { Answer, Meeting } from './api'
-import { addDays, lanes, minutesInto, sameDate, timeValue } from './week'
+import { addDays, dateValue, lanes, minutesInto, sameDate, timeValue } from './week'
 
 /** One hour's height: a 45 minute meeting has room for its title and its time on two lines. */
 export const HOUR_PX = 56
@@ -71,6 +73,8 @@ type Props = {
   onSelect: (meeting: Meeting) => void
   /** An empty spot was pressed: a new meeting from that half hour. */
   onPickSlot: (start: Date) => void
+  /** The channel's tasks due this week, on their days above the hours. */
+  due?: Item[]
 }
 
 /**
@@ -87,6 +91,7 @@ export function WeekGrid({
   selectedId,
   onSelect,
   onPickSlot,
+  due = [],
 }: Props) {
   const days = useMemo(() => Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)), [weekStart])
   const states = useMemo(() => meetingStates(meetings, now), [meetings, now])
@@ -129,6 +134,29 @@ export function WeekGrid({
           )
         })}
       </div>
+      {due.length > 0 && (
+        <div className="flex shrink-0 border-b border-(--ts-line) py-1.5" data-week-due>
+          <div className={`${GUTTER} shrink-0 pt-1.5 pr-2 text-right text-[12px] text-(--ts-text-3)`}>
+            Due
+          </div>
+          {days.map((day) => {
+            const value = dateValue(day)
+            const list = due.filter((item) => item.dueOn === value)
+            return (
+              <div key={value} className="flex min-w-0 flex-1 flex-col gap-1 px-1">
+                {list.slice(0, 2).map((item) => (
+                  <DueChip key={item.id} item={item} />
+                ))}
+                {list.length > 2 && (
+                  <span className="px-2 text-[12px] leading-5 text-(--ts-text-3) tabular-nums">
+                    {list.length - 2} more
+                  </span>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
       <div
         ref={scroller}
         data-week-scroller

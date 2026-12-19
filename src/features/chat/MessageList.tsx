@@ -5,6 +5,7 @@ import {
   Flag01Icon,
   PencilEdit02Icon,
   SmileIcon,
+  TaskAdd01Icon,
 } from '@hugeicons/core-free-icons'
 import { Menu, MenuContent, MenuContextTrigger, MenuItem } from '@ui-sdk/react/menu'
 import {
@@ -17,6 +18,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { hasVoice, useDeleteMessage, useMessages, useReact } from '@/api/queries'
 import type { FileInfo, Member, Message, Reaction, Role, Room } from '@/api/types'
 import { ConfirmDialog } from '@/components/Dialog'
@@ -27,6 +29,7 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { ActionItems, type MenuAction, menuContentClass } from '@/components/Menu'
 import { canModerate, NameWithRole, outranks } from '@/features/members/roles'
 import { useReport } from '@/features/safety/useReport'
+import { MessageTasks, useTaskFromMessage } from '@/features/tasks/chatTasks'
 import { useFunHere } from '@/features/theme/funHere'
 import { formatDay, formatFull, formatTime } from '@/lib/format'
 import { useArrivals } from '@/lib/useArrivals'
@@ -143,6 +146,28 @@ export function MessageList({
 
   const flat = useMemo(() => messages.data?.pages.flatMap((page) => page.messages) ?? [], [messages.data])
 
+  // T on a message makes a task from it, where the channel has Tasks on.
+  const tasks = useTaskFromMessage(room)
+  const canTask = canWrite && tasks.canMake
+  const taskFrom = useStable((message: Message) => tasks.open(message))
+  useEffect(() => {
+    if (!canTask) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 't' || event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as Element
+      if (target.closest('input, textarea, select, [contenteditable]')) return
+      if (target.ownerDocument.querySelector('[role=dialog],[role=alertdialog],[role=menu]')) return
+      const id = tapped ?? hot
+      const message = id ? flat.find((each) => each.id === id) : undefined
+      if (!message || message.removedAt) return
+      event.preventDefault()
+      taskFrom(message)
+    }
+    const view = scroller.current?.ownerDocument.defaultView ?? window
+    view.addEventListener('keydown', onKey)
+    return () => view.removeEventListener('keydown', onKey)
+  }, [canTask, tapped, hot, flat, taskFrom])
+
   /**
    * A right-click on a message offers its tools as a menu, with quick reactions on top. One menu
    * serves the whole history: the message is the one under the pointer. Links, images, media, a
@@ -170,6 +195,7 @@ export function MessageList({
   }
   const menuActions = (message: Message): (MenuAction | null)[] => [
     canWrite ? { label: 'Reply', icon: ArrowTurnBackwardIcon, onSelect: () => onReply(message) } : null,
+    canTask ? { label: 'Make a task', icon: TaskAdd01Icon, onSelect: () => taskFrom(message) } : null,
     canWrite && message.authorId === meId && message.body
       ? { label: 'Edit message', icon: PencilEdit02Icon, onSelect: () => onEdit(message) }
       : null,
@@ -269,6 +295,8 @@ export function MessageList({
                   onHot={setHot}
                   onTap={onTap}
                   onReply={canWrite ? replyTo : undefined}
+                  onTask={canTask ? taskFrom : undefined}
+                  room={room}
                   onEdit={canWrite ? edit : undefined}
                   onReact={canWrite ? reactTo : undefined}
                   onShow={show}
@@ -296,6 +324,7 @@ export function MessageList({
             />
           )}
         </Menu>
+        {createPortal(tasks.dialog, document.body)}
         <ConfirmDialog
           controller={confirmDelete.controller}
           title={deleting === 'mine' ? 'Delete this message?' : 'Remove this message?'}
@@ -399,6 +428,8 @@ function GroupRows({
   onHot,
   onTap,
   onReply,
+  onTask,
+  room,
   onEdit,
   onReact,
   onShow,
@@ -420,6 +451,8 @@ function GroupRows({
   onHot: (id: string) => void
   onTap: (id: string) => void
   onReply: ((message: Message) => void) | undefined
+  onTask: ((message: Message) => void) | undefined
+  room: Room
   onEdit: ((message: Message) => void) | undefined
   onReact: ((message: Message, emoji: string) => void) | undefined
   onShow: (id: string) => void
@@ -503,6 +536,7 @@ function GroupRows({
                   </p>
                 )}
                 {message.file && <Attachment file={message.file} from={name} onOpenImage={onOpenImage} />}
+                {!message.removedAt && <MessageTasks message={message} room={room} />}
                 {message.reactions.length > 0 && (
                   <Reactions
                     reactions={message.reactions}
@@ -516,6 +550,7 @@ function GroupRows({
                 <MessageTools
                   onReact={onReact ? (emoji) => onReact(message, emoji) : undefined}
                   onReply={onReply ? () => onReply(message) : undefined}
+                  onTask={onTask ? () => onTask(message) : undefined}
                   onEdit={
                     onEdit && message.authorId === meId && message.body ? () => onEdit(message) : undefined
                   }
@@ -545,12 +580,14 @@ export const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🎉'
 function MessageTools({
   onReact,
   onReply,
+  onTask,
   onEdit,
   onDelete,
   onReport,
 }: {
   onReact?: ((emoji: string) => void) | undefined
   onReply?: (() => void) | undefined
+  onTask?: (() => void) | undefined
   onEdit?: (() => void) | undefined
   onDelete?: (() => void) | undefined
   onReport?: (() => void) | undefined
@@ -591,6 +628,7 @@ function MessageTools({
         <>
           {onReact && <ToolButton label="Add reaction" icon={SmileIcon} onClick={() => setPicking(true)} />}
           {onReply && <ToolButton label="Reply" icon={ArrowTurnBackwardIcon} onClick={onReply} />}
+          {onTask && <ToolButton label="Make a task (T)" icon={TaskAdd01Icon} onClick={onTask} />}
           {onEdit && <ToolButton label="Edit message" icon={PencilEdit02Icon} onClick={onEdit} />}
           {onReport && <ToolButton label="Report message" icon={Flag01Icon} onClick={onReport} />}
           {onDelete && <ToolButton label="Delete message" icon={Delete02Icon} onClick={onDelete} danger />}
