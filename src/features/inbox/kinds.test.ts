@@ -29,7 +29,7 @@ test('only well-formed stored values are read', () => {
   assert.deepEqual(
     readReach({
       'meeting.soon': { speik: false, browser: false },
-      'task.assigned': { speik: true, browser: true },
+      'task.unknown': { speik: true, browser: true },
       'meeting.moved': { speik: 'yes', browser: true },
     }),
     { 'meeting.soon': { speik: false, browser: false } },

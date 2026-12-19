@@ -73,6 +73,34 @@ export function wordsOf(item: InboxItem, actor: string) {
     }
     case 'meeting.declined':
       return { actor, action: ' declined ', title, after: '', detail: when }
+    default:
+      return taskWords(item, actor)
+  }
+}
+
+/** Tasks: who did what to which item; the detail is its key (and, for a move, where it was). */
+function taskWords(item: InboxItem, actor: string) {
+  const title = item.data.title ?? 'An item'
+  const detail = item.data.key ?? ''
+  const words = { actor, title, after: '', detail }
+  switch (item.kind) {
+    case 'task.assigned':
+      return { ...words, action: ' gave you ' }
+    case 'task.asked':
+      return { ...words, action: ' asked for your input on ' }
+    case 'task.mentioned':
+      return { ...words, action: ' mentioned you on ' }
+    case 'task.answered':
+      return { ...words, action: ' answered you on ' }
+    case 'task.moved':
+      return {
+        ...words,
+        action: ' moved ',
+        after: item.data.to ? ` to ${item.data.to}` : '',
+        detail: [detail, item.data.from && `was ${item.data.from}`].filter(Boolean).join(', '),
+      }
+    default:
+      return { ...words, action: ' commented on ' }
   }
 }
 

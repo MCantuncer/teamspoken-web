@@ -1,10 +1,16 @@
 import {
+  ArrowRight02Icon,
+  AtIcon,
   Calendar03Icon,
   CalendarRemove01Icon,
   Cancel01Icon,
+  CheckmarkCircle02Icon,
   Clock01Icon,
+  Comment01Icon,
+  MessageQuestionIcon,
   Settings02Icon,
   TickDouble02Icon,
+  UserAdd01Icon,
   VolumeHighIcon,
 } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState } from 'react'
@@ -14,10 +20,13 @@ import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
 import { notificationState } from '@/features/alerts/alerts'
 import { mintButton } from '@/features/calendar/meetingRoom'
+import { plainBody } from '@/features/chat/mentions'
 import { JOIN_ON_ARRIVAL } from '@/features/stage/useJoinOnArrival'
+import { splitCode } from '@/features/tasks/code'
 import { useIsPhone } from '@/lib/media'
 import { placeOf } from './alerts'
 import { type InboxItem, useMarkRead, useReach, useShownInbox } from './api'
+import { FOLLOWING_KINDS } from './kinds'
 import { ageOf, wordsOf } from './words'
 
 const quietButton =
@@ -39,7 +48,20 @@ const kindIcon = {
   'meeting.moved': Calendar03Icon,
   'meeting.cancelled': CalendarRemove01Icon,
   'meeting.declined': CalendarRemove01Icon,
+  'task.assigned': UserAdd01Icon,
+  'task.asked': MessageQuestionIcon,
+  'task.mentioned': AtIcon,
+  'task.answered': CheckmarkCircle02Icon,
+  'task.commented': Comment01Icon,
+  'task.moved': ArrowRight02Icon,
 } as const
+
+const TABS = [
+  { id: 'you', name: 'For you' },
+  { id: 'following', name: 'Following' },
+  { id: 'all', name: 'All' },
+] as const
+type Tab = (typeof TABS)[number]['id']
 
 /**
  * The Inbox: what happened that is for me, newest first, in New (unread) and Earlier. Opening an
@@ -83,8 +105,17 @@ export function InboxPanel({ onClose, onSettings }: { onClose: () => void; onSet
     navigate(placeOf(item), join ? { state: JOIN_ON_ARRIVAL } : undefined)
   }
 
-  const fresh = items.filter((item) => !item.readAt)
-  const earlier = items.filter((item) => item.readAt)
+  const [tab, setTab] = useState<Tab>('you')
+  const inTab = (item: InboxItem) =>
+    tab === 'all' || (tab === 'following') === FOLLOWING_KINDS.includes(item.kind)
+  const shown = items.filter(inTab)
+  const counts = {
+    you: items.filter((item) => !item.readAt && !FOLLOWING_KINDS.includes(item.kind)).length,
+    following: items.filter((item) => !item.readAt && FOLLOWING_KINDS.includes(item.kind)).length,
+    all: 0,
+  }
+  const fresh = shown.filter((item) => !item.readAt)
+  const earlier = shown.filter((item) => item.readAt)
 
   return (
     <aside
@@ -134,16 +165,37 @@ export function InboxPanel({ onClose, onSettings }: { onClose: () => void; onSet
         </button>
       </header>
 
+      <div role="tablist" aria-label="Show" className="flex shrink-0 gap-1 px-3 pb-2">
+        {TABS.map((each) => (
+          <button
+            key={each.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === each.id}
+            data-inbox-tab={each.id}
+            onClick={() => setTab(each.id)}
+            className="flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[13px] text-(--ts-text-2) outline-none transition-colors duration-150 hover:bg-white/[0.05] hover:text-(--ts-text) focus-visible:ring-2 focus-visible:ring-(--ts-accent) aria-selected:bg-white/[0.08] aria-selected:text-(--ts-text)"
+          >
+            {each.name}
+            {counts[each.id] > 0 && (
+              <span className="text-[12px] text-(--ts-text-3) tabular-nums">{counts[each.id]}</span>
+            )}
+          </button>
+        ))}
+      </div>
+
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
         {isPending ? null : isError ? (
           <p className="px-2 py-8 text-center text-[13px] text-(--ts-text-2)">
             The Inbox did not load. Try again in a moment.
           </p>
-        ) : !items.length ? (
+        ) : !shown.length ? (
           <div className="flex flex-col items-center gap-1 px-6 py-16 text-center">
             <p className="text-[15px] leading-5 text-(--ts-text)">Nothing here yet</p>
             <p className="text-[13px] leading-5 text-pretty text-(--ts-text-2)">
-              Invites, changes and reminders for your meetings land here.
+              {tab === 'following'
+                ? 'New comments and moves on items you follow land here.'
+                : 'Meeting invites, items given to you and questions for you land here.'}
             </p>
           </div>
         ) : (
@@ -264,16 +316,16 @@ function Row({
               </span>
               {words.after}
             </span>
-            <span className="shrink-0 font-mono text-[12px] leading-5 text-(--ts-text-3) tabular-nums">
+            <span className="shrink-0 text-[12px] leading-5 text-(--ts-text-3) tabular-nums">
               {ageOf(item.createdAt, now)}
             </span>
           </span>
           <span className="truncate text-[13px] leading-5 text-(--ts-text-2)">
             {[words.detail, channel?.name].filter(Boolean).join(' · ')}
           </span>
-          {item.data.reason && (
-            <span className="mt-1 border-l-2 border-(--ts-line-lit) pl-3 text-[13px] leading-5 text-pretty text-(--ts-text)">
-              {item.data.reason}
+          {(item.data.reason || item.data.excerpt) && (
+            <span className="mt-1 line-clamp-3 border-l-2 border-(--ts-line-lit) pr-3 pl-3 text-[13px] leading-5 text-pretty text-(--ts-text)">
+              {item.data.reason ?? excerptText(item.data.excerpt ?? '', members)}
             </span>
           )}
         </span>
@@ -288,4 +340,14 @@ function Row({
       </span>
     </li>
   )
+}
+
+/** A comment's start as plain words: names as @Name, code without its backticks, one line. */
+function excerptText(body: string, members: Parameters<typeof plainBody>[1]) {
+  return splitCode(plainBody(body, members).replace(/`{1,3}$/, ''))
+    .map((piece) => piece.text)
+    .join(' ')
+    .replace(/`{3}/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
 }

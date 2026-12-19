@@ -1,11 +1,20 @@
-/** What can land in the Inbox. Tasks add their kinds later. */
+/** What can land in the Inbox. */
 export const INBOX_KINDS = [
   'meeting.soon',
   'meeting.invited',
   'meeting.moved',
   'meeting.cancelled',
   'meeting.declined',
+  'task.assigned',
+  'task.asked',
+  'task.mentioned',
+  'task.answered',
+  'task.commented',
+  'task.moved',
 ] as const
+
+/** The Following tab: news about items I follow. Everything else is for me ("For you"). */
+export const FOLLOWING_KINDS: readonly InboxKind[] = ['task.commented', 'task.moved']
 export type InboxKind = (typeof INBOX_KINDS)[number]
 
 export const isInboxKind = (value: unknown): value is InboxKind =>
@@ -21,6 +30,12 @@ export const DEFAULT_REACH: Record<InboxKind, Reach> = {
   'meeting.moved': { speik: true, browser: true },
   'meeting.cancelled': { speik: true, browser: true },
   'meeting.declined': { speik: true, browser: false },
+  'task.assigned': { speik: true, browser: true },
+  'task.asked': { speik: true, browser: true },
+  'task.mentioned': { speik: true, browser: true },
+  'task.answered': { speik: true, browser: false },
+  'task.commented': { speik: true, browser: false },
+  'task.moved': { speik: true, browser: false },
 }
 
 /** Quiet hours: no browser alerts between `from` and `to` ("HH:MM", may cross midnight). */
