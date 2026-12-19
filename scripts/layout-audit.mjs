@@ -557,6 +557,8 @@ async function main() {
     }
     await alex.post(`/invites/${data.weekendCode}/accept`)
     let standupId = ''
+    let retroId = ''
+    let retroNotesId = ''
     // Alex in Weekend crew's meetings now: asked to Warm-up games and Check-in (no answer yet),
     // going to Map vote, and the owner of Stream setup, which Leo declined with a reason.
     {
@@ -612,9 +614,11 @@ async function main() {
       const voice = (event, who) => voiceEvent(stack.api, stack.webhook, event, retroRoom.id, who.user.id)
       await voice('participant_joined', alex)
       await voice('participant_joined', maya)
-      await maya.post(`/rooms/${retroRoom.id}/messages`, {
+      const { message: notes } = await maya.post(`/rooms/${retroRoom.id}/messages`, {
         body: 'Notes: keep the bracket draw on Friday, move warm-ups to 19:00.',
       })
+      retroId = retro.id
+      retroNotesId = notes.id
       await alex.post(`/rooms/${retroRoom.id}/messages`, { body: 'Agreed. I will update the calendar.' })
       await voice('participant_left', maya)
       await voice('participant_left', alex)
@@ -711,6 +715,41 @@ async function main() {
       const day = (offset) => {
         const date = new Date(today.getTime() + offset * 86_400_000)
         return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+      }
+      // Tasks meet chat and meetings: Alex made a task from Leo's message in the planning room (the
+      // message shows its status), Maya's message names two keys (live cards under it), a task was
+      // made from the Retro's notes and another put on the Retro. Due dates: one of Alex's today,
+      // Maya's in two days, beside Book the server tomorrow.
+      {
+        const { message: report } = await data.leo.post(`/rooms/${rooms.longRoom.id}/messages`, {
+          body: 'The referee lost voice twice last night when the second team joined.',
+        })
+        await alex.post(`/projects/${project.id}/items`, {
+          title: 'Referee loses voice when a second team joins',
+          type: 'bug',
+          priority: 'high',
+          assigneeId: alex.user.id,
+          sourceMessageId: report.id,
+        })
+        await maya.post(`/rooms/${rooms.longRoom.id}/messages`, {
+          body: 'CUP-2 is the one blocking Saturday. CUP-3 is close, review it tonight?',
+        })
+        if (retroNotesId) {
+          await maya.post(`/projects/${project.id}/items`, {
+            title: 'Move warm-ups to 19:00 on the schedule',
+            assigneeId: alex.user.id,
+            sourceMessageId: retroNotesId,
+          })
+          await maya.post(`/projects/${project.id}/items`, {
+            title: 'Bracket draw on Friday',
+            assigneeId: maya.user.id,
+            meetingId: retroId,
+          })
+        }
+        const { item: voiceDrops } = await maya.get(`/channels/${weekend}/items/CUP-7`)
+        await maya.patch(`/items/${voiceDrops.id}`, { dueOn: day(0) })
+        const { item: bracket } = await maya.get(`/channels/${weekend}/items/CUP-2`)
+        await maya.patch(`/items/${bracket.id}`, { dueOn: day(2) })
       }
       await maya.post(`/sprints/${one.id}/start`, {
         goal: 'Ready for Saturday',
@@ -1372,7 +1411,7 @@ async function main() {
       await screen('calendar week', viewport, {
         who: alex,
         path: calendarPath,
-        check: { headers, hover: phone ? [] : ['[data-tool]', '[data-meeting]'] },
+        check: { headers, hover: phone ? [] : ['[data-tool]', '[data-meeting]', '[data-due-task]'] },
         shot: phone ? 'calendar-phone.png' : 'calendar-week.png',
       })
       // Your day, from the date tile in the dock (in the sheet on a phone): Alex's live Standup with
@@ -1382,7 +1421,7 @@ async function main() {
         path: phone ? calendarPath : '/c/' + weekend,
         check: {
           headers,
-          hover: phone ? [] : ['[data-day-tile]', '[data-day-meeting]', '[data-day-focus] button'],
+          hover: phone ? [] : ['[data-day-tile]', '[data-day-meeting]', '[data-day-focus] button', '[data-due-today] a'],
         },
         shot: phone ? 'your-day-phone.png' : 'your-day.png',
         setup: async (page) => {
@@ -1581,6 +1620,20 @@ async function main() {
           setup: async (page) => {
             await page.getByRole('button', { name: /^Retro/ }).click({ position: { x: 8, y: 8 } })
             await page.locator('[data-meeting-after]').waitFor({ timeout: 5000 })
+            await settle(page, 300)
+          },
+        })
+        // The Retro's tasks: one made from its notes, one put on it.
+        await screen('calendar meeting tasks', viewport, {
+          who: alex,
+          path: calendarPath,
+          check: { headers, hover: ['[data-meeting-tasks] a'] },
+          shot: 'calendar-meeting-tasks.png',
+          setup: async (page) => {
+            await page.getByRole('button', { name: /^Retro/ }).click({ position: { x: 8, y: 8 } })
+            const tasks = page.locator('[data-meeting-tasks]')
+            await tasks.locator('a').first().waitFor({ timeout: 5000 })
+            await tasks.scrollIntoViewIfNeeded()
             await settle(page, 300)
           },
         })
@@ -1830,6 +1883,33 @@ async function main() {
         setup: async (page) => {
           await openComments(page)
           await page.locator('[data-item-activity]').scrollIntoViewIfNeeded()
+          await settle(page, 300)
+        },
+      })
+      // Tasks in chat: Leo's message shows the task Alex made from it, Maya's names two keys and
+      // their live cards sit under it. Then Make a task pressed on Leo's message.
+      const planning = roomPath(weekend, rooms.longRoom)
+      await screen('task cards in chat', viewport, {
+        who: alex,
+        path: planning,
+        check: { headers, hover: phone ? [] : ['[data-task-chip]', '[data-task-card]'] },
+        shot: phone ? 'tasks-chat-phone.png' : 'tasks-chat.png',
+        setup: async (page) => {
+          await page.locator('[data-task-card]').first().waitFor({ timeout: 5000 })
+          await settle(page, 300)
+        },
+      })
+      await screen('task from a message (pressed)', viewport, {
+        who: alex,
+        path: planning,
+        shot: phone ? 'tasks-from-message-phone.png' : 'tasks-from-message.png',
+        setup: async (page) => {
+          const leo = page.locator('[data-message]').filter({ hasText: 'The referee lost voice' })
+          await leo.waitFor({ timeout: 5000 })
+          if (phone) await leo.click({ position: { x: 60, y: 10 } })
+          else await leo.hover()
+          await page.getByRole('button', { name: 'Make a task (T)' }).click()
+          await page.getByRole('dialog').waitFor({ timeout: 5000 })
           await settle(page, 300)
         },
       })

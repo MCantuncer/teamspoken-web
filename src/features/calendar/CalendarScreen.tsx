@@ -11,6 +11,8 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { ToolEmpty, ToolScreen } from '@/features/channel/ToolScreen'
 import { PhoneBar } from '@/features/room/routes'
 import { isTyping } from '@/features/shortcuts/keys'
+import { type Item, useDueItems } from '@/features/tasks/api'
+import { DueChip } from '@/features/tasks/dueTasks'
 import { useIsPhone } from '@/lib/media'
 import type { Scope } from './api'
 import { type Meeting, useMeetingMutations, useWeekMeetings } from './api'
@@ -18,7 +20,7 @@ import { MeetingDetails, whenLine } from './MeetingDetails'
 import { MeetingDialog, type MeetingDraft, newMeetingDraft } from './MeetingDialog'
 import { askScope, createScopeAsk, ScopeDialog } from './ScopeDialog'
 import { meetingStates, myAnswer, startsIn, WeekGrid } from './WeekGrid'
-import { addDays, isoWeek, nextSlot, sameDate, startOfWeek, timeValue } from './week'
+import { addDays, dateValue, isoWeek, nextSlot, sameDate, startOfWeek, timeValue } from './week'
 
 /** The clock, to the minute: what is live, next and past moves on its own. */
 function useNow() {
@@ -47,6 +49,9 @@ export function CalendarScreen({ channel }: { channel: MyChannel }) {
   const memberList = useMembers(channel.id).data ?? []
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()))
   const { data: meetings = [], isPending, isError } = useWeekMeetings(channel.id, weekStart)
+  const due =
+    useDueItems(channel.id, dateValue(weekStart), dateValue(addDays(weekStart, 6)), !!channel.tasksEnabled)
+      .data ?? []
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const selected = meetings.find((meeting) => meeting.id === selectedId) ?? null
   const states = useMemo(() => meetingStates(meetings, now), [meetings, now])
@@ -299,6 +304,7 @@ export function CalendarScreen({ channel }: { channel: MyChannel }) {
         <ToolEmpty title="Couldn’t load the week" body="Check your connection; it tries again on its own." />
       ) : isPending ? null : isPhone ? (
         <WeekList
+          due={due}
           weekStart={weekStart}
           meId={me?.id ?? ''}
           meetings={meetings}
@@ -317,6 +323,7 @@ export function CalendarScreen({ channel }: { channel: MyChannel }) {
             selectedId={selectedId}
             onSelect={(meeting) => setSelectedId((current) => (current === meeting.id ? null : meeting.id))}
             onPickSlot={(start) => openNew(start)}
+            due={due}
           />
         </div>
       )}
@@ -332,6 +339,7 @@ const dayName = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeri
  * in place of the list; the full phone Calendar comes with Your day.
  */
 function WeekList({
+  due,
   weekStart,
   meId,
   meetings,
@@ -339,6 +347,7 @@ function WeekList({
   now,
   onSelect,
 }: {
+  due: Item[]
   weekStart: Date
   meId: string
   meetings: Meeting[]
@@ -348,16 +357,27 @@ function WeekList({
 }) {
   const states = meetingStates(meetings, now)
   const days = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index))
-    .map((day) => ({ day, items: meetings.filter((meeting) => sameDate(new Date(meeting.startsAt), day)) }))
-    .filter((each) => each.items.length)
+    .map((day) => ({
+      day,
+      items: meetings.filter((meeting) => sameDate(new Date(meeting.startsAt), day)),
+      tasks: due.filter((item) => item.dueOn === dateValue(day)),
+    }))
+    .filter((each) => each.items.length || each.tasks.length)
   if (!days.length) return <ToolEmpty title="No meetings this week" body="Press New meeting to plan one." />
   return (
     <div className="-mx-3 mt-4 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto scroll-py-2 px-3 pb-2">
-      {days.map(({ day, items }) => (
+      {days.map(({ day, items, tasks }) => (
         <section key={day.toISOString()} className="flex flex-col gap-1">
           <h2 className={`text-[13px] ${sameDate(day, now) ? 'text-(--ts-accent)' : 'text-(--ts-text-3)'}`}>
             {dayName.format(day)}
           </h2>
+          {tasks.length > 0 && (
+            <div className="flex flex-wrap gap-1 pb-1">
+              {tasks.map((item) => (
+                <DueChip key={item.id} item={item} />
+              ))}
+            </div>
+          )}
           <ul className="flex flex-col gap-1">
             {items.map((meeting) => {
               const state = states.get(meeting.id)

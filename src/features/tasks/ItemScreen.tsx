@@ -1,13 +1,15 @@
 import {
   ArrowDown01Icon,
   ArrowLeft01Icon,
+  Calendar03Icon,
   Cancel01Icon,
   Delete02Icon,
+  Message01Icon,
   PencilEdit02Icon,
 } from '@hugeicons/core-free-icons'
 import { type ReactNode, useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
-import { canManage, useMe, useMemberMap, useMembers } from '@/api/queries'
+import { Link, useNavigate, useParams } from 'react-router'
+import { canManage, useMe, useMemberMap, useMembers, useRooms } from '@/api/queries'
 import type { MyChannel } from '@/api/types'
 import { ConfirmDialog, fieldClass } from '@/components/Dialog'
 import { Face } from '@/components/Face'
@@ -418,6 +420,7 @@ function ItemDetails({
           <Chevron />
         </PickMenu>
       </Field>
+      <ItemSources item={item} />
       <p className="flex items-center gap-2 border-t border-(--ts-line) pt-4 text-[13px] leading-5 text-(--ts-text-3)">
         {reporter && <Face userId={reporter.id} name={reporter.nickname} size={20} />}
         <span className="min-w-0 truncate">
@@ -432,4 +435,33 @@ function ItemDetails({
 /** A sprint's name; a finished one is no longer offered but is still named. */
 function sprintNameOf(id: string, open: { id: string; name: string }[]) {
   return open.find((each) => each.id === id)?.name ?? 'A finished sprint'
+}
+
+const sourceLink =
+  'flex min-h-10 items-center gap-2.5 rounded-lg px-2 -mx-2 text-[13px] leading-5 text-(--ts-text-2) outline-none transition-colors duration-150 hover:bg-white/[0.05] hover:text-(--ts-text) focus-visible:ring-2 focus-visible:ring-(--ts-accent) active:bg-white/[0.08]'
+
+/** Where it came from: the message it was made from, the meeting it is on. Links to both. */
+function ItemSources({ item }: { item: Item }) {
+  const rooms = useRooms(item.channelId).data ?? []
+  if (!item.sourceRoomId && !item.meetingId) return null
+  const room = rooms.find((each) => each.id === item.sourceRoomId)
+  const channel = `/c/${encodeURIComponent(item.channelId)}`
+  return (
+    <div className="flex flex-col" data-item-sources>
+      {item.sourceRoomId && room && !room.meeting && (
+        <Link to={`${channel}/r/${encodeURIComponent(room.id)}`} className={sourceLink}>
+          <Icon icon={Message01Icon} size={16} />
+          <span className="min-w-0 truncate">Made from a message in {room.name}</span>
+        </Link>
+      )}
+      {item.meetingId && (
+        <Link to={`${channel}/calendar?meeting=${encodeURIComponent(item.meetingId)}`} className={sourceLink}>
+          <Icon icon={Calendar03Icon} size={16} />
+          <span className="min-w-0 truncate">
+            {item.sourceRoomId ? 'Made in a meeting' : 'On a meeting'} · Open in Calendar
+          </span>
+        </Link>
+      )}
+    </div>
+  )
 }
