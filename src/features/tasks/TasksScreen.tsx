@@ -8,9 +8,8 @@ import {
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { canManage, useMemberMap, useMembers } from '@/api/queries'
-import type { Member, MyChannel } from '@/api/types'
+import type { MyChannel } from '@/api/types'
 import { ConfirmDialog } from '@/components/Dialog'
-import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
 import { createConfirm, createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
@@ -21,6 +20,7 @@ import { isTyping } from '@/features/shortcuts/keys'
 import { useIsPhone } from '@/lib/media'
 import {
   type Item,
+  type ItemPatch,
   type Project,
   type Sprint,
   useItems,
@@ -32,9 +32,10 @@ import { BacklogView } from './BacklogView'
 import { BoardView } from './BoardView'
 import { CreateItemDialog } from './CreateItemDialog'
 import { FinishSprintDialog } from './FinishSprintDialog'
-import { FlowMark, PRIORITY_NAMES, PriorityMark, TypeGlyph } from './marks'
+import { ListView } from './ListView'
 import { PickMenu } from './PickMenu'
 import { ProjectDialog } from './ProjectDialog'
+import { QuickPeek } from './QuickPeek'
 import { StartSprintDialog } from './StartSprintDialog'
 import { dayOf, daysLeft, pointsOf } from './sprint'
 
@@ -123,6 +124,8 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
   const [createDialog] = useState(() => createDialogController())
   const [confirmDelete] = useState(() => createConfirm())
   const [editing, setEditing] = useState<Project | null>(null)
+  const [peekDialog] = useState(() => createDialogController())
+  const [peekId, setPeekId] = useState<string | null>(null)
   const sorted = useMemo(() => (project ? sortItems(items, project) : []), [items, project])
 
   useEffect(() => {
@@ -255,6 +258,47 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
   )
 
   const open = (item: Item) => navigate(`/c/${channel.id}/tasks/${item.key}`)
+  const save = (item: Item, patch: ItemPatch) =>
+    updateItem.mutate({ item, patch }, { onError: failed(`${item.key} not saved`) })
+
+  // Quick peek: Space on an item in any view; J and K walk the view's own order.
+  const peekOrder =
+    view === 'list'
+      ? sorted
+      : view === 'board' && project
+        ? [...boardItems].sort(
+            (a, b) =>
+              project.statuses.findIndex((s) => s.id === a.statusId) -
+                project.statuses.findIndex((s) => s.id === b.statusId) || a.rank - b.rank,
+          )
+        : sorted
+  const peeked = items.find((item) => item.id === peekId) ?? null
+  const peekAt = (item: Item) => {
+    setPeekId(item.id)
+    void peekDialog.open().then(() => setPeekId(null))
+  }
+  const stepPeek = (by: 1 | -1) => {
+    const at = peekOrder.findIndex((item) => item.id === peekId)
+    const next = peekOrder[Math.min(peekOrder.length - 1, Math.max(0, at + by))]
+    if (next) setPeekId(next.id)
+  }
+  useEffect(() => {
+    if (view === 'list' || isPhone) return
+    // Board and backlog: Space on a focused card peeks it.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== ' ' || event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      const key = target?.closest<HTMLElement>('[data-card], [data-backlog] [data-item]')
+      const keyOf = key?.dataset.card ?? key?.dataset.item
+      const item = keyOf ? items.find((each) => each.key === keyOf) : undefined
+      if (!item) return
+      event.preventDefault()
+      setPeekId(item.id)
+      void peekDialog.open().then(() => setPeekId(null))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [view, isPhone, items, peekDialog])
 
   return (
     <ToolScreen
@@ -347,13 +391,29 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
           }}
         />
       ) : (
-        <ItemList
+        <ListView
+          key={project.id}
           items={sorted}
+          allItems={items}
           project={project}
-          members={memberMap}
+          members={members}
+          memberMap={memberMap}
+          sprints={sprints}
           now={now}
-          onOpen={open}
           phone={isPhone}
+          onOpen={open}
+          onPeek={peekAt}
+          onSave={save}
+          onBulk={(picked, patch) =>
+            mutations.bulkUpdate.mutate(
+              { projectId: project.id, items: picked, patch },
+              {
+                onSuccess: (changed) =>
+                  toast.success(`${changed.length} ${changed.length === 1 ? 'item' : 'items'} changed`),
+                onError: failed('Items not changed'),
+              },
+            )
+          }
         />
       )}
       <ProjectDialog
@@ -392,6 +452,21 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
                 throw error
               })
           }
+        />
+      )}
+      {project && (
+        <QuickPeek
+          controller={peekDialog}
+          item={peeked}
+          project={project}
+          members={members}
+          now={now}
+          onSave={save}
+          onOpen={(item) => {
+            peekDialog.close()
+            open(item)
+          }}
+          onStep={stepPeek}
         />
       )}
       <StartSprintDialog
@@ -479,95 +554,4 @@ function sprintLine(project: Project, sprint: Sprint, done: number, total: numbe
             ? ' · last day'
             : ` · ended ${sprint.endsOn ? shortDay.format(new Date(`${sprint.endsOn}T12:00`)) : ''}`
   return `${project.key} · ${sprint.name} · ${done} of ${total} pts done${days}`
-}
-
-const columns = 'grid grid-cols-[minmax(0,1fr)_220px_112px_32px] items-center gap-4'
-
-/** The project's items: type, title and key; where in the flow; priority; who has it. */
-function ItemList({
-  items,
-  project,
-  members,
-  now,
-  onOpen,
-  phone,
-}: {
-  items: Item[]
-  project: Project
-  members: Map<string, Member>
-  now: Date
-  onOpen: (item: Item) => void
-  phone: boolean
-}) {
-  return (
-    <div className="-mx-2 mt-4 flex min-h-0 flex-1 flex-col overflow-y-auto" data-item-list>
-      {!phone && (
-        <div
-          className={`${columns} h-9 shrink-0 border-b border-(--ts-line) px-4 text-[13px] text-(--ts-text-3)`}
-          aria-hidden
-        >
-          <span>Item</span>
-          <span>Where in the flow</span>
-          <span>Priority</span>
-          <span />
-        </div>
-      )}
-      <ul className="flex flex-col pb-2">
-        {items.map((item) => {
-          const assignee = item.assigneeId ? members.get(item.assigneeId) : undefined
-          const done = project.statuses.find((s) => s.id === item.statusId)?.category === 'done'
-          return (
-            <li key={item.id} className="border-b border-(--ts-line)">
-              <button
-                type="button"
-                data-item={item.key}
-                onClick={() => onOpen(item)}
-                className={`w-full cursor-pointer rounded-lg px-4 text-left outline-none transition-colors hover:bg-white/[0.04] focus-visible:ring-2 focus-visible:ring-(--ts-accent) focus-visible:ring-inset ${
-                  phone ? 'flex flex-col gap-1.5 py-3' : `${columns} min-h-14`
-                }`}
-              >
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <TypeGlyph type={item.type} />
-                  <span
-                    className={`${phone ? 'line-clamp-2' : 'truncate'} text-[15px] leading-5 ${done ? 'text-(--ts-text-2)' : 'text-(--ts-text)'}`}
-                  >
-                    {item.title}
-                  </span>
-                  <span className="ts-nums shrink-0 text-[12px] leading-5 text-(--ts-text-3)">
-                    {item.key}
-                  </span>
-                </span>
-                {phone ? (
-                  <span className="flex items-center gap-3 pl-[26px]">
-                    <FlowMark item={item} project={project} now={now} />
-                    <span className="ml-auto flex items-center gap-2">
-                      <PriorityMark priority={item.priority} />
-                      {assignee && <Face userId={assignee.id} name={assignee.nickname} size={22} />}
-                    </span>
-                  </span>
-                ) : (
-                  <>
-                    <FlowMark item={item} project={project} now={now} />
-                    <span
-                      className={`flex items-center gap-2 text-[13px] ${done ? 'text-(--ts-text-3)' : 'text-(--ts-text-2)'}`}
-                    >
-                      <PriorityMark priority={item.priority} />
-                      {PRIORITY_NAMES[item.priority]}
-                    </span>
-                    <span className="flex justify-end">
-                      {assignee ? (
-                        <Face userId={assignee.id} name={assignee.nickname} size={24} />
-                      ) : (
-                        <span className="sr-only">No one has it</span>
-                      )}
-                    </span>
-                  </>
-                )}
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-    </div>
-  )
 }
