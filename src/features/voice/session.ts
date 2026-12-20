@@ -289,10 +289,12 @@ class VoiceSession {
   /** Mic routing runs one change at a time: a toggle during a load waits for it. */
   private noiseWork: Promise<void> = Promise.resolve()
   /**
-   * Why the mic runs without the model, if it does. A device that is too `slow` stays that way
-   * until the page is loaded again; a load that `failed` is tried again on the next call.
+   * Why the mic runs without the model in this call, if it does. Both are tried again on the next
+   * call: a `slow` spell is often a game's busiest minutes, not the machine.
    */
   private modelRuledOut: 'slow' | 'failed' | null = null
+  /** The person was told the model fell back for slowness: once per page, not every call. */
+  private slowTold = false
   /** The noise model for this call, loading or loaded (null when it failed to load). */
   private filterLoad: Promise<NoiseFilter | null> | null = null
   private noticeListeners = new Set<(notice: VoiceNotice) => void>()
@@ -386,7 +388,7 @@ class VoiceSession {
   async join(channelId: string, roomId: string) {
     if (this.snapshot.roomId === roomId && this.snapshot.status !== 'idle') return
     await this.leave()
-    if (this.modelRuledOut === 'failed') this.modelRuledOut = null
+    this.modelRuledOut = null
     this.set({ ...this.idle(), status: 'connecting', channelId, roomId })
     const settings = getSettings()
     // From the click: the model loads while the call connects, so the mic can open on it.
@@ -669,7 +671,8 @@ class VoiceSession {
    */
   async setNoiseModel(on: boolean) {
     updateSettings({ ownNoiseModel: on })
-    if (on && this.modelRuledOut === 'failed') this.modelRuledOut = null
+    // Asked for by hand: tried again, whatever ruled it out earlier in this call.
+    if (on) this.modelRuledOut = null
     await this.applyNoise()
   }
 
@@ -831,7 +834,8 @@ class VoiceSession {
   private ruleOutModel(reason: 'slow' | 'failed') {
     if (this.modelRuledOut) return
     this.modelRuledOut = reason
-    this.notify({ kind: 'noise-filter', reason })
+    if (reason !== 'slow' || !this.slowTold) this.notify({ kind: 'noise-filter', reason })
+    if (reason === 'slow') this.slowTold = true
     void this.applyNoise()
   }
 
