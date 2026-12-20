@@ -89,3 +89,23 @@ export function sprintOptions(sprints: Sprint[]): PickOption<string>[] {
 export const pointsValue = (points: number | null) => (points === null ? NO_POINTS : String(points))
 export const pointsFrom = (value: string) => (value === NO_POINTS ? null : Number(value))
 export const pointsWord = (points: number) => `${points} ${points === 1 ? 'point' : 'points'}`
+
+const dayValue = (offset: number) => {
+  const date = new Date()
+  date.setDate(date.getDate() + offset)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+export const NO_DUE = 'none'
+
+/** Quick due dates; the item page keeps a full date field. */
+export const dueOptions = (): PickOption<string>[] => [
+  { value: dayValue(0), label: 'Today' },
+  { value: dayValue(1), label: 'Tomorrow' },
+  { value: dayValue(7), label: 'In a week' },
+  { value: dayValue(14), label: 'In two weeks' },
+  { value: NO_DUE, label: 'No due date' },
+]
+
+export const dueWords = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
+export const dueText = (dueOn: string) => dueWords.format(new Date(`${dueOn}T12:00`))

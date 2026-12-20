@@ -7,7 +7,7 @@ import {
 } from '@hugeicons/core-free-icons'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { canManage, useMemberMap, useMembers } from '@/api/queries'
+import { canManage, useMe, useMemberMap, useMembers } from '@/api/queries'
 import type { MyChannel } from '@/api/types'
 import { ConfirmDialog } from '@/components/Dialog'
 import { Icon } from '@/components/Icon'
@@ -19,10 +19,13 @@ import { ToolEmpty, ToolScreen } from '@/features/channel/ToolScreen'
 import { isTyping } from '@/features/shortcuts/keys'
 import { useIsPhone } from '@/lib/media'
 import {
+  type Column,
+  type Filter,
   type Item,
   type ItemPatch,
   type Project,
   type Sprint,
+  useColumns,
   useItems,
   useProjects,
   useSprints,
@@ -30,8 +33,11 @@ import {
 } from './api'
 import { BacklogView } from './BacklogView'
 import { BoardView } from './BoardView'
+import { ColumnsMenu } from './ColumnsMenu'
 import { CreateItemDialog } from './CreateItemDialog'
+import { FilterBar } from './FilterBar'
 import { FinishSprintDialog } from './FinishSprintDialog'
+import { isActive, matches } from './filter'
 import { ListView } from './ListView'
 import { PickMenu } from './PickMenu'
 import { ProjectDialog } from './ProjectDialog'
@@ -46,6 +52,9 @@ const lastViewKey = (channelId: string) => `teamspoken.tasks-view.${channelId}`
 
 const tinted =
   'flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-(--ts-accent)/25 bg-linear-to-b from-(--ts-accent)/[0.24] to-(--ts-accent)/[0.15] pr-2 pl-3.5 text-[13px] font-medium text-[#b6f5e4] outline-none transition-[filter,scale] duration-150 hover:brightness-115 focus-visible:ring-2 focus-visible:ring-(--ts-accent) active:scale-[0.97]'
+
+/** What the list shows before the columns load, and if they never do. */
+const DEFAULT_COLUMNS: Column[] = ['flow', 'priority', 'points', 'assignee']
 
 const lastProjectKey = (channelId: string) => `teamspoken.project.${channelId}`
 
@@ -126,7 +135,22 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
   const [editing, setEditing] = useState<Project | null>(null)
   const [peekDialog] = useState(() => createDialogController())
   const [peekId, setPeekId] = useState<string | null>(null)
-  const sorted = useMemo(() => (project ? sortItems(items, project) : []), [items, project])
+  const meId = useMe().data?.id ?? ''
+  // The filter belongs to the project it was set on; another project starts clear.
+  const [filterState, setFilterState] = useState<{ projectId: string; filter: Filter }>({
+    projectId: '',
+    filter: {},
+  })
+  const filter = filterState.projectId === project?.id ? filterState.filter : {}
+  const setFilter = (next: Filter) => setFilterState({ projectId: project?.id ?? '', filter: next })
+  const today = dayOf(now)
+  const shown = useMemo(() => {
+    if (!isActive(filter)) return items
+    const at = new Date(`${today}T12:00`)
+    return items.filter((item) => matches(item, filter, at))
+  }, [items, filter, today])
+  const columns = useColumns(project?.id).data?.columns ?? DEFAULT_COLUMNS
+  const sorted = useMemo(() => (project ? sortItems(shown, project) : []), [shown, project])
 
   useEffect(() => {
     if (project) localStorage.setItem(lastProjectKey(channel.id), project.id)
@@ -141,7 +165,7 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
     setSearch({ ...(project ? { project: project.id } : {}), view: next }, { replace: true })
   const failed = (what: string) => (error: Error) => toast.error(what, { description: error.message })
   // The board shows the running sprint; with none running, every item.
-  const boardItems = active ? items.filter((item) => item.sprintId === active.id) : items
+  const boardItems = active ? shown.filter((item) => item.sprintId === active.id) : shown
   const doneIds = new Set(project?.statuses.filter((s) => s.category === 'done').map((s) => s.id))
   const activeItems = active ? items.filter((item) => item.sprintId === active.id) : []
   const activeDone = activeItems.filter((item) => doneIds.has(item.statusId))
@@ -333,7 +357,24 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
             )}
           </div>
         </div>
-      ) : itemsPending ? null : !items.length && view !== 'backlog' ? (
+      ) : null}
+      {project && !itemsPending && (items.length > 0 || view === 'backlog') && (
+        <FilterBar
+          projectId={project.id}
+          filter={filter}
+          onChange={setFilter}
+          members={members}
+          meId={meId}
+          phone={isPhone}
+          shown={view === 'board' ? boardItems.length : shown.length}
+          total={
+            view === 'board' && active
+              ? items.filter((item) => item.sprintId === active.id).length
+              : items.length
+          }
+        />
+      )}
+      {isPending || !project ? null : itemsPending ? null : !items.length && view !== 'backlog' ? (
         <ToolEmpty title="No items yet" body="Press C, or New item, to add the first one in a line." />
       ) : view === 'board' ? (
         <BoardView
@@ -359,7 +400,7 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
         />
       ) : view === 'backlog' ? (
         <BacklogView
-          items={items}
+          items={shown}
           sprints={sprints}
           project={project}
           members={memberMap}
@@ -404,6 +445,16 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
           onOpen={open}
           onPeek={peekAt}
           onSave={save}
+          columns={columns}
+          text={filter.text}
+          columnsMenu={
+            <ColumnsMenu
+              projectId={project.id}
+              meId={meId}
+              meName={memberMap.get(meId)?.nickname ?? 'You'}
+              admin={admin}
+            />
+          }
           onBulk={(picked, patch) =>
             mutations.bulkUpdate.mutate(
               { projectId: project.id, items: picked, patch },

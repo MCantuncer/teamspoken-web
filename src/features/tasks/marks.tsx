@@ -98,7 +98,8 @@ export function StatusIcon({ icon, size = 14 }: { icon: string; size?: number })
   return <HugeiconsIcon icon={svg} size={size} strokeWidth={STROKE} absoluteStrokeWidth aria-hidden />
 }
 
-const since = (iso: string, now: Date) => {
+/** How long ago, short: 4m, 2h, 3d. */
+export const since = (iso: string, now: Date) => {
   const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(iso)) / 60_000))
   if (minutes < 60) return `${Math.max(1, minutes)}m`
   if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h`

@@ -751,6 +751,11 @@ async function main() {
         const { item: bracket } = await maya.get(`/channels/${weekend}/items/CUP-2`)
         await maya.patch(`/items/${bracket.id}`, { dueOn: day(2) })
       }
+      // Alex's own saved view on the project.
+      await alex.post(`/projects/${project.id}/views`, {
+        name: 'Urgent bugs',
+        filter: { types: ['bug'], priorities: ['high', 'highest'] },
+      })
       await maya.post(`/sprints/${one.id}/start`, {
         goal: 'Ready for Saturday',
         startsOn: day(-3),
@@ -1955,6 +1960,107 @@ async function main() {
             await page.locator('[data-peek]').waitFor({ timeout: 5000 })
             await settle(page, 300)
             return '[role=dialog]'
+          },
+        })
+      }
+      // Filters and saved views: words lit in the titles, a priority picked, the count; the Filter
+      // menu with Alex's saved view; Save as a view; and the columns, with two added on this page.
+      const filterTo = async (page) => {
+        await page.locator('[data-item]').first().waitFor({ timeout: 5000 })
+        await page.getByRole('searchbox', { name: 'Search items' }).fill('bracket')
+        await page.locator('[data-filter-open]').click()
+        await page.locator('[data-filter-menu]').waitFor({ timeout: 5000 })
+        await page.locator('[data-filter-menu]').getByRole('button', { name: 'Highest' }).click()
+        await page.locator('[data-filter-menu]').getByRole('button', { name: 'High', exact: true }).click()
+        await settle(page, 200)
+      }
+      await screen('tasks filtered', viewport, {
+        who: alex,
+        path: `${tasksPath}?view=list`,
+        check: { headers, hover: phone ? [] : ['[data-filter-chip] button', '[data-filter-bar] button'] },
+        shot: phone ? 'tasks-filtered-phone.png' : 'tasks-filtered.png',
+        setup: async (page) => {
+          await filterTo(page)
+          await page.keyboard.press('Escape')
+          await page.locator('[data-filter-menu]').waitFor({ state: 'hidden', timeout: 5000 })
+          await settle(page, 300)
+        },
+      })
+      await screen('tasks filter menu (pressed)', viewport, {
+        who: alex,
+        path: `${tasksPath}?view=list`,
+        check: { hover: ['[data-filter-menu] button'] },
+        shot: phone ? 'tasks-filter-menu-phone.png' : 'tasks-filter-menu.png',
+        setup: async (page) => {
+          await filterTo(page)
+          await settle(page, 300)
+          return '[data-filter-menu]'
+        },
+      })
+      await screen('tasks save view (pressed)', viewport, {
+        who: alex,
+        path: `${tasksPath}?view=list`,
+        setup: async (page) => {
+          await filterTo(page)
+          await page.locator('[data-save-view]').click()
+          await page.getByRole('textbox', { name: 'View name' }).fill('Bracket fixes')
+          await settle(page, 300)
+          return '[data-filter-menu]'
+        },
+      })
+      await screen('tasks saved view on (pressed)', viewport, {
+        who: alex,
+        path: `${tasksPath}?view=list`,
+        setup: async (page) => {
+          await page.locator('[data-item]').first().waitFor({ timeout: 5000 })
+          await page.locator('[data-filter-open]').click()
+          await page
+            .locator('[data-saved-view]')
+            .getByRole('button', { name: 'Urgent bugs', exact: true })
+            .click()
+          await settle(page, 300)
+          return '[data-filter-menu]'
+        },
+      })
+      if (!phone) {
+        await screen('tasks columns menu', viewport, {
+          who: alex,
+          path: `${tasksPath}?view=list`,
+          check: { hover: ['[data-columns-menu] button'] },
+          shot: 'tasks-columns.png',
+          setup: async (page) => {
+            await page.locator('[data-item]').first().waitFor({ timeout: 5000 })
+            await page.locator('[data-columns-open]').click()
+            await page.locator('[data-columns-menu]').waitFor({ timeout: 5000 })
+            await settle(page, 300)
+            return '[data-columns-menu]'
+          },
+        })
+        await screen('tasks columns added (pressed)', viewport, {
+          who: alex,
+          path: `${tasksPath}?view=list`,
+          shot: 'tasks-columns-added.png',
+          setup: async (page) => {
+            // Added on this page only: the server keeps Alex's columns as they were for the next sizes.
+            await page.route('**/columns', (route) =>
+              route.request().method() === 'PUT'
+                ? route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({
+                      columns: JSON.parse(route.request().postData() ?? '{}').columns,
+                      own: true,
+                      projectDefault: ['flow', 'priority', 'points', 'assignee'],
+                    }),
+                  })
+                : route.continue(),
+            )
+            await page.locator('[data-item]').first().waitFor({ timeout: 5000 })
+            await page.locator('[data-columns-open]').click()
+            await page.locator('[data-columns-menu]').getByRole('button', { name: /Due date/ }).click()
+            await page.locator('[data-columns-menu]').getByRole('button', { name: /Sprint/ }).click()
+            await page.keyboard.press('Escape')
+            await settle(page, 400)
           },
         })
       }
