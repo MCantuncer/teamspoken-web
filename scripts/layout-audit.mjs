@@ -1857,6 +1857,107 @@ async function main() {
           await settle(page, 300)
         },
       })
+      // Speed (desktop): quick peek from the list with Space, a field opened by its letter, a cell
+      // edited in place, and bulk edit with three rows picked by X.
+      if (!phone) {
+        const listReady = async (page) => {
+          await page.locator('[data-item]').first().waitFor({ timeout: 5000 })
+          await settle(page, 200)
+        }
+        const peek = async (page) => {
+          await listReady(page)
+          await page.locator(`[data-item="${firstItemKey}"] [data-row-open]`).focus()
+          await page.keyboard.press('Space')
+          await page.locator('[data-peek]').waitFor({ timeout: 5000 })
+          await settle(page, 300)
+        }
+        await screen('task quick peek', viewport, {
+          who: alex,
+          path: `${tasksPath}?view=list`,
+          shot: 'tasks-peek.png',
+          setup: async (page) => {
+            await peek(page)
+            return '[role=dialog]'
+          },
+        })
+        await screen('task quick peek walked (pressed)', viewport, {
+          who: alex,
+          path: `${tasksPath}?view=list`,
+          setup: async (page) => {
+            await peek(page)
+            await page.keyboard.press('j')
+            await settle(page, 300)
+            return '[role=dialog]'
+          },
+        })
+        await screen('task quick peek field (pressed)', viewport, {
+          who: alex,
+          path: `${tasksPath}?view=list`,
+          check: { hover: ['[role=menu] [role=menuitem]'] },
+          shot: 'tasks-peek-field.png',
+          setup: async (page) => {
+            await peek(page)
+            await page.keyboard.press('a')
+            await page.getByRole('menu').waitFor({ timeout: 5000 })
+            await settle(page, 300)
+            return '[role=menu]'
+          },
+        })
+        await screen('task list cell edit (pressed)', viewport, {
+          who: alex,
+          path: `${tasksPath}?view=list`,
+          check: { hover: ['[role=menu] [role=menuitem]'] },
+          shot: 'tasks-list-edit.png',
+          setup: async (page) => {
+            await listReady(page)
+            await page.locator('[data-item]').nth(1).getByRole('button', { name: /^Priority of/ }).click()
+            await page.getByRole('menu').waitFor({ timeout: 5000 })
+            await settle(page, 300)
+            return '[role=menu]'
+          },
+        })
+        await screen('task bulk edit (pressed)', viewport, {
+          who: alex,
+          path: `${tasksPath}?view=list`,
+          check: { hover: ['[data-bulk-bar] button', '[data-item] label'] },
+          shot: 'tasks-bulk.png',
+          setup: async (page) => {
+            await listReady(page)
+            for (const index of [2, 3, 5]) {
+              await page.locator('[data-item]').nth(index).locator('[data-row-open]').focus()
+              await page.keyboard.press('x')
+            }
+            await page.locator('[data-bulk-bar]').waitFor({ timeout: 5000 })
+            await page.locator('[data-bulk-bar]').getByRole('button', { name: 'Status' }).click()
+            await page.getByRole('menu').waitFor({ timeout: 5000 })
+            await settle(page, 300)
+            return '[role=menu]'
+          },
+        })
+        await screen('task bulk bar', viewport, {
+          who: alex,
+          path: `${tasksPath}?view=list`,
+          check: { hover: ['[data-bulk-bar] button'] },
+          setup: async (page) => {
+            await listReady(page)
+            await page.locator('[data-item]').first().locator('label').click()
+            await page.locator('[data-bulk-bar]').waitFor({ timeout: 5000 })
+            await settle(page, 300)
+          },
+        })
+        await screen('task quick peek on the board', viewport, {
+          who: alex,
+          path: `${tasksPath}?view=board`,
+          setup: async (page) => {
+            await page.locator('[data-card]').first().waitFor({ timeout: 5000 })
+            await page.locator('[data-card]').first().focus()
+            await page.keyboard.press('Space')
+            await page.locator('[data-peek]').waitFor({ timeout: 5000 })
+            await settle(page, 300)
+            return '[role=dialog]'
+          },
+        })
+      }
       await screen('task item page', viewport, {
         who: alex,
         path: `${tasksPath}/${firstItemKey}`,

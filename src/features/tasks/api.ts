@@ -94,6 +94,11 @@ export type NewItem = Partial<ItemInput> & { title: string; sourceMessageId?: st
 
 export type ItemPatch = Partial<ItemInput> & { rank?: number }
 
+/** What bulk edit changes on every picked item at once. */
+export type BulkPatch = Partial<
+  Pick<ItemInput, 'statusId' | 'priority' | 'assigneeId' | 'sprintId' | 'points'>
+>
+
 export type TaskEvent =
   | { type: 'project.created'; data: Project }
   | { type: 'project.updated'; data: Project }
@@ -125,6 +130,8 @@ export const tasksApi = {
     (await request<{ item: Item }>('POST', `/projects/${id(projectId)}/items`, input)).item,
   updateItem: async (itemId: string, patch: ItemPatch) =>
     (await request<{ item: Item }>('PATCH', `/items/${id(itemId)}`, patch)).item,
+  bulkUpdate: async (projectId: string, ids: string[], patch: BulkPatch) =>
+    (await request<{ items: Item[] }>('POST', `/projects/${id(projectId)}/items/bulk`, { ids, patch })).items,
   deleteItem: async (itemId: string) => {
     await request('DELETE', `/items/${id(itemId)}`)
   },
@@ -360,6 +367,27 @@ export function useTaskMutations() {
       },
       onSuccess: (item) => placeItem(client, item),
       onError: (_, { item }) => placeItem(client, item),
+    }),
+    bulkUpdate: useMutation({
+      mutationFn: (args: { projectId: string; items: Item[]; patch: BulkPatch }) =>
+        tasksApi.bulkUpdate(
+          args.projectId,
+          args.items.map((item) => item.id),
+          args.patch,
+        ),
+      onMutate: ({ items, patch }) => {
+        const at = new Date().toISOString()
+        for (const item of items) {
+          const moved = patch.statusId !== undefined && patch.statusId !== item.statusId
+          placeItem(client, { ...item, ...patch, ...(moved ? { statusAt: at } : {}) })
+        }
+      },
+      onSuccess: (items) => {
+        for (const item of items) placeItem(client, item)
+      },
+      onError: (_, { items }) => {
+        for (const item of items) placeItem(client, item)
+      },
     }),
     deleteItem: useMutation({
       mutationFn: (item: Item) => tasksApi.deleteItem(item.id),

@@ -25,7 +25,6 @@ import {
   ITEM_TYPES,
   type Item,
   type ItemInput,
-  PRIORITIES,
   type Project,
   useItem,
   useProjects,
@@ -33,10 +32,20 @@ import {
   useTaskMutations,
 } from './api'
 import { FollowButton } from './FollowButton'
+import {
+  assigneeOptions,
+  BACKLOG,
+  NO_ONE,
+  pointOptions,
+  pointsFrom,
+  pointsValue,
+  priorityOptions,
+  sprintOptions,
+  statusOptions,
+} from './fields'
 import { ItemActivity, ItemCommentBox } from './ItemActivity'
 import { FlowMark, PRIORITY_NAMES, PriorityMark, StatusIcon, TYPE_NAMES, TypeGlyph } from './marks'
 import { PickMenu } from './PickMenu'
-import { POINTS } from './sprint'
 import { useCreateKey, useMinute } from './TasksScreen'
 
 const quietButton =
@@ -268,15 +277,7 @@ function ItemDetails({
         <PickMenu
           label={`Status: ${status?.name ?? ''}`}
           value={item.statusId}
-          options={project.statuses.map((each) => ({
-            value: each.id,
-            label: each.name,
-            mark: (
-              <span className="grid size-5 place-items-center rounded-full border border-(--ts-accent)/40 text-[#b6f5e4]">
-                <StatusIcon icon={each.icon} size={11} />
-              </span>
-            ),
-          }))}
+          options={statusOptions(project)}
           onPick={(statusId) => onSave({ statusId })}
           className={picker}
         >
@@ -293,11 +294,7 @@ function ItemDetails({
         <PickMenu
           label={`Priority: ${PRIORITY_NAMES[item.priority]}`}
           value={item.priority}
-          options={[...PRIORITIES].reverse().map((each) => ({
-            value: each,
-            label: PRIORITY_NAMES[each],
-            mark: <PriorityMark priority={each} />,
-          }))}
+          options={priorityOptions()}
           onPick={(priority) => onSave({ priority })}
           className={picker}
         >
@@ -309,15 +306,9 @@ function ItemDetails({
       <Field label="Points">
         <PickMenu
           label={`Points: ${item.points ?? 'none'}`}
-          value={item.points === null ? 'none' : String(item.points)}
-          options={[
-            { value: 'none', label: 'No points' },
-            ...POINTS.map((each) => ({
-              value: String(each),
-              label: `${each} ${each === 1 ? 'point' : 'points'}`,
-            })),
-          ]}
-          onPick={(value) => onSave({ points: value === 'none' ? null : Number(value) })}
+          value={pointsValue(item.points)}
+          options={pointOptions()}
+          onPick={(value) => onSave({ points: pointsFrom(value) })}
           className={picker}
         >
           <span className="ts-nums grid h-6 min-w-6 place-items-center rounded-md bg-white/[0.06] px-[8px] text-[12px] text-(--ts-text-2)">
@@ -332,16 +323,9 @@ function ItemDetails({
       <Field label="Assignee">
         <PickMenu
           label={`Assignee: ${assignee?.nickname ?? 'no one'}`}
-          value={item.assigneeId ?? '__none'}
-          options={[
-            { value: '__none', label: 'No one' },
-            ...members.map((member) => ({
-              value: member.id,
-              label: member.nickname,
-              mark: <Face userId={member.id} name={member.nickname} size={22} />,
-            })),
-          ]}
-          onPick={(id) => onSave({ assigneeId: id === '__none' ? null : id })}
+          value={item.assigneeId ?? NO_ONE}
+          options={assigneeOptions(members)}
+          onPick={(id) => onSave({ assigneeId: id === NO_ONE ? null : id })}
           className={picker}
         >
           {assignee ? (
@@ -358,16 +342,9 @@ function ItemDetails({
       <Field label="Sprint">
         <PickMenu
           label={`Sprint: ${sprint}`}
-          value={item.sprintId ?? 'backlog'}
-          options={[
-            ...sprints.map((each) => ({
-              value: each.id,
-              label: each.name,
-              hint: each.state === 'active' ? 'Active' : undefined,
-            })),
-            { value: 'backlog', label: 'Backlog' },
-          ]}
-          onPick={(value) => onSave({ sprintId: value === 'backlog' ? null : value })}
+          value={item.sprintId ?? BACKLOG}
+          options={sprintOptions(sprints)}
+          onPick={(value) => onSave({ sprintId: value === BACKLOG ? null : value })}
           className={picker}
         >
           <span
