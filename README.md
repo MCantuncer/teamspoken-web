@@ -91,6 +91,12 @@ title and tools are a bar over the picture there (`StreamBar`), up while the poi
 gone after 2.5 s of stillness, so the sound can be turned down and the stream changed without
 leaving. Full screen is left out where the browser has no element full screen (an iPhone).
 
+A wide monitor is only readable a part at a time on a smaller screen, so someone else's screen can
+be looked at up close (`ZoomView.tsx`, `zoom.ts`): the magnifier shows it at its own size and goes
+back, a trackpad pinch or Ctrl (Command) and the wheel zoom at the pointer, and zoomed in a drag
+or a scroll moves the picture. It is yours alone, and each screen starts whole. A phone has no
+zoom yet.
+
 The pen beside the tools draws on the screen for everyone in the call (`InkLayer.tsx`, and
 `src/features/voice/ink.ts` for how a line travels): press it and the pointer over the picture is
 your pen, a dot of your own colour; press it again, or Escape, to put it down. Each person draws

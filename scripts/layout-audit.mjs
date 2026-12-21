@@ -2698,6 +2698,24 @@ async function main() {
           await settle(page, 500)
         },
       })
+      // A closer look at it (a phone has none): the button pressed, the picture larger than its box.
+      if (!phone)
+        await screen('zoomed in on a live screen', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          check: { headers, hover: ['[aria-label="Show the whole screen"]'] },
+          shot: '24-zoomed-in.png',
+          setup: async (page) => {
+            await joinCall(page)
+            await page.evaluate(() => window.demoCall.share('Leo'))
+            await page.locator('video').waitFor({ timeout: 10000 })
+            await unswollen(page)
+            await settle(page, 600)
+            await page.getByRole('button', { name: 'Zoom in' }).click()
+            await page.locator('[data-zoom=in]').waitFor({ timeout: 5000 })
+            await settle(page, 500)
+          },
+        })
       // My pen for the screen on the stage (a phone has none): pressed, with someone else's line
       // on the picture and their name by it.
       if (!phone)
