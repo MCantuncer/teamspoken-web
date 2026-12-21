@@ -69,7 +69,7 @@ export function ZoomView({ children }: { children: ReactNode }) {
 
   const { scale, x, y } = zoom
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: moves the picture by hand; the zoom button is the keyboard's way in.
+    // Moves the picture by hand; the zoom button is the keyboard’s way in.
     <div
       ref={box}
       data-zoom={zoomed ? 'in' : 'whole'}
