@@ -13,7 +13,7 @@ import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { isTyping } from '@/features/shortcuts/keys'
-import { type Filter, ITEM_TYPES, PRIORITIES, useViewMutations, useViews, type View } from './api'
+import { type Filter, ITEM_TYPES, type Item, PRIORITIES, useViewMutations, useViews, type View } from './api'
 import { DUE_NAMES, isActive, priorityWords, tidy } from './filter'
 import { PRIORITY_NAMES, PriorityMark, TYPE_NAMES, TypeGlyph } from './marks'
 
@@ -56,6 +56,7 @@ export function FilterBar({
   phone,
   shown,
   total,
+  epics,
 }: {
   projectId: string
   filter: Filter
@@ -65,6 +66,8 @@ export function FilterBar({
   phone: boolean
   shown: number
   total: number
+  /** The project's epics, to filter by. */
+  epics: Item[]
 }) {
   const search = useRef<HTMLInputElement>(null)
   const nameOf = (id: string) => members.find((member) => member.id === id)?.nickname ?? 'Someone'
@@ -137,8 +140,9 @@ export function FilterBar({
           })}
         </fieldset>
       )}
-      {!phone && <Chips filter={filter} onChange={onChange} nameOf={nameOf} />}
+      {!phone && <Chips filter={filter} onChange={onChange} nameOf={nameOf} epics={epics} />}
       <FilterMenu
+        epics={epics}
         projectId={projectId}
         filter={filter}
         onChange={onChange}
@@ -165,10 +169,12 @@ function Chips({
   filter,
   onChange,
   nameOf,
+  epics,
 }: {
   filter: Filter
   onChange: (filter: Filter) => void
   nameOf: (id: string) => string
+  epics: Item[]
 }) {
   const chips: { key: string; mark?: ReactNode; label: string; drop: () => void }[] = []
   for (const id of filter.people ?? []) {
@@ -202,6 +208,16 @@ function Chips({
       mark: first && <TypeGlyph type={first} />,
       label: filter.types.map((type) => TYPE_NAMES[type]).join(', '),
       drop: () => onChange({ ...filter, types: [] }),
+    })
+  }
+  if (filter.epics?.length) {
+    chips.push({
+      key: 'epics',
+      mark: <TypeGlyph type="epic" size={14} />,
+      label: filter.epics
+        .map((id) => (id === 'none' ? 'No epic' : (epics.find((each) => each.id === id)?.title ?? 'An epic')))
+        .join(', '),
+      drop: () => onChange({ ...filter, epics: [] }),
     })
   }
   if (filter.due) {
@@ -241,6 +257,7 @@ function Chips({
 }
 
 function FilterMenu({
+  epics,
   projectId,
   filter,
   onChange,
@@ -248,6 +265,7 @@ function FilterMenu({
   meId,
   phone,
 }: {
+  epics: Item[]
   projectId: string
   filter: Filter
   onChange: (filter: Filter) => void
@@ -398,6 +416,28 @@ function FilterMenu({
               )
             })}
           </Section>
+          {epics.length > 0 && (
+            <Section title="Epic">
+              {[
+                ...epics.map((epic) => ({ id: epic.id, name: epic.title })),
+                { id: 'none', name: 'No epic' },
+              ].map((epic) => {
+                const on = !!filter.epics?.includes(epic.id)
+                return (
+                  <button
+                    key={epic.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => onChange({ ...filter, epics: toggle(filter.epics, epic.id) })}
+                    className={`${toggleChip(on)} ${epic.id === 'none' ? '' : 'pl-2.5'}`}
+                  >
+                    {epic.id !== 'none' && <TypeGlyph type="epic" size={14} />}
+                    <span className="max-w-48 truncate">{epic.name}</span>
+                  </button>
+                )
+              })}
+            </Section>
+          )}
           <Section title="Due">
             {DUES.map((due) => (
               <button

@@ -2,6 +2,7 @@ import {
   ArrowDown01Icon,
   Delete02Icon,
   Flag02Icon,
+  Layers01Icon,
   PencilEdit02Icon,
   PlusSignIcon,
 } from '@hugeicons/core-free-icons'
@@ -23,6 +24,7 @@ import {
   type Filter,
   type Item,
   type ItemPatch,
+  isWork,
   type Project,
   type Sprint,
   useColumns,
@@ -37,6 +39,7 @@ import { ColumnsMenu } from './ColumnsMenu'
 import { CreateItemDialog } from './CreateItemDialog'
 import { FilterBar } from './FilterBar'
 import { FinishSprintDialog } from './FinishSprintDialog'
+import { epicOf, subtaskCounts } from './family'
 import { isActive, matches } from './filter'
 import { ListView } from './ListView'
 import { PickMenu } from './PickMenu'
@@ -49,6 +52,20 @@ export const VIEWS = ['board', 'list', 'backlog'] as const
 export type View = (typeof VIEWS)[number]
 const VIEW_NAMES: Record<View, string> = { board: 'Board', list: 'List', backlog: 'Backlog' }
 const lastViewKey = (channelId: string) => `teamspoken.tasks-view.${channelId}`
+const LANES_KEY = 'teamspoken.tasks-lanes'
+
+/**
+ * What the board holds: work in the running sprint (every piece with none running) and the
+ * sub-tasks of that work. Epics stay off the board; they are read on their own page.
+ */
+function onBoard(items: Item[], byId: Map<string, Item>, sprintId: string | undefined) {
+  return items.filter((item) => {
+    if (item.type === 'epic') return false
+    if (!sprintId) return true
+    const home = item.type === 'subtask' && item.parentId ? byId.get(item.parentId) : item
+    return home?.sprintId === sprintId
+  })
+}
 
 const tinted =
   'flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-(--ts-accent)/25 bg-linear-to-b from-(--ts-accent)/[0.24] to-(--ts-accent)/[0.15] pr-2 pl-3.5 text-[13px] font-medium text-[#b6f5e4] outline-none transition-[filter,scale] duration-150 hover:brightness-115 focus-visible:ring-2 focus-visible:ring-(--ts-accent) active:scale-[0.97]'
@@ -144,11 +161,17 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
   const filter = filterState.projectId === project?.id ? filterState.filter : {}
   const setFilter = (next: Filter) => setFilterState({ projectId: project?.id ?? '', filter: next })
   const today = dayOf(now)
+  const byId = useMemo(() => new Map(items.map((item) => [item.id, item])), [items])
   const shown = useMemo(() => {
     if (!isActive(filter)) return items
     const at = new Date(`${today}T12:00`)
-    return items.filter((item) => matches(item, filter, at))
-  }, [items, filter, today])
+    return items.filter((item) => matches(item, filter, at, (each) => epicOf(each, byId)))
+  }, [items, filter, today, byId])
+  const [lanes, setLanes] = useState(() => localStorage.getItem(LANES_KEY) === 'epic')
+  const toggleLanes = () => {
+    localStorage.setItem(LANES_KEY, lanes ? 'none' : 'epic')
+    setLanes(!lanes)
+  }
   const columns = useColumns(project?.id).data?.columns ?? DEFAULT_COLUMNS
   const sorted = useMemo(() => (project ? sortItems(shown, project) : []), [shown, project])
 
@@ -165,7 +188,10 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
     setSearch({ ...(project ? { project: project.id } : {}), view: next }, { replace: true })
   const failed = (what: string) => (error: Error) => toast.error(what, { description: error.message })
   // The board shows the running sprint; with none running, every item.
-  const boardItems = active ? shown.filter((item) => item.sprintId === active.id) : shown
+  const boardItems = onBoard(shown, byId, active?.id)
+  const boardEpics = items
+    .filter((item) => item.type === 'epic' && boardItems.some((each) => epicOf(each, byId) === item.id))
+    .sort((a, b) => a.rank - b.rank)
   const doneIds = new Set(project?.statuses.filter((s) => s.category === 'done').map((s) => s.id))
   const activeItems = active ? items.filter((item) => item.sprintId === active.id) : []
   const activeDone = activeItems.filter((item) => doneIds.has(item.statusId))
@@ -223,6 +249,22 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
             </button>
           ))}
         </div>
+      )}
+      {project && view === 'board' && !isPhone && (
+        <button
+          type="button"
+          aria-pressed={lanes}
+          onClick={toggleLanes}
+          title="Lanes by epic"
+          className={`mr-1 flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-4 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-(--ts-accent) active:bg-white/[0.08] ${
+            lanes
+              ? 'border-[#c4b5fd]/30 bg-[#c4b5fd]/[0.1] text-[#e4dcff]'
+              : 'border-(--ts-line) text-(--ts-text-2) hover:bg-white/[0.05] hover:text-(--ts-text)'
+          }`}
+        >
+          <Icon icon={Layers01Icon} size={14} />
+          Lanes by epic
+        </button>
       )}
       {project && admin && active && (
         <button
@@ -360,17 +402,26 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
       ) : null}
       {project && !itemsPending && (items.length > 0 || view === 'backlog') && (
         <FilterBar
+          epics={items.filter((item) => item.type === 'epic').sort((a, b) => a.rank - b.rank)}
           projectId={project.id}
           filter={filter}
           onChange={setFilter}
           members={members}
           meId={meId}
           phone={isPhone}
-          shown={view === 'board' ? boardItems.length : shown.length}
+          shown={
+            view === 'board'
+              ? boardItems.length
+              : view === 'backlog'
+                ? shown.filter((item) => isWork(item.type)).length
+                : shown.length
+          }
           total={
-            view === 'board' && active
-              ? items.filter((item) => item.sprintId === active.id).length
-              : items.length
+            view === 'board'
+              ? onBoard(items, byId, active?.id).length
+              : view === 'backlog'
+                ? items.filter((item) => isWork(item.type)).length
+                : items.length
           }
         />
       )}
@@ -384,10 +435,23 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
           now={now}
           admin={admin}
           phone={isPhone}
+          epics={lanes ? boardEpics : null}
+          laneOf={(item) => epicOf(item, byId)}
+          subtasks={subtaskCounts(items, project.statuses)}
+          parentKey={(item) =>
+            item.type === 'subtask' && item.parentId ? byId.get(item.parentId)?.key : undefined
+          }
           onOpen={open}
-          onMove={(item, statusId, rank) =>
+          onMove={(item, statusId, rank, epicId) =>
             updateItem.mutate(
-              { item, patch: { ...(statusId !== item.statusId ? { statusId } : {}), rank } },
+              {
+                item,
+                patch: {
+                  ...(statusId !== item.statusId ? { statusId } : {}),
+                  ...(epicId !== undefined ? { parentId: epicId } : {}),
+                  rank,
+                },
+              },
               { onError: failed(`${item.key} not moved`) },
             )
           }
@@ -400,7 +464,7 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
         />
       ) : view === 'backlog' ? (
         <BacklogView
-          items={shown}
+          items={shown.filter((item) => isWork(item.type))}
           sprints={sprints}
           project={project}
           members={memberMap}

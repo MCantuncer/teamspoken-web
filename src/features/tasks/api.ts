@@ -1,8 +1,12 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request } from '@/api/client'
 
-export const ITEM_TYPES = ['story', 'task', 'bug'] as const
+export const ITEM_TYPES = ['epic', 'story', 'task', 'bug', 'subtask'] as const
 export type ItemType = (typeof ITEM_TYPES)[number]
+/** The everyday work: on the board and in the backlog, under an epic or on its own. */
+export const WORK_TYPES = ['story', 'task', 'bug'] as const satisfies readonly ItemType[]
+
+export const isWork = (type: ItemType) => (WORK_TYPES as readonly ItemType[]).includes(type)
 export const PRIORITIES = ['low', 'medium', 'high', 'highest'] as const
 export type Priority = (typeof PRIORITIES)[number]
 export type Category = 'todo' | 'doing' | 'done'
@@ -72,6 +76,8 @@ export type Item = {
   sourceRoomId: string | null
   /** The meeting it was made in, or put on. */
   meetingId: string | null
+  /** An epic for work; a story, task or bug for a sub-task; none for an epic. */
+  parentId: string | null
   createdAt: string
   updatedAt: string
 }
@@ -87,6 +93,7 @@ export type ItemInput = {
   points: number | null
   sprintId: string | null
   meetingId: string | null
+  parentId: string | null
 }
 
 /** A new item; it may be made from a message. */
@@ -96,7 +103,7 @@ export type ItemPatch = Partial<ItemInput> & { rank?: number }
 
 /** What bulk edit changes on every picked item at once. */
 export type BulkPatch = Partial<
-  Pick<ItemInput, 'statusId' | 'priority' | 'assigneeId' | 'sprintId' | 'points'>
+  Pick<ItemInput, 'statusId' | 'priority' | 'assigneeId' | 'sprintId' | 'points' | 'parentId'>
 >
 
 /** A filter on a project's items; every part is optional and they all must match. */
@@ -106,6 +113,8 @@ export type Filter = {
   people?: string[]
   priorities?: Priority[]
   types?: ItemType[]
+  /** Epic ids; 'none' for work on no epic. */
+  epics?: string[]
   due?: 'overdue' | 'today' | 'week' | 'none'
 }
 
@@ -490,7 +499,12 @@ export function useTaskMutations() {
     }),
     deleteItem: useMutation({
       mutationFn: (item: Item) => tasksApi.deleteItem(item.id),
-      onSuccess: (_, item) => placeItem(client, null, item),
+      onSuccess: (_, item) => {
+        placeItem(client, null, item)
+        // Its sub-tasks went with it, and an epic's work was freed: read the list again.
+        if (item.type !== 'subtask')
+          void client.invalidateQueries({ queryKey: taskKeys.items(item.projectId) })
+      },
     }),
     createSprint: useMutation({
       mutationFn: (projectId: string) => tasksApi.createSprint(projectId),

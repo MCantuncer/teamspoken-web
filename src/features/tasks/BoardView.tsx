@@ -1,4 +1,4 @@
-import { SlidersHorizontalIcon } from '@hugeicons/core-free-icons'
+import { ArrowRight01Icon, NodeMoveDownIcon, SlidersHorizontalIcon } from '@hugeicons/core-free-icons'
 import { type DragEvent, type ReactNode, useState } from 'react'
 import type { Member } from '@/api/types'
 import { Face } from '@/components/Face'
@@ -12,12 +12,19 @@ const LIMITS = ['none', '2', '3', '4', '5', '6', '8', '10'] as const
 /** Moved in the last hour and still being worked on: the card glows faintly. */
 const MOVING_MS = 60 * 60_000
 
-type Drop = { statusId: string; index: number }
+/** Where a dragged card would land: a column, a place in it, and with lanes on, a lane. */
+type Drop = { statusId: string; index: number; lane: string }
+
+/** The lane of work on no epic. */
+const NO_EPIC = 'none'
 
 /**
  * The board: one column per status of the flow, the sprint's items as cards in rank order. Drag
  * a card to another column to move it on, or up and down to change its place. A column with a
  * limit shows it as pips; it turns amber at the limit and warm over it. Admins set the limits.
+ *
+ * With lanes by epic, each epic gets a band across the columns, with work on no epic last. Drag a
+ * card into another band to put it on that epic. A sub-task rides in its parent's band.
  */
 export function BoardView({
   items,
@@ -26,6 +33,10 @@ export function BoardView({
   now,
   admin,
   phone,
+  epics,
+  laneOf,
+  subtasks,
+  parentKey,
   onOpen,
   onMove,
   onLimit,
@@ -36,27 +47,183 @@ export function BoardView({
   now: Date
   admin: boolean
   phone: boolean
+  /** The lanes, in order; none for a board without lanes. */
+  epics: Item[] | null
+  /** An item's epic, for its lane. */
+  laneOf: (item: Item) => string | null
+  /** Sub-tasks done of all, per item. */
+  subtasks: Map<string, { done: number; all: number }>
+  /** A sub-task's parent key. */
+  parentKey: (item: Item) => string | undefined
   onOpen: (item: Item) => void
-  onMove: (item: Item, statusId: string, rank: number) => void
+  onMove: (item: Item, statusId: string, rank: number, epicId?: string | null) => void
   onLimit: (status: Status, limit: number | null) => void
 }) {
   const [dragging, setDragging] = useState<Item | null>(null)
   const [drop, setDrop] = useState<Drop | null>(null)
-  const byStatus = new Map(project.statuses.map((status) => [status.id, [] as Item[]]))
-  for (const item of [...items].sort((a, b) => a.rank - b.rank)) byStatus.get(item.statusId)?.push(item)
+  const laned = !!epics && !phone
+  const laneKey = (item: Item) => (laned ? (laneOf(item) ?? NO_EPIC) : '')
+  const sortedItems = [...items].sort((a, b) => a.rank - b.rank)
+  const cardsOf = (statusId: string, lane: string) =>
+    sortedItems.filter((item) => item.statusId === statusId && laneKey(item) === lane)
+  const countOf = (statusId: string) => items.filter((item) => item.statusId === statusId)
 
   const finish = (event: DragEvent) => {
     event.preventDefault()
     if (dragging && drop) {
-      const column = (byStatus.get(drop.statusId) ?? []).filter((each) => each.id !== dragging.id)
+      const column = cardsOf(drop.statusId, drop.lane).filter((each) => each.id !== dragging.id)
       const before = column[drop.index - 1]
       const after = column[drop.index]
-      const from = (byStatus.get(dragging.statusId) ?? []).findIndex((each) => each.id === dragging.id)
-      const stays = dragging.statusId === drop.statusId && drop.index === from
-      if (!stays) onMove(dragging, drop.statusId, rankBetween(before?.rank, after?.rank))
+      const from = cardsOf(dragging.statusId, laneKey(dragging)).findIndex((each) => each.id === dragging.id)
+      const sameLane = laneKey(dragging) === drop.lane
+      const stays = sameLane && dragging.statusId === drop.statusId && drop.index === from
+      // A sub-task follows its parent's epic, so it only moves along the flow.
+      const epicId =
+        sameLane || dragging.type === 'subtask' ? undefined : drop.lane === NO_EPIC ? null : drop.lane
+      if (!stays && (sameLane || dragging.type !== 'subtask'))
+        onMove(dragging, drop.statusId, rankBetween(before?.rank, after?.rank), epicId)
     }
     setDragging(null)
     setDrop(null)
+  }
+
+  const column = (status: Status, lane: string, scroll: boolean) => {
+    const cards = cardsOf(status.id, lane)
+    // Where the dragged card would land, counted without it.
+    const others = dragging ? cards.filter((card) => card.id !== dragging.id) : cards
+    const slot = drop?.statusId === status.id && drop.lane === lane ? drop.index : -1
+    const done = status.category === 'done'
+    return {
+      slot,
+      body: (
+        <ol
+          className={`flex flex-col gap-2 px-2 pb-2 ${scroll ? 'min-h-0 flex-1 overflow-y-auto' : 'min-h-16 flex-1'}`}
+          data-column-end
+        >
+          {others.map((item, index) => (
+            <li
+              key={item.id}
+              className="flex flex-col gap-2"
+              onDragOver={(event) => {
+                if (!dragging) return
+                event.preventDefault()
+                event.stopPropagation()
+                const box = event.currentTarget.getBoundingClientRect()
+                const below = event.clientY > box.top + box.height / 2
+                setDrop({ statusId: status.id, index: below ? index + 1 : index, lane })
+              }}
+            >
+              {slot === index && <Slot />}
+              <Card
+                item={item}
+                member={item.assigneeId ? members.get(item.assigneeId) : undefined}
+                done={done}
+                moving={
+                  !done &&
+                  status.category === 'doing' &&
+                  now.getTime() - Date.parse(item.statusAt) < MOVING_MS
+                }
+                phone={phone}
+                subtasks={subtasks.get(item.id)}
+                parentKey={parentKey(item)}
+                onOpen={() => onOpen(item)}
+                onDragStart={() => setDragging(item)}
+                onDragEnd={() => {
+                  setDragging(null)
+                  setDrop(null)
+                }}
+              />
+              {slot === others.length && index === others.length - 1 && <Slot />}
+            </li>
+          ))}
+          {slot === 0 && others.length === 0 && <Slot />}
+          {!cards.length && !dragging && !laned && (
+            <li className="grid h-16 place-items-center rounded-[12px] border border-dashed border-white/[0.08] text-[13px] text-(--ts-text-3)">
+              Nothing here
+            </li>
+          )}
+        </ol>
+      ),
+      onDragOver: (event: DragEvent<HTMLElement>) => {
+        if (!dragging) return
+        event.preventDefault()
+        // Below the last card: the end of the column.
+        if (
+          event.target === event.currentTarget ||
+          (event.target as HTMLElement).dataset.columnEnd !== undefined
+        )
+          setDrop({ statusId: status.id, index: others.length, lane })
+      },
+    }
+  }
+
+  const head = (status: Status, place: number) => {
+    const cards = countOf(status.id)
+    return (
+      <ColumnHead
+        status={status}
+        count={cards.length}
+        points={pointsOf(cards)}
+        admin={admin}
+        first={place === 0}
+        onLimit={(limit) => onLimit(status, limit)}
+      />
+    )
+  }
+
+  if (laned) {
+    const lanes = [
+      ...(epics ?? []).map((epic) => ({ key: epic.id, epic })),
+      { key: NO_EPIC, epic: null as Item | null },
+    ].filter((lane) => lane.epic || items.some((item) => laneKey(item) === NO_EPIC) || !epics?.length)
+    const grid = { gridTemplateColumns: `repeat(${project.statuses.length}, minmax(200px, 1fr))` }
+    return (
+      <div className="-mx-2 mt-4 min-h-0 flex-1 overflow-auto px-2 pb-2" data-board data-lanes>
+        <div className="grid gap-x-3" style={{ ...grid, minWidth: project.statuses.length * 212 - 12 }}>
+          <div
+            className="sticky top-0 z-10 col-span-full grid gap-x-3 bg-(--ts-surface)"
+            style={{ ...grid, gridTemplateColumns: 'subgrid' }}
+          >
+            {project.statuses.map((status, place) => (
+              <section
+                key={status.id}
+                aria-label={status.name}
+                data-column={status.name}
+                className="rounded-[16px] border border-(--ts-line) bg-white/[0.015]"
+              >
+                {head(status, place)}
+              </section>
+            ))}
+          </div>
+          {lanes.map((lane) => (
+            <Lane
+              key={lane.key}
+              epic={lane.epic}
+              count={items.filter((item) => laneKey(item) === lane.key).length}
+            >
+              {project.statuses.map((status) => {
+                const cell = column(status, lane.key, false)
+                return (
+                  <section
+                    key={status.id}
+                    aria-label={`${status.name}, ${lane.epic?.title ?? 'No epic'}`}
+                    onDragOver={cell.onDragOver}
+                    onDrop={finish}
+                    className={`flex flex-col rounded-[14px] border pt-2 transition-colors ${
+                      cell.slot >= 0
+                        ? 'border-(--ts-accent)/25 bg-(--ts-accent)/[0.03]'
+                        : 'border-transparent bg-white/[0.012]'
+                    }`}
+                  >
+                    {cell.body}
+                  </section>
+                )
+              })}
+            </Lane>
+          ))}
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -70,90 +237,59 @@ export function BoardView({
       data-board
     >
       {project.statuses.map((status, place) => {
-        const cards = byStatus.get(status.id) ?? []
-        // Where the dragged card would land, counted without it.
-        const others = dragging ? cards.filter((card) => card.id !== dragging.id) : cards
-        const slot = drop?.statusId === status.id ? drop.index : -1
-        const done = status.category === 'done'
+        const cell = column(status, '', !phone)
         return (
           <section
             key={status.id}
             aria-label={status.name}
             data-column={status.name}
-            onDragOver={(event) => {
-              if (!dragging) return
-              event.preventDefault()
-              // Below the last card: the end of the column.
-              if (
-                event.target === event.currentTarget ||
-                (event.target as HTMLElement).dataset.columnEnd !== undefined
-              )
-                setDrop({ statusId: status.id, index: others.length })
-            }}
+            onDragOver={cell.onDragOver}
             onDrop={finish}
             className={`flex flex-col rounded-[16px] border transition-colors ${phone ? 'shrink-0' : 'min-h-0'} ${
-              slot >= 0
+              cell.slot >= 0
                 ? 'border-(--ts-accent)/25 bg-(--ts-accent)/[0.03]'
                 : 'border-(--ts-line) bg-white/[0.015]'
             }`}
           >
-            <ColumnHead
-              status={status}
-              count={cards.length}
-              points={pointsOf(cards)}
-              admin={admin}
-              first={place === 0}
-              onLimit={(limit) => onLimit(status, limit)}
-            />
-            <ol
-              className={`flex flex-col gap-2 px-2 pb-2 ${phone ? '' : 'min-h-0 flex-1 overflow-y-auto'}`}
-              data-column-end
-            >
-              {others.map((item, index) => (
-                <li
-                  key={item.id}
-                  className="flex flex-col gap-2"
-                  onDragOver={(event) => {
-                    if (!dragging) return
-                    event.preventDefault()
-                    event.stopPropagation()
-                    const box = event.currentTarget.getBoundingClientRect()
-                    const below = event.clientY > box.top + box.height / 2
-                    setDrop({ statusId: status.id, index: below ? index + 1 : index })
-                  }}
-                >
-                  {slot === index && <Slot />}
-                  <Card
-                    item={item}
-                    member={item.assigneeId ? members.get(item.assigneeId) : undefined}
-                    done={done}
-                    moving={
-                      !done &&
-                      status.category === 'doing' &&
-                      now.getTime() - Date.parse(item.statusAt) < MOVING_MS
-                    }
-                    phone={phone}
-                    onOpen={() => onOpen(item)}
-                    onDragStart={() => setDragging(item)}
-                    onDragEnd={() => {
-                      setDragging(null)
-                      setDrop(null)
-                    }}
-                  />
-                  {slot === others.length && index === others.length - 1 && <Slot />}
-                </li>
-              ))}
-              {slot === 0 && others.length === 0 && <Slot />}
-              {!cards.length && !dragging && (
-                <li className="grid h-16 place-items-center rounded-[12px] border border-dashed border-white/[0.08] text-[13px] text-(--ts-text-3)">
-                  Nothing here
-                </li>
-              )}
-            </ol>
+            {head(status, place)}
+            {cell.body}
           </section>
         )
       })}
     </div>
+  )
+}
+
+/** A band across the columns for one epic: its name, how far it is, and its cards under it. */
+function Lane({ epic, count, children }: { epic: Item | null; count: number; children: ReactNode }) {
+  const [open, setOpen] = useState(true)
+  return (
+    <section
+      aria-label={epic ? `Epic ${epic.title}` : 'No epic'}
+      className="col-span-full grid gap-x-3"
+      style={{ gridTemplateColumns: 'subgrid' }}
+      data-lane={epic?.key ?? 'none'}
+    >
+      <h3 className="sticky left-0 col-span-full mt-4 mb-2 w-fit">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="flex h-8 cursor-pointer items-center gap-2 rounded-full pr-3 pl-2 text-[13px] outline-none transition-colors hover:bg-white/[0.05] focus-visible:ring-2 focus-visible:ring-(--ts-accent) active:bg-white/[0.08]"
+        >
+          <span className={`grid text-(--ts-text-3) transition-transform ${open ? 'rotate-90' : ''}`}>
+            <Icon icon={ArrowRight01Icon} size={14} />
+          </span>
+          {epic ? <TypeGlyph type="epic" size={14} /> : null}
+          <span className="font-medium text-(--ts-text)">{epic?.title ?? 'No epic'}</span>
+          {epic && <span className="ts-nums text-[12px] text-(--ts-text-3)">{epic.key}</span>}
+          <span className="ts-nums text-[12px] text-(--ts-text-3)">
+            {count} {count === 1 ? 'card' : 'cards'}
+          </span>
+        </button>
+      </h3>
+      {open && children}
+    </section>
   )
 }
 
@@ -249,6 +385,8 @@ function Card({
   done,
   moving,
   phone,
+  subtasks,
+  parentKey,
   onOpen,
   onDragStart,
   onDragEnd,
@@ -258,6 +396,8 @@ function Card({
   done: boolean
   moving: boolean
   phone: boolean
+  subtasks: { done: number; all: number } | undefined
+  parentKey: string | undefined
   onOpen: () => void
   onDragStart: () => void
   onDragEnd: () => void
@@ -285,6 +425,11 @@ function Card({
       >
         {item.title}
       </span>
+      {parentKey && (
+        <span className="ts-nums -mt-1 text-[12px] leading-4 text-(--ts-text-3)">
+          Sub-task of {parentKey}
+        </span>
+      )}
       <span className="flex h-6 items-center gap-2">
         <TypeGlyph type={item.type} size={14} />
         <span
@@ -292,6 +437,16 @@ function Card({
         >
           {item.key}
         </span>
+        {subtasks && (
+          <span
+            className="ts-nums flex items-center gap-1 text-[12px] leading-5 text-(--ts-text-3)"
+            title={`${subtasks.done} of ${subtasks.all} sub-tasks done`}
+          >
+            <Icon icon={NodeMoveDownIcon} size={12} />
+            {subtasks.done}/{subtasks.all}
+            <span className="sr-only">sub-tasks done</span>
+          </span>
+        )}
         <span className="ml-auto flex items-center gap-2">
           <PriorityMark priority={item.priority} size={16} />
           {item.points !== null && (
