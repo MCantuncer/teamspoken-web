@@ -45,6 +45,7 @@ import {
   type WatchQuality,
   watchRequest,
 } from './screenShare'
+import { SpeakingGate, voiceLevel } from './speaking'
 import type { Stat } from './streamNumbers'
 
 export type VoiceStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting'
@@ -98,7 +99,7 @@ export type VoiceSnapshot = {
   audioBlocked: boolean
   error: string | null
   people: VoicePerson[]
-  /** Identities speaking right now (LiveKit's active speakers). */
+  /** Identities speaking right now, by the sound of each voice (speaking.ts). */
   speaking: ReadonlySet<string>
   screens: VoiceScreen[]
 }
@@ -300,6 +301,9 @@ class VoiceSession {
   private noticeListeners = new Set<(notice: VoiceNotice) => void>()
   private noiseLoad: NoiseFilterLoad | null = null
   private levels = new Map<string, number>()
+  private gates = new Map<string, SpeakingGate>()
+  /** Who LiveKit's server says is speaking: late, so only for what this browser cannot measure. */
+  private reported: ReadonlySet<string> = new Set()
   private levelTimer: ReturnType<typeof setInterval> | undefined
   /** How far each person's screen sound has come up (0 to 1), while it fades in. */
   private streamFades = new Map<string, { level: number; stop: () => void }>()
@@ -508,7 +512,9 @@ class VoiceSession {
       .on(RoomEvent.AudioPlaybackStatusChanged, this.sync)
       .on(RoomEvent.ParticipantNameChanged, this.sync)
       .on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
-        this.set({ speaking: new Set(speakers.map((speaker) => speaker.identity)) })
+        this.reported = new Set(speakers.map((speaker) => speaker.identity))
+        // In a hidden tab nothing is measured, and a call popped out of it still shows its rings.
+        if (document.hidden) this.setSpeaking(this.reported)
       })
       .on(RoomEvent.Reconnecting, () => this.set({ status: 'reconnecting' }))
       .on(RoomEvent.Reconnected, () => this.set({ status: 'connected' }))
@@ -529,9 +535,10 @@ class VoiceSession {
   }
 
   /**
-   * Writes each person's audio level (0–1, ~80 ms smoothing) to a CSS variable on their faces
-   * (`[data-face]`), so the speaking rings breathe without a React render. Under reduced motion
-   * the ring is a static on, so the level stays at 1.
+   * Follows every voice in the call: who is speaking (speaking.ts), and each person's audio level
+   * (0–1, ~80 ms smoothing), written to a CSS variable on their faces (`[data-face]`), so the
+   * speaking rings breathe without a React render. Under reduced motion the ring is a static on,
+   * so the level stays at 1.
    *
    * Not on the document: a style change there restyles the whole page and makes every piece of
    * glass read its colours and draw again (the glass engine watches the root's style for theme
@@ -540,23 +547,71 @@ class VoiceSession {
    */
   private startLevels() {
     this.stopLevels()
-    this.levelTimer = setInterval(() => {
+    let reading = false
+    this.levelTimer = setInterval(async () => {
       const room = this.room
-      if (!room || document.hidden) return
+      if (!room || document.hidden || reading) return
+      reading = true
+      const people = [room.localParticipant, ...room.remoteParticipants.values()]
+      const measured = await Promise.all(people.map((participant) => this.measureVoice(participant)))
+      reading = false
+      if (this.room !== room || document.hidden) return
+      const now = performance.now()
+      const speaking = new Set<string>()
       const still = reducedMotion()
       const blend = 1 - Math.exp(-LEVEL_TICK_MS / LEVEL_SMOOTHING_MS)
-      for (const participant of [room.localParticipant, ...room.remoteParticipants.values()]) {
-        // Speech sits low on LiveKit's scale: lift it so normal talk reads.
-        const target = Math.min(1, Math.sqrt(participant.audioLevel) * 1.4)
-        const previous = this.levels.get(participant.identity) ?? 0
+      people.forEach((participant, index) => {
+        const { identity } = participant
+        const heard = measured[index]
+        if (heard === undefined ? this.reported.has(identity) : this.gateOf(identity).hear(heard, now))
+          speaking.add(identity)
+        // Speech sits low on both scales: lift it so normal talk reads. The browser gives the peak
+        // of the sound, LiveKit something near its average, which needs more.
+        const target = Math.min(
+          1,
+          heard === undefined ? Math.sqrt(participant.audioLevel) * 1.4 : Math.sqrt(heard),
+        )
+        const previous = this.levels.get(identity) ?? 0
         const level = previous + (target - previous) * blend
-        this.levels.set(participant.identity, level)
-        const name = levelVar(participant.identity)
+        this.levels.set(identity, level)
+        const name = levelVar(identity)
         const value = still ? '1' : level.toFixed(2)
-        for (const face of facesOf(participant.identity))
+        for (const face of facesOf(identity))
           if (face.style.getPropertyValue(name) !== value) face.style.setProperty(name, value)
-      }
+      })
+      this.setSpeaking(speaking)
     }, LEVEL_TICK_MS)
+  }
+
+  /** How loud a person's voice is right now (0 to 1). Undefined where the browser does not say. */
+  private async measureVoice(participant: Participant): Promise<number | undefined> {
+    const source = this.lk?.Track.Source.Microphone
+    const mic = source && participant.getTrackPublication(source)
+    if (!mic?.audioTrack) return undefined
+    if (mic.isMuted) return 0
+    try {
+      const stats = await mic.audioTrack.getRTCStatsReport()
+      return stats && voiceLevel(stats.values())
+    } catch {
+      // The track went away while it was being read.
+      return undefined
+    }
+  }
+
+  private gateOf(identity: string) {
+    let gate = this.gates.get(identity)
+    if (!gate) {
+      gate = new SpeakingGate()
+      this.gates.set(identity, gate)
+    }
+    return gate
+  }
+
+  /** Read 20 times a second, told to React only when someone starts or stops. */
+  private setSpeaking(speaking: ReadonlySet<string>) {
+    const before = this.snapshot.speaking
+    if (before.size === speaking.size && [...speaking].every((identity) => before.has(identity))) return
+    this.set({ speaking })
   }
 
   private stopLevels() {
@@ -564,6 +619,8 @@ class VoiceSession {
     for (const identity of this.levels.keys())
       for (const face of facesOf(identity)) face.style.removeProperty(levelVar(identity))
     this.levels.clear()
+    this.gates.clear()
+    this.reported = new Set()
   }
 
   private attachAudio(track: RemoteTrack) {
