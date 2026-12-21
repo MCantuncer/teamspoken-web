@@ -1,9 +1,10 @@
-import type { ScreenMode } from '@/features/voice/screenShare'
+import type { ScreenChoice } from '@/features/voice/screenShare'
 import { voice } from '@/features/voice/session'
 import { useVoice } from '@/features/voice/useVoice'
 import { type StreamChoice, StreamMenu } from './StreamMenu'
 
-const MODES: readonly StreamChoice<ScreenMode>[] = [
+const MODES: readonly StreamChoice<ScreenChoice>[] = [
+  { value: 'auto', name: 'Auto', about: 'Smooth in motion, sharp when still' },
   { value: 'smooth', name: 'Smooth', about: 'Games and video, up to 60 fps' },
   { value: 'crisp', name: 'Crisp', about: 'Text and code, sharper at 15 fps' },
 ]
@@ -13,13 +14,13 @@ const MODES: readonly StreamChoice<ScreenMode>[] = [
  * (nobody watching sees a break) and is remembered.
  */
 export function ScreenModeMenu({ within }: { within?: HTMLElement | null }) {
-  const { screenMode } = useVoice()
+  const { screenChoice } = useVoice()
   return (
     <StreamMenu
       title="Stream mode"
-      value={screenMode}
+      value={screenChoice}
       choices={MODES}
-      onChange={(mode) => voice.setScreenMode(mode)}
+      onChange={(mode) => voice.setScreenChoice(mode)}
       within={within}
     />
   )

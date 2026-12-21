@@ -23,17 +23,22 @@ import {
   noiseFilterSupported,
 } from './noiseFilter'
 import {
+  AUTO_START,
+  type AutoState,
+  autoMode,
+  changedShare,
   chooseCodec,
   describeEncoder,
   type EncoderAnswer,
   h264ContentTypes,
   h264Question,
   hardwareAnswer,
+  LOOK,
   LOW_LAYER_FRAME,
   type OutboundVideo,
   SCREEN_AUDIO_BITRATE,
-  SCREEN_CAPTURE,
   SCREEN_PROFILES,
+  type ScreenChoice,
   type ScreenCodec,
   type ScreenMode,
   type SentScreen,
@@ -45,6 +50,7 @@ import {
   type WatchQuality,
   watchRequest,
 } from './screenShare'
+import { SpeakingGate, voiceLevel } from './speaking'
 import type { Stat } from './streamNumbers'
 
 export type VoiceStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting'
@@ -88,8 +94,8 @@ export type VoiceSnapshot = {
   noiseEngine: NoiseEngine
   /** Whether my screen is shared. */
   screen: boolean
-  /** How my screen is sent: Smooth for games and video, Crisp for text and code. */
-  screenMode: ScreenMode
+  /** How my screen is sent: Smooth for games and video, Crisp for text and code, or Auto. */
+  screenChoice: ScreenChoice
   /** What of my screen is leaving this device right now, measured; null while nothing is. */
   sent: SentScreen | null
   /** How other people's screens are received here: Full, or Light for a slow line. */
@@ -98,7 +104,7 @@ export type VoiceSnapshot = {
   audioBlocked: boolean
   error: string | null
   people: VoicePerson[]
-  /** Identities speaking right now (LiveKit's active speakers). */
+  /** Identities speaking right now, by the sound of each voice (speaking.ts). */
   speaking: ReadonlySet<string>
   screens: VoiceScreen[]
 }
@@ -217,6 +223,72 @@ async function askH264(): Promise<EncoderAnswer> {
   }
 }
 
+/** How long a capture gets to come in at its new size, and how often that is checked. */
+const RESIZE_WAIT_MS = 600
+const RESIZE_TICK_MS = 50
+
+/**
+ * Changes how large a live capture is, with the same screen and no new question. A browser that
+ * cannot keeps the capture it has: the layers are made from whatever size comes in. Waits for the
+ * new size, because the layers are scaled from it.
+ */
+async function resizeCapture(
+  media: MediaStreamTrack,
+  { width, height, frameRate }: { width: number; height: number; frameRate: number },
+) {
+  const before = media.getSettings()
+  // Already captured this way, as at the start of a share.
+  const asked = media.getConstraints?.()
+  const idealOf = (value: ConstrainULong | undefined) => (typeof value === 'object' ? value.ideal : value)
+  if (!asked || (idealOf(asked.width) === width && idealOf(asked.height) === height)) return
+  try {
+    await media.applyConstraints({ width: { ideal: width }, height: { ideal: height }, frameRate })
+  } catch {
+    return
+  }
+  // A screen that fits inside both sizes never changes: the wait then simply ends.
+  for (let waited = 0; waited < RESIZE_WAIT_MS; waited += RESIZE_TICK_MS) {
+    const now = media.getSettings()
+    if (now.width !== before.width || now.height !== before.height) return
+    await new Promise((resolve) => setTimeout(resolve, RESIZE_TICK_MS))
+  }
+}
+
+/** Looks at my own shared picture through a tiny copy of it, for Auto (`autoMode`). */
+class ScreenEye {
+  private readonly video = document.createElement('video')
+  private readonly context: CanvasRenderingContext2D | null
+  private last: Uint8ClampedArray | null = null
+
+  constructor(readonly media: MediaStreamTrack) {
+    const canvas = document.createElement('canvas')
+    canvas.width = LOOK.width
+    canvas.height = LOOK.height
+    this.context = canvas.getContext('2d', { willReadFrequently: true })
+    try {
+      this.video.muted = true
+      this.video.srcObject = new MediaStream([media])
+      void this.video.play().catch(() => {})
+    } catch {
+      // Nothing to look at (the demo call's drawn screen): Auto stays as it started.
+    }
+  }
+
+  /** How much changed since the last look (0 to 1), or null while there is nothing to compare. */
+  look(): number | null {
+    if (!this.context || this.video.readyState < 2) return null
+    this.context.drawImage(this.video, 0, 0, LOOK.width, LOOK.height)
+    const now = this.context.getImageData(0, 0, LOOK.width, LOOK.height).data
+    const changed = this.last && changedShare(this.last, now)
+    this.last = now
+    return changed
+  }
+
+  close() {
+    this.video.srcObject = null
+  }
+}
+
 /**
  * A volume the page can play: 0 to 1. Playback is an <audio> element, which takes no more than its
  * full volume (a higher value is an error, not a boost).
@@ -257,7 +329,7 @@ const IDLE: VoiceSnapshot = {
   noiseSuppression: true,
   noiseEngine: 'off',
   screen: false,
-  screenMode: 'smooth',
+  screenChoice: 'auto',
   sent: null,
   watchQuality: 'full',
   audioBlocked: false,
@@ -276,7 +348,7 @@ class VoiceSession {
   private snapshot: VoiceSnapshot = {
     ...IDLE,
     noiseSuppression: getSettings().noiseSuppression,
-    screenMode: getSettings().screenMode,
+    screenChoice: getSettings().screenChoice,
     watchQuality: getSettings().watchQuality,
   }
   private listeners = new Set<() => void>()
@@ -289,15 +361,20 @@ class VoiceSession {
   /** Mic routing runs one change at a time: a toggle during a load waits for it. */
   private noiseWork: Promise<void> = Promise.resolve()
   /**
-   * Why the mic runs without the model, if it does. A device that is too `slow` stays that way
-   * until the page is loaded again; a load that `failed` is tried again on the next call.
+   * Why the mic runs without the model in this call, if it does. Both are tried again on the next
+   * call: a `slow` spell is often a game's busiest minutes, not the machine.
    */
   private modelRuledOut: 'slow' | 'failed' | null = null
+  /** The person was told the model fell back for slowness: once per page, not every call. */
+  private slowTold = false
   /** The noise model for this call, loading or loaded (null when it failed to load). */
   private filterLoad: Promise<NoiseFilter | null> | null = null
   private noticeListeners = new Set<(notice: VoiceNotice) => void>()
   private noiseLoad: NoiseFilterLoad | null = null
   private levels = new Map<string, number>()
+  private gates = new Map<string, SpeakingGate>()
+  /** Who LiveKit's server says is speaking: late, so only for what this browser cannot measure. */
+  private reported: ReadonlySet<string> = new Set()
   private levelTimer: ReturnType<typeof setInterval> | undefined
   /** How far each person's screen sound has come up (0 to 1), while it fades in. */
   private streamFades = new Map<string, { level: number; stop: () => void }>()
@@ -307,7 +384,12 @@ class VoiceSession {
   /** What the browser said about encoding H.264 on this device, kept for `screenStats()`. */
   private h264: EncoderAnswer = null
   private screenTimer: ReturnType<typeof setInterval> | undefined
-  /** The mode and source height the sender's parameters were last set for. */
+  /** What Auto makes of the shared picture so far, and how it looks at it. */
+  private auto: AutoState = AUTO_START
+  private screenEye: ScreenEye | null = null
+  /** A change of mode is on its way to the capture and the sender. */
+  private applyingScreen = false
+  /** The mode and source size the sender's parameters were last set for. */
   private screenApplied: { mode: ScreenMode; width: number; height: number; slow: boolean } | null = null
   /** The share's encoder is software and ran out of CPU: Smooth is held to 30 until it ends. */
   private slowEncoder = false
@@ -339,8 +421,8 @@ class VoiceSession {
 
   /** The state a call returns to when it ends: my own choices stay. */
   private idle(): VoiceSnapshot {
-    const { muted, deafened, noiseSuppression, screenMode, watchQuality } = this.snapshot
-    return { ...IDLE, muted, deafened, noiseSuppression, screenMode, watchQuality }
+    const { muted, deafened, noiseSuppression, screenChoice, watchQuality } = this.snapshot
+    return { ...IDLE, muted, deafened, noiseSuppression, screenChoice, watchQuality }
   }
 
   /** Re-reads what LiveKit knows: people, their mics and the screens being shared. */
@@ -386,7 +468,7 @@ class VoiceSession {
   async join(channelId: string, roomId: string) {
     if (this.snapshot.roomId === roomId && this.snapshot.status !== 'idle') return
     await this.leave()
-    if (this.modelRuledOut === 'failed') this.modelRuledOut = null
+    this.modelRuledOut = null
     this.set({ ...this.idle(), status: 'connecting', channelId, roomId })
     const settings = getSettings()
     // From the click: the model loads while the call connects, so the mic can open on it.
@@ -506,7 +588,9 @@ class VoiceSession {
       .on(RoomEvent.AudioPlaybackStatusChanged, this.sync)
       .on(RoomEvent.ParticipantNameChanged, this.sync)
       .on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
-        this.set({ speaking: new Set(speakers.map((speaker) => speaker.identity)) })
+        this.reported = new Set(speakers.map((speaker) => speaker.identity))
+        // In a hidden tab nothing is measured, and a call popped out of it still shows its rings.
+        if (document.hidden) this.setSpeaking(this.reported)
       })
       .on(RoomEvent.Reconnecting, () => this.set({ status: 'reconnecting' }))
       .on(RoomEvent.Reconnected, () => this.set({ status: 'connected' }))
@@ -527,9 +611,10 @@ class VoiceSession {
   }
 
   /**
-   * Writes each person's audio level (0–1, ~80 ms smoothing) to a CSS variable on their faces
-   * (`[data-face]`), so the speaking rings breathe without a React render. Under reduced motion
-   * the ring is a static on, so the level stays at 1.
+   * Follows every voice in the call: who is speaking (speaking.ts), and each person's audio level
+   * (0–1, ~80 ms smoothing), written to a CSS variable on their faces (`[data-face]`), so the
+   * speaking rings breathe without a React render. Under reduced motion the ring is a static on,
+   * so the level stays at 1.
    *
    * Not on the document: a style change there restyles the whole page and makes every piece of
    * glass read its colours and draw again (the glass engine watches the root's style for theme
@@ -538,23 +623,71 @@ class VoiceSession {
    */
   private startLevels() {
     this.stopLevels()
-    this.levelTimer = setInterval(() => {
+    let reading = false
+    this.levelTimer = setInterval(async () => {
       const room = this.room
-      if (!room || document.hidden) return
+      if (!room || document.hidden || reading) return
+      reading = true
+      const people = [room.localParticipant, ...room.remoteParticipants.values()]
+      const measured = await Promise.all(people.map((participant) => this.measureVoice(participant)))
+      reading = false
+      if (this.room !== room || document.hidden) return
+      const now = performance.now()
+      const speaking = new Set<string>()
       const still = reducedMotion()
       const blend = 1 - Math.exp(-LEVEL_TICK_MS / LEVEL_SMOOTHING_MS)
-      for (const participant of [room.localParticipant, ...room.remoteParticipants.values()]) {
-        // Speech sits low on LiveKit's scale: lift it so normal talk reads.
-        const target = Math.min(1, Math.sqrt(participant.audioLevel) * 1.4)
-        const previous = this.levels.get(participant.identity) ?? 0
+      people.forEach((participant, index) => {
+        const { identity } = participant
+        const heard = measured[index]
+        if (heard === undefined ? this.reported.has(identity) : this.gateOf(identity).hear(heard, now))
+          speaking.add(identity)
+        // Speech sits low on both scales: lift it so normal talk reads. The browser gives the peak
+        // of the sound, LiveKit something near its average, which needs more.
+        const target = Math.min(
+          1,
+          heard === undefined ? Math.sqrt(participant.audioLevel) * 1.4 : Math.sqrt(heard),
+        )
+        const previous = this.levels.get(identity) ?? 0
         const level = previous + (target - previous) * blend
-        this.levels.set(participant.identity, level)
-        const name = levelVar(participant.identity)
+        this.levels.set(identity, level)
+        const name = levelVar(identity)
         const value = still ? '1' : level.toFixed(2)
-        for (const face of facesOf(participant.identity))
+        for (const face of facesOf(identity))
           if (face.style.getPropertyValue(name) !== value) face.style.setProperty(name, value)
-      }
+      })
+      this.setSpeaking(speaking)
     }, LEVEL_TICK_MS)
+  }
+
+  /** How loud a person's voice is right now (0 to 1). Undefined where the browser does not say. */
+  private async measureVoice(participant: Participant): Promise<number | undefined> {
+    const source = this.lk?.Track.Source.Microphone
+    const mic = source && participant.getTrackPublication(source)
+    if (!mic?.audioTrack) return undefined
+    if (mic.isMuted) return 0
+    try {
+      const stats = await mic.audioTrack.getRTCStatsReport()
+      return stats && voiceLevel(stats.values())
+    } catch {
+      // The track went away while it was being read.
+      return undefined
+    }
+  }
+
+  private gateOf(identity: string) {
+    let gate = this.gates.get(identity)
+    if (!gate) {
+      gate = new SpeakingGate()
+      this.gates.set(identity, gate)
+    }
+    return gate
+  }
+
+  /** Read 20 times a second, told to React only when someone starts or stops. */
+  private setSpeaking(speaking: ReadonlySet<string>) {
+    const before = this.snapshot.speaking
+    if (before.size === speaking.size && [...speaking].every((identity) => before.has(identity))) return
+    this.set({ speaking })
   }
 
   private stopLevels() {
@@ -562,6 +695,8 @@ class VoiceSession {
     for (const identity of this.levels.keys())
       for (const face of facesOf(identity)) face.style.removeProperty(levelVar(identity))
     this.levels.clear()
+    this.gates.clear()
+    this.reported = new Set()
   }
 
   private attachAudio(track: RemoteTrack) {
@@ -669,7 +804,8 @@ class VoiceSession {
    */
   async setNoiseModel(on: boolean) {
     updateSettings({ ownNoiseModel: on })
-    if (on && this.modelRuledOut === 'failed') this.modelRuledOut = null
+    // Asked for by hand: tried again, whatever ruled it out earlier in this call.
+    if (on) this.modelRuledOut = null
     await this.applyNoise()
   }
 
@@ -831,7 +967,8 @@ class VoiceSession {
   private ruleOutModel(reason: 'slow' | 'failed') {
     if (this.modelRuledOut) return
     this.modelRuledOut = reason
-    this.notify({ kind: 'noise-filter', reason })
+    if (reason !== 'slow' || !this.slowTold) this.notify({ kind: 'noise-filter', reason })
+    if (reason === 'slow') this.slowTold = true
     void this.applyNoise()
   }
 
@@ -891,8 +1028,8 @@ class VoiceSession {
   }
 
   /**
-   * Starts or stops sharing my screen. The browser captures the same thing in both modes
-   * (screenShare.ts); the mode decides what is encoded from it, and can change while sharing.
+   * Starts or stops sharing my screen. The mode (screenShare.ts) decides how large it is captured
+   * and what is encoded from it, and can change while sharing.
    * Tab or system audio comes along where the browser offers it (Chrome and Edge).
    */
   async setScreen(enabled: boolean) {
@@ -904,7 +1041,8 @@ class VoiceSession {
       this.sync()
       return
     }
-    const profile = SCREEN_PROFILES[this.snapshot.screenMode]
+    this.auto = AUTO_START
+    const profile = SCREEN_PROFILES[this.sendingMode()]
     const capture: ScreenShareCaptureOptions = {
       // What a tab or the system plays is music and film: no voice processing on it. Without
       // this call's own sound, where the browser can leave it out, so nobody hears an echo.
@@ -916,7 +1054,7 @@ class VoiceSession {
         restrictOwnAudio: true,
       },
       selfBrowserSurface: 'exclude',
-      resolution: { ...SCREEN_CAPTURE },
+      resolution: { ...profile.capture },
       contentHint: profile.hint,
     }
     const publish: TrackPublishOptions = {
@@ -988,12 +1126,31 @@ class VoiceSession {
     return this.handheld.matches
   }
 
-  /** Smooth or Crisp: remembered on this device, and applied to a share that is already live. */
-  setScreenMode(mode: ScreenMode) {
-    if (mode === this.snapshot.screenMode) return
-    updateSettings({ screenMode: mode })
-    this.set({ screenMode: mode })
+  /** Auto, Smooth or Crisp: remembered on this device, and applied to a share already live. */
+  setScreenChoice(choice: ScreenChoice) {
+    if (choice === this.snapshot.screenChoice) return
+    // Auto goes on from the mode that is live, so choosing it changes nothing by itself.
+    this.auto = { mode: this.sendingMode(), against: 0 }
+    updateSettings({ screenChoice: choice })
+    this.set({ screenChoice: choice })
     void this.applyScreenMode()
+  }
+
+  /** The mode my screen is sent in: the one chosen, or Auto's. */
+  private sendingMode(): ScreenMode {
+    const { screenChoice } = this.snapshot
+    return screenChoice === 'auto' ? this.auto.mode : screenChoice
+  }
+
+  /** Auto's look at the shared picture, once a second (`autoMode`). */
+  private lookAtScreen(media: MediaStreamTrack) {
+    if (this.snapshot.screenChoice !== 'auto') return
+    if (this.screenEye?.media !== media) {
+      this.screenEye?.close()
+      this.screenEye = new ScreenEye(media)
+    }
+    const changed = this.screenEye.look()
+    if (changed !== null) this.auto = autoMode(this.auto, changed)
   }
 
   private screenTrack(): LocalVideoTrack | undefined {
@@ -1002,18 +1159,22 @@ class VoiceSession {
   }
 
   /**
-   * Puts the mode on the live share without a new capture or a new publish, so nobody watching
-   * sees a break: the encoder's hint, what gives way first, and each layer's size, rate and
-   * bitrate. LiveKit only switches layers on and off after this, it does not put these back.
+   * Puts the mode on the live share without a new pick of the screen or a new publish, so nobody
+   * watching sees a break: the size of the capture, the encoder's hint, what gives way first, and
+   * each layer's size, rate and bitrate. LiveKit only switches layers on and off after this, it
+   * does not put these back.
    */
   private async applyScreenMode() {
     const track = this.screenTrack()
-    if (!track) return
-    const mode = this.snapshot.screenMode
+    // One change at a time: what is asked for meanwhile, the next tick finds and applies.
+    if (!track || this.applyingScreen) return
+    this.applyingScreen = true
+    const mode = this.sendingMode()
     const profile = SCREEN_PROFILES[mode]
     const media = track.mediaStreamTrack
-    const { width = 0, height = 0 } = media.getSettings()
     try {
+      if (this.screenApplied?.mode !== mode) await resizeCapture(media, profile.capture)
+      const { width = 0, height = 0 } = media.getSettings()
       if ('contentHint' in media) media.contentHint = profile.hint
       await track.setDegradationPreference(profile.degradation)
       const sender = track.sender
@@ -1033,6 +1194,8 @@ class VoiceSession {
       this.screenApplied = { mode, width, height, slow }
     } catch {
       // The sender was busy with a change of LiveKit's own: the next tick tries again.
+    } finally {
+      this.applyingScreen = false
     }
   }
 
@@ -1046,6 +1209,8 @@ class VoiceSession {
       clearInterval(this.screenTimer)
       this.screenTimer = undefined
       this.screenApplied = null
+      this.screenEye?.close()
+      this.screenEye = null
       this.slowEncoder = false
       this.slowEncoderTicks = 0
       return
@@ -1057,10 +1222,11 @@ class VoiceSession {
   private async measureScreen() {
     const track = this.screenTrack()
     if (!track) return
+    this.lookAtScreen(track.mediaStreamTrack)
     const { width = 0, height = 0 } = track.mediaStreamTrack.getSettings()
     const applied = this.screenApplied
     if (
-      applied?.mode !== this.snapshot.screenMode ||
+      applied?.mode !== this.sendingMode() ||
       applied.width !== width ||
       applied.height !== height ||
       applied.slow !== this.slowEncoder
@@ -1112,8 +1278,9 @@ class VoiceSession {
     ])
     const { layers, ...share } = shareNumbers(...reads)
     const { width, height, frameRate } = track.mediaStreamTrack.getSettings()
-    const mode = this.snapshot.screenMode
+    const mode = this.sendingMode()
     return {
+      chosen: this.snapshot.screenChoice,
       mode,
       codecAskedFor: this.screenCodec,
       h264OnThisDevice: describeEncoder(this.h264),

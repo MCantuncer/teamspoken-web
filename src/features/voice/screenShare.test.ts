@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  AUTO_START,
+  type AutoState,
+  autoMode,
+  changedShare,
   chooseCodec,
   describeEncoder,
   h264ContentTypes,
   h264Question,
   hardwareAnswer,
+  isScreenChoice,
   isScreenMode,
   isWatchQuality,
   layerScale,
-  SCREEN_CAPTURE,
   SCREEN_MODES,
   SCREEN_PROFILES,
   senderEncodings,
@@ -24,9 +28,10 @@ import {
 
 test('every mode fits inside what is captured, and its fallback is the lighter layer', () => {
   for (const mode of SCREEN_MODES) {
-    const { top, low } = SCREEN_PROFILES[mode]
-    assert.ok(top.lines <= SCREEN_CAPTURE.height, `${mode}: taller than the capture`)
-    assert.ok(top.maxFramerate <= SCREEN_CAPTURE.frameRate, `${mode}: faster than the capture`)
+    const { top, low, capture } = SCREEN_PROFILES[mode]
+    assert.ok(top.lines <= capture.height, `${mode}: taller than the capture`)
+    assert.ok((top.widest ?? 0) <= capture.width, `${mode}: wider than the capture`)
+    assert.ok(top.maxFramerate <= capture.frameRate, `${mode}: faster than the capture`)
     assert.ok(low.lines < top.lines, `${mode}: the fallback is not smaller`)
     assert.ok(low.maxBitrate < top.maxBitrate, `${mode}: the fallback is not lighter`)
     assert.ok(low.maxFramerate <= top.maxFramerate, `${mode}: the fallback is faster`)
@@ -57,7 +62,7 @@ test('Smooth sends a 1440p screen as 1080p60 with a 720p30 fallback', () => {
 
 test('Crisp sends a 1440p screen at full size, 15 frames a second', () => {
   const [low, top] = senderEncodings('crisp', QHD, 2)
-  assert.deepEqual(top, { scaleResolutionDownBy: 1, maxBitrate: 4_000_000, maxFramerate: 15 })
+  assert.deepEqual(top, { scaleResolutionDownBy: 1, maxBitrate: 5_000_000, maxFramerate: 15 })
   assert.deepEqual(low, { scaleResolutionDownBy: 2, maxBitrate: 800_000, maxFramerate: 15 })
 })
 
@@ -91,6 +96,63 @@ test('a wide screen is sent inside the 16:9 frame of its layer, not by its lines
   assert.equal(sent(wide, low.scaleResolutionDownBy), '1280x536')
   // Crisp's top layer is 2560x1440, which has room for all of it.
   assert.equal(senderEncodings('crisp', wide, 2)[1]?.scaleResolutionDownBy, 1)
+})
+
+test('Crisp sends an ultrawide monitor pixel for pixel, and no wider than an encoder takes', () => {
+  const top = (source: { width: number; height: number }) =>
+    sent(source, senderEncodings('crisp', source, 2)[1]?.scaleResolutionDownBy ?? 0)
+  assert.equal(top({ width: 3440, height: 1440 }), '3440x1440')
+  assert.equal(top({ width: 3840, height: 1600 }), '3456x1440')
+  assert.equal(top({ width: 5120, height: 1440 }), '3840x1080')
+  // A 4K screen is held to 1440 lines as before: its text is drawn larger to begin with.
+  assert.equal(top({ width: 3840, height: 2160 }), '2560x1440')
+  // Smooth keeps to the 1080p frame, whatever comes in.
+  const smooth = senderEncodings('smooth', { width: 3440, height: 1440 }, 2)[1]
+  assert.equal(sent({ width: 3440, height: 1440 }, smooth?.scaleResolutionDownBy ?? 0), '1920x804')
+})
+
+/** Auto after a run of looks, each the share of the picture that changed in that second. */
+const after = (looks: number[], start: AutoState = AUTO_START) => looks.reduce(autoMode, start).mode
+
+test('Auto sends a picture that stands still in Crisp, and one that moves in Smooth', () => {
+  assert.equal(AUTO_START.mode, 'smooth')
+  assert.equal(after([0, 0.002, 0]), 'smooth')
+  assert.equal(after([0, 0.002, 0, 0.004]), 'crisp')
+  const crisp: AutoState = { mode: 'crisp', against: 0 }
+  assert.equal(after([0.4], crisp), 'crisp')
+  assert.equal(after([0.4, 0.3], crisp), 'smooth')
+})
+
+test('Auto is not moved by a single change, or by a little movement', () => {
+  const crisp: AutoState = { mode: 'crisp', against: 0 }
+  // Pages turned while reading, a second of rest between them.
+  assert.equal(after([0.9, 0, 0.9, 0, 0.9, 0], crisp), 'crisp')
+  // A game with moments of rest never rests long enough.
+  assert.equal(after([0.3, 0, 0, 0, 0.3, 0, 0, 0, 0.2]), 'smooth')
+  // Between the limits the mode there is stays, whichever it is.
+  assert.equal(after(Array(20).fill(0.04)), 'smooth')
+  assert.equal(after(Array(20).fill(0.04), crisp), 'crisp')
+})
+
+test('what changed between two looks is counted by cell, and faint noise is no change', () => {
+  const before = [10, 10, 10, 255, 200, 200, 200, 255, 0, 0, 0, 255, 90, 90, 90, 255]
+  assert.equal(changedShare(before, before), 0)
+  assert.equal(
+    changedShare(
+      before,
+      before.map((value) => Math.min(255, value + 3)),
+    ),
+    0,
+  )
+  // One cell of four, in one colour only.
+  assert.equal(changedShare(before, [10, 60, 10, 255, ...before.slice(4)]), 0.25)
+  assert.equal(changedShare([], []), 0)
+})
+
+test('Auto is a choice and not a mode', () => {
+  for (const choice of ['auto', ...SCREEN_MODES]) assert.ok(isScreenChoice(choice))
+  assert.ok(!isScreenChoice('sharp'))
+  assert.ok(!isScreenMode('auto'))
 })
 
 test('a screen at 16:9 or narrower is scaled by its lines', () => {

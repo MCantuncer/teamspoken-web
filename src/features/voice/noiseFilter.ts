@@ -75,9 +75,10 @@ export class NoiseFilter implements TrackProcessor<Track.Kind.Audio, AudioProces
         // The mic comes in without the browser's gain (see CAPTURE in session.ts): the voice is
         // levelled here, after the model, so noise and speaker bleed are not raised with it.
         postGain: true,
-        // Half of real time, not the package's 70%: beside a game the audio thread needs room,
-        // or short stalls are heard as crackle long before an overload would show.
-        maxLoad: 0.5,
+        // Out only when it truly cannot keep up: two 2 s windows over 85% of real time. At 50% a
+        // friend's Mac beside a game fell back with a median of 28% and spikes to 60%, which the
+        // audio thread absorbs.
+        maxLoad: 0.85,
         onOverload: (load) => this.options.onOverload(load),
         onLoadReport: this.options.onLoad,
         loadReportAfterMs: 10_000,

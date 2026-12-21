@@ -1,10 +1,13 @@
 /**
- * How a shared screen is sent. Two modes, the sharer's choice, switchable while sharing:
+ * How a shared screen is sent. Two modes, switchable while sharing:
  *
  * - Smooth: games and video. Motion first: up to 1080p at 60 frames a second, and when the line
  *   or the machine cannot keep up the picture gets smaller, never choppy.
- * - Crisp: text and code. Detail first: up to 1440p at 15 frames a second, and when the line
- *   cannot keep up frames are dropped, the picture never gets soft.
+ * - Crisp: text and code. Detail first: up to 1440p (an ultrawide screen at its full width) at 15
+ *   frames a second, and when the line cannot keep up frames are dropped, the picture never gets
+ *   soft.
+ *
+ * The sharer picks one, or leaves it on Auto, which looks at the picture (see `autoMode`).
  *
  * This file is plain data and arithmetic with no imports, so it runs in a test as it is.
  * session.ts turns it into LiveKit options and sender parameters.
@@ -17,44 +20,106 @@ export function isScreenMode(value: unknown): value is ScreenMode {
   return value === 'smooth' || value === 'crisp'
 }
 
+/** What the sharer chose: a mode, or Auto. */
+export type ScreenChoice = 'auto' | ScreenMode
+
+export function isScreenChoice(value: unknown): value is ScreenChoice {
+  return value === 'auto' || isScreenMode(value)
+}
+
 /**
  * One encoded version of the screen. `lines` is its size limit, as in 1080p: the picture fits
- * inside the 16:9 frame that many lines tall (see `layerScale`).
+ * inside the 16:9 frame that many lines tall, or a wider one when `widest` says so (see
+ * `layerScale`).
  */
-export type ScreenLayer = { lines: number; maxBitrate: number; maxFramerate: number }
+export type ScreenLayer = { lines: number; widest?: number; maxBitrate: number; maxFramerate: number }
 
 export type ScreenProfile = {
   /** What the browser's encoder is told the picture is (MediaStreamTrack.contentHint). */
   hint: 'motion' | 'detail'
   /** What gives way first when the line or the machine cannot keep up. */
   degradation: 'maintain-framerate' | 'maintain-resolution'
+  /**
+   * What the browser is asked to capture. A screen larger than this is shrunk to fit inside it
+   * before any layer is made, and a smaller one is captured as it is.
+   */
+  capture: { width: number; height: number; frameRate: number }
   /** What people watch. */
   top: ScreenLayer
   /** The fallback for a slow line, a phone or a small window. Sent only while someone needs it. */
   low: ScreenLayer
 }
 
+/** As wide as a screen is sent in Crisp: common hardware encoders end at 4096. */
+const WIDEST = 3840
+
 export const SCREEN_PROFILES: Record<ScreenMode, ScreenProfile> = {
   smooth: {
     hint: 'motion',
     degradation: 'maintain-framerate',
+    capture: { width: 2560, height: 1440, frameRate: 60 },
     top: { lines: 1080, maxBitrate: 8_000_000, maxFramerate: 60 },
     low: { lines: 720, maxBitrate: 1_500_000, maxFramerate: 30 },
   },
   crisp: {
     hint: 'detail',
     degradation: 'maintain-resolution',
-    top: { lines: 1440, maxBitrate: 4_000_000, maxFramerate: 15 },
+    // Wider than 16:9: an ultrawide monitor is 3440x1440 with text at its normal size. Held to
+    // 2560 wide it lost a quarter of every letter, and people watching could not read it.
+    capture: { width: WIDEST, height: 1440, frameRate: 30 },
+    top: { lines: 1440, widest: WIDEST, maxBitrate: 5_000_000, maxFramerate: 15 },
     low: { lines: 720, maxBitrate: 800_000, maxFramerate: 15 },
   },
 }
 
+/** The small copy of the shared picture that Auto compares from one look to the next. */
+export const LOOK = { width: 64, height: 27 } as const
+
+/** A cell of that copy has changed when one of its colours moved further than this (0 to 255). */
+const CHANGED_BY = 8
+
+/** How much of the picture changed between two looks (RGBA pixels of the same size): 0 to 1. */
+export function changedShare(before: ArrayLike<number>, after: ArrayLike<number>) {
+  const cells = Math.floor(Math.min(before.length, after.length) / 4)
+  let changed = 0
+  for (let cell = 0; cell < cells; cell++) {
+    const at = cell * 4
+    const moved = [0, 1, 2].some(
+      (color) => Math.abs((after[at + color] ?? 0) - (before[at + color] ?? 0)) > CHANGED_BY,
+    )
+    if (moved) changed += 1
+  }
+  return cells > 0 ? changed / cells : 0
+}
+
+/** Where Auto stands: the mode it sends, and how many looks in a row spoke for the other one. */
+export type AutoState = { mode: ScreenMode; against: number }
+
+/** Auto starts smooth: a game that opens choppy is worse than text that opens soft. */
+export const AUTO_START: AutoState = { mode: 'smooth', against: 0 }
+
+/** At least this much of the picture changes from second to second in a game or a video. */
+const MOVING = 0.08
+/** At most this much changes on a screen being read or typed on: a caret, a clock, the pointer. */
+const STILL = 0.01
+/** Looks in a row (one a second) before Auto changes mode. Quick to smooth, slower to crisp. */
+const LOOKS_TO_SMOOTH = 2
+const LOOKS_TO_CRISP = 4
+
 /**
- * What the browser is asked to capture, the same in both modes: the larger size and the higher
- * rate, so changing mode never means picking the screen again. Each mode then encodes what it
- * needs of it. A screen smaller than this is captured as it is.
+ * Auto, one look a second: a picture that stands still is text, a desktop or a slide and goes out
+ * in Crisp; one that keeps moving is a game or a video and goes out in Smooth. A single change
+ * (a page turned, a window opened) moves nothing, and anything between the two limits (a small
+ * video in a corner) keeps the mode there is.
  */
-export const SCREEN_CAPTURE = { width: 2560, height: 1440, frameRate: 60 } as const
+export function autoMode(state: AutoState, changed: number): AutoState {
+  const against = state.mode === 'smooth' ? changed <= STILL : changed >= MOVING
+  if (!against) return state.against === 0 ? state : { mode: state.mode, against: 0 }
+  const looks = state.against + 1
+  if (state.mode === 'smooth')
+    return looks >= LOOKS_TO_CRISP ? { mode: 'crisp', against: 0 } : { mode: 'smooth', against: looks }
+  return looks >= LOOKS_TO_SMOOTH ? { mode: 'smooth', against: 0 } : { mode: 'crisp', against: looks }
+}
 
 /** The low layer's nominal frame: what LiveKit is told it is, before the real source is known. */
 export const LOW_LAYER_FRAME = { width: 1280, height: 720 } as const
@@ -128,16 +193,20 @@ const sentSide = (side: number, scale: number) => Math.floor(side / scale + 0.5)
  * - It fits inside the layer's 16:9 frame (1920x1080 for 1080 lines), whichever way up it is. A
  *   21:9 window is 2560x1072: under 1080 lines, and wider than any 1080p picture. Hardware H.264
  *   encoders commonly stop at 1920x1088, and the bitrate is set for 1080p's pixels. It goes out
- *   as 1920x804.
+ *   as 1920x804. A layer with `widest` set takes a wider picture than 16:9, up to that.
  * - Both of its sides are even. H.264 has no odd sizes, and a hardware encoder refuses one, after
  *   which the browser encodes in software without saying so. On a real call that was 2225x932 at
  *   18 frames a second, 30 ms a frame, with a hardware encoder idle beside it.
  *
  * Never scaled up beyond what evenness needs; 1 when the size is unknown.
  */
-export function layerScale(source: { width: number; height: number }, lines: number) {
+export function layerScale(
+  source: { width: number; height: number },
+  lines: number,
+  widest = (lines * 16) / 9,
+) {
   const { width, height } = source
-  const fit = Math.max(1, Math.min(width, height) / lines, Math.max(width, height) / ((lines * 16) / 9))
+  const fit = Math.max(1, Math.min(width, height) / lines, Math.max(width, height) / widest)
   if (!(width >= 2 && height >= 2)) return fit
   const even = (scale: number) => sentSide(width, scale) % 2 === 0 && sentSide(height, scale) % 2 === 0
   if (even(fit)) return fit
@@ -173,7 +242,7 @@ export function senderEncodings(
     const top = index === count - 1
     const layer = top ? profile.top : profile.low
     return {
-      scaleResolutionDownBy: layerScale(source, layer.lines),
+      scaleResolutionDownBy: layerScale(source, layer.lines, layer.widest),
       maxBitrate: layer.maxBitrate,
       maxFramerate: top ? topFps : layer.maxFramerate,
     }

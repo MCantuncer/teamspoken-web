@@ -1426,7 +1426,9 @@ async function main() {
         path: phone ? calendarPath : '/c/' + weekend,
         check: {
           headers,
-          hover: phone ? [] : ['[data-day-tile]', '[data-day-meeting]', '[data-day-focus] button', '[data-due-today] a'],
+          hover: phone
+            ? []
+            : ['[data-day-tile]', '[data-day-meeting]', '[data-day-focus] button', '[data-due-today] a'],
         },
         shot: phone ? 'your-day-phone.png' : 'your-day.png',
         setup: async (page) => {
@@ -1915,7 +1917,11 @@ async function main() {
           shot: 'tasks-list-edit.png',
           setup: async (page) => {
             await listReady(page)
-            await page.locator('[data-item]').nth(1).getByRole('button', { name: /^Priority of/ }).click()
+            await page
+              .locator('[data-item]')
+              .nth(1)
+              .getByRole('button', { name: /^Priority of/ })
+              .click()
             await page.getByRole('menu').waitFor({ timeout: 5000 })
             await settle(page, 300)
             return '[role=menu]'
@@ -2798,6 +2804,24 @@ async function main() {
           await settle(page, 500)
         },
       })
+      // A closer look at it (a phone has none): the button pressed, the picture larger than its box.
+      if (!phone)
+        await screen('zoomed in on a live screen', viewport, {
+          who: alex,
+          path: roomPath(friday, rooms.gameNight),
+          check: { headers, hover: ['[aria-label="Show the whole screen"]'] },
+          shot: '24-zoomed-in.png',
+          setup: async (page) => {
+            await joinCall(page)
+            await page.evaluate(() => window.demoCall.share('Leo'))
+            await page.locator('video').waitFor({ timeout: 10000 })
+            await unswollen(page)
+            await settle(page, 600)
+            await page.getByRole('button', { name: 'Zoom in' }).click()
+            await page.locator('[data-zoom=in]').waitFor({ timeout: 5000 })
+            await settle(page, 500)
+          },
+        })
       // My pen for the screen on the stage (a phone has none): pressed, with someone else's line
       // on the picture and their name by it.
       if (!phone)
@@ -3089,7 +3113,7 @@ async function main() {
           await joinCall(page)
           await page.getByRole('button', { name: 'Share screen' }).click()
           await page.locator('video').waitFor({ timeout: 10000 })
-          await page.getByRole('button', { name: 'Stream mode: Smooth' }).waitFor({ timeout: 10000 })
+          await page.getByRole('button', { name: 'Stream mode: Auto' }).waitFor({ timeout: 10000 })
           await page.getByText('1080p60', { exact: true }).waitFor({ timeout: 10000 })
           await rest(page)
           await unswollen(page)
@@ -3109,7 +3133,7 @@ async function main() {
           shot: '17-stream-mode.png',
           setup: async (page) => {
             await shareMine(page)
-            await page.getByRole('button', { name: 'Stream mode: Smooth' }).click()
+            await page.getByRole('button', { name: 'Stream mode: Auto' }).click()
             await settle(page, 400)
             return '[role=menu]'
           },
@@ -3121,7 +3145,7 @@ async function main() {
           check: { headers },
           setup: async (page) => {
             await shareMine(page)
-            await page.getByRole('button', { name: 'Stream mode: Smooth' }).click()
+            await page.getByRole('button', { name: 'Stream mode: Auto' }).click()
             await page.getByRole('menuitemradio', { name: /Crisp/ }).click()
             await page.getByRole('button', { name: 'Stream mode: Crisp' }).waitFor({ timeout: 10000 })
             await page.getByText('1440p15', { exact: true }).waitFor({ timeout: 10000 })

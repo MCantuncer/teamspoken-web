@@ -8,6 +8,8 @@ import {
   MinimizeScreenIcon,
   PictureInPictureExitIcon,
   PictureInPictureOnIcon,
+  ZoomInIcon,
+  ZoomOutIcon,
 } from '@hugeicons/core-free-icons'
 import { Icon } from '@/components/Icon'
 import { useShortcutHint } from '@/features/shortcuts/useShortcuts'
@@ -16,9 +18,11 @@ import { useVoice } from '@/features/voice/useVoice'
 import { bringBack, canPopOut, popOut, usePopOut } from './popOut'
 import { ScreenModeMenu } from './ScreenModeMenu'
 import type { Stage } from './useStage'
+import { getZoom, setZoom, useZoomed } from './useZoom'
 import { VolumePopover } from './VolumePopover'
 import { volumeIcon } from './volume'
 import { WatchQualityMenu } from './WatchQualityMenu'
+import { ownSize, WHOLE } from './zoom'
 
 /** A quiet icon button, as the panels' "…" buttons are. `size-8` beside text, `size-10` on a phone. */
 const tool =
@@ -27,7 +31,7 @@ const tool =
 /**
  * What you can do with the stream on the stage, beside its title: over your own screen, how it
  * is sent; over someone else's, how much of it you take and how loud its sound is for you (when it
- * has any); a pen to draw on it, for everyone to see; and full screen.
+ * has any); a pen to draw on it, for everyone to see; a closer look at someone else's; and full screen.
  * In full screen they are in the bar over the picture (`within` is that screen, for their popups).
  */
 export function StreamTools({
@@ -69,6 +73,7 @@ export function StreamTools({
             {(volume) => <Icon icon={volumeIcon(volume)} />}
           </VolumePopover>
         )}
+        {!hero.isLocal && !compact && <ZoomToggle size={size} />}
         {/* Someone else's screen only: my own would show itself, over and over. */}
         {!hero.isLocal && !within && canPopOut() && (
           <PopOutToggle identity={hero.identity} name={stage.heroName} size={size} />
@@ -108,6 +113,38 @@ function PopOutToggle({ identity, name, size }: { identity: string; name: string
       }`}
     >
       <Icon icon={out ? PictureInPictureExitIcon : PictureInPictureOnIcon} />
+    </button>
+  )
+}
+
+/**
+ * A closer look: the shared screen at its own size, and back to the whole of it. The wheel and a
+ * pinch do the same by degrees (ZoomView.tsx).
+ */
+function ZoomToggle({ size }: { size: string }) {
+  const zoomed = useZoomed()
+  // Popped out, the picture is not on the stage to look closer at.
+  const out = usePopOut() !== null
+  const label = zoomed ? 'Show the whole screen' : 'Zoom in'
+  const toggle = () => {
+    if (getZoom().scale > 1) return setZoom(WHOLE, true)
+    const box = document.querySelector('[data-zoom]')
+    const video = box?.querySelector('video')
+    if (box && video) setZoom(ownSize(video.videoWidth, box.clientWidth), true)
+  }
+  return (
+    <button
+      type="button"
+      aria-pressed={zoomed}
+      aria-label={label}
+      title={zoomed ? label : 'Zoom in: drag to move, Ctrl and scroll for more'}
+      disabled={out}
+      onClick={toggle}
+      className={`${tool} ${size} outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent) disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent ${
+        zoomed ? 'bg-(--ts-raised) !text-(--ts-accent)' : ''
+      }`}
+    >
+      <Icon icon={zoomed ? ZoomOutIcon : ZoomInIcon} />
     </button>
   )
 }
