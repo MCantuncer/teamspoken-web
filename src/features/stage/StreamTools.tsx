@@ -8,8 +8,8 @@ import {
   MinimizeScreenIcon,
   PictureInPictureExitIcon,
   PictureInPictureOnIcon,
-  ZoomInAreaIcon,
-  ZoomOutAreaIcon,
+  ZoomInIcon,
+  ZoomOutIcon,
 } from '@hugeicons/core-free-icons'
 import { Icon } from '@/components/Icon'
 import { useShortcutHint } from '@/features/shortcuts/useShortcuts'
@@ -144,7 +144,7 @@ function ZoomToggle({ size }: { size: string }) {
         zoomed ? 'bg-(--ts-raised) !text-(--ts-accent)' : ''
       }`}
     >
-      <Icon icon={zoomed ? ZoomOutAreaIcon : ZoomInAreaIcon} />
+      <Icon icon={zoomed ? ZoomOutIcon : ZoomInIcon} />
     </button>
   )
 }
