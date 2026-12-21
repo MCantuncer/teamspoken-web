@@ -34,6 +34,9 @@ const STEP = 1.5
 /** How long a name stays by the end of a line after the pen lifts: time to read it. */
 const NAME_MS = 1600
 
+/** As wide as the canvas gets, in real pixels, unless the picture itself is wider. */
+const MOST_PIXELS = 4096
+
 /** How long the ring around a single dot takes to open and go. */
 const PING_MS = 650
 
@@ -67,8 +70,9 @@ export function InkLayer({ screen, aspect, me, pen, colorOf, nameOf }: Props) {
       frame = 0
       const now = performance.now()
       const { screen, aspect, me, colorOf, nameOf } = live.current
-      const ratio = view.devicePixelRatio || 1
       const width = element.clientWidth
+      // A picture zoomed far in is much larger than the screen: its canvas stays a sane size.
+      const ratio = Math.min(view.devicePixelRatio || 1, Math.max(1, MOST_PIXELS / Math.max(1, width)))
       const height = element.clientHeight
       if (element.width !== Math.round(width * ratio) || element.height !== Math.round(height * ratio)) {
         element.width = Math.round(width * ratio)
@@ -191,6 +195,7 @@ export function InkLayer({ screen, aspect, me, pen, colorOf, nameOf }: Props) {
     <canvas
       ref={canvas}
       data-ink
+      data-pen={pen ? '' : undefined}
       aria-hidden
       onPointerDown={pen ? onPointerDown : undefined}
       onPointerMove={pen ? onPointerMove : undefined}

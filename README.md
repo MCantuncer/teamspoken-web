@@ -84,6 +84,12 @@ title and tools are a bar over the picture there (`StreamBar`), up while the poi
 gone after 2.5 s of stillness, so the sound can be turned down and the stream changed without
 leaving. Full screen is left out where the browser has no element full screen (an iPhone).
 
+A wide monitor is only readable a part at a time on a smaller screen, so someone else's screen can
+be looked at up close (`ZoomView.tsx`, `zoom.ts`): the magnifier shows it at its own size and goes
+back, a trackpad pinch or Ctrl (Command) and the wheel zoom at the pointer, and zoomed in a drag
+or a scroll moves the picture. It is yours alone, and each screen starts whole. A phone has no
+zoom yet.
+
 The pen beside the tools draws on the screen for everyone in the call (`InkLayer.tsx`, and
 `src/features/voice/ink.ts` for how a line travels): press it and the pointer over the picture is
 your pen, a dot of your own colour; press it again, or Escape, to put it down. Each person draws
@@ -158,16 +164,16 @@ These console helpers work in production builds too: they only read this tab's o
 
 ## Scripts
 
-| Script                      | What it does                                               |
-| --------------------------- | ---------------------------------------------------------- |
-| `pnpm dev`                  | Vite dev server                                            |
-| `pnpm dev:demo`             | the same, with the demo call in place of a media server    |
+| Script                      | What it does                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| `pnpm dev`                  | Vite dev server                                                                       |
+| `pnpm dev:demo`             | the same, with the demo call in place of a media server                               |
 | `pnpm build`                | type check, production build, pre-rendered landing page, precompress, first-load size |
-| `pnpm typecheck`            | type check only                                            |
-| `pnpm test`                 | unit tests (`node --test`, the screen share arithmetic)    |
-| `pnpm lint` / `pnpm format` | Biome check / fix and format                               |
-| `pnpm preview`              | serve the build                                            |
-| `pnpm audit:layout`         | layout audit of every screen and state (see below)         |
+| `pnpm typecheck`            | type check only                                                                       |
+| `pnpm test`                 | unit tests (`node --test`, the screen share arithmetic)                               |
+| `pnpm lint` / `pnpm format` | Biome check / fix and format                                                          |
+| `pnpm preview`              | serve the build                                                                       |
+| `pnpm audit:layout`         | layout audit of every screen and state (see below)                                    |
 
 ## Layout audit
 

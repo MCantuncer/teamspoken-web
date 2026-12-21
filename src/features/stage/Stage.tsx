@@ -19,6 +19,7 @@ import { useJoinOnArrival } from './useJoinOnArrival'
 import { type Stage as StageModel, stageCopy, useStage } from './useStage'
 import { useTurn } from './useTurn'
 import { toggleVolume } from './volume'
+import { ZoomView } from './ZoomView'
 
 /**
  * The centre column: the room. Live: the first shared screen fills the stage at its own aspect
@@ -64,7 +65,7 @@ export function Stage({ channel, room, wide = false }: { channel: MyChannel; roo
             ref={fullscreen.ref}
             onDoubleClick={fullscreen.supported ? fullscreen.toggle : undefined}
             className={`ts-screen ts-screen-in relative mt-3 w-full overflow-hidden rounded-[14px] bg-black [&:fullscreen]:rounded-none ${
-              fullscreen.active && !bar ? 'cursor-none' : ''
+              fullscreen.active && !bar ? 'cursor-none [&_[data-zoom]]:cursor-none' : ''
             }`}
             style={{ aspectRatio: stage.aspect }}
           >
@@ -237,7 +238,7 @@ export function StageScreen({ stage }: { stage: StageModel }) {
         </div>
       </div>
     )
-  return (
+  const picture = (
     <>
       <StreamView
         key={hero.identity}
@@ -248,6 +249,8 @@ export function StageScreen({ stage }: { stage: StageModel }) {
       <StageInk stage={stage} />
     </>
   )
+  // My own screen is in front of me at its full size already.
+  return hero.isLocal ? picture : <ZoomView key={hero.identity}>{picture}</ZoomView>
 }
 
 /** Loaded when a screen first goes live: the app starts without it. */
