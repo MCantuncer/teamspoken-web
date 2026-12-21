@@ -10,9 +10,9 @@ import {
 import { type Binding, isShortcutId, parseBinding, type ShortcutId } from '@/features/shortcuts/keys'
 import { isThemeId, type ThemeId } from '@/features/theme/themes'
 import {
-  isScreenMode,
+  isScreenChoice,
   isWatchQuality,
-  type ScreenMode,
+  type ScreenChoice,
   type WatchQuality,
 } from '@/features/voice/screenShare'
 
@@ -30,8 +30,8 @@ export type Settings = {
    * comparing on a call: `teamspoken.noiseModel(false)` in the console, `true` to go back.
    */
   ownNoiseModel: boolean
-  /** How a shared screen is sent: Smooth for games and video, Crisp for text and code. */
-  screenMode: ScreenMode
+  /** How a shared screen is sent: Smooth for games and video, Crisp for text and code, or Auto. */
+  screenChoice: ScreenChoice
   /** How other people's screens are received: Full, or Light for a slow line. */
   watchQuality: WatchQuality
   /** What people draw on a shared screen: shown, with a pen of my own, or neither. */
@@ -66,7 +66,7 @@ const DEFAULTS: Settings = {
   outputDeviceId: 'default',
   noiseSuppression: true,
   ownNoiseModel: true,
-  screenMode: 'smooth',
+  screenChoice: 'auto',
   watchQuality: 'full',
   drawings: true,
   theme: 'mint',
@@ -89,7 +89,11 @@ function read(): Settings {
     if (!parsed || typeof parsed !== 'object') return DEFAULTS
     const settings = { ...DEFAULTS, ...(parsed as Partial<Settings>) }
     // A choice this build does not know (an older or newer one wrote it) falls back to the default.
-    if (!isScreenMode(settings.screenMode)) settings.screenMode = DEFAULTS.screenMode
+    if (!isScreenChoice(settings.screenChoice)) settings.screenChoice = DEFAULTS.screenChoice
+    // Before Auto the choice was kept as `screenMode`, and every device had 'smooth' written there
+    // whether or not anyone chose it. Only 'crisp' was ever a choice, so only that carries over.
+    if (!('screenChoice' in parsed) && 'screenMode' in parsed && parsed.screenMode === 'crisp')
+      settings.screenChoice = 'crisp'
     if (!isWatchQuality(settings.watchQuality)) settings.watchQuality = DEFAULTS.watchQuality
     if (typeof settings.drawings !== 'boolean') settings.drawings = DEFAULTS.drawings
     if (!isThemeId(settings.theme)) settings.theme = DEFAULTS.theme

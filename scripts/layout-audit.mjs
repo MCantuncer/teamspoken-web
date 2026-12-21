@@ -1421,7 +1421,9 @@ async function main() {
         path: phone ? calendarPath : '/c/' + weekend,
         check: {
           headers,
-          hover: phone ? [] : ['[data-day-tile]', '[data-day-meeting]', '[data-day-focus] button', '[data-due-today] a'],
+          hover: phone
+            ? []
+            : ['[data-day-tile]', '[data-day-meeting]', '[data-day-focus] button', '[data-due-today] a'],
         },
         shot: phone ? 'your-day-phone.png' : 'your-day.png',
         setup: async (page) => {
@@ -1910,7 +1912,11 @@ async function main() {
           shot: 'tasks-list-edit.png',
           setup: async (page) => {
             await listReady(page)
-            await page.locator('[data-item]').nth(1).getByRole('button', { name: /^Priority of/ }).click()
+            await page
+              .locator('[data-item]')
+              .nth(1)
+              .getByRole('button', { name: /^Priority of/ })
+              .click()
             await page.getByRole('menu').waitFor({ timeout: 5000 })
             await settle(page, 300)
             return '[role=menu]'
@@ -2983,7 +2989,7 @@ async function main() {
           await joinCall(page)
           await page.getByRole('button', { name: 'Share screen' }).click()
           await page.locator('video').waitFor({ timeout: 10000 })
-          await page.getByRole('button', { name: 'Stream mode: Smooth' }).waitFor({ timeout: 10000 })
+          await page.getByRole('button', { name: 'Stream mode: Auto' }).waitFor({ timeout: 10000 })
           await page.getByText('1080p60', { exact: true }).waitFor({ timeout: 10000 })
           await rest(page)
           await unswollen(page)
@@ -3003,7 +3009,7 @@ async function main() {
           shot: '17-stream-mode.png',
           setup: async (page) => {
             await shareMine(page)
-            await page.getByRole('button', { name: 'Stream mode: Smooth' }).click()
+            await page.getByRole('button', { name: 'Stream mode: Auto' }).click()
             await settle(page, 400)
             return '[role=menu]'
           },
@@ -3015,7 +3021,7 @@ async function main() {
           check: { headers },
           setup: async (page) => {
             await shareMine(page)
-            await page.getByRole('button', { name: 'Stream mode: Smooth' }).click()
+            await page.getByRole('button', { name: 'Stream mode: Auto' }).click()
             await page.getByRole('menuitemradio', { name: /Crisp/ }).click()
             await page.getByRole('button', { name: 'Stream mode: Crisp' }).waitFor({ timeout: 10000 })
             await page.getByText('1440p15', { exact: true }).waitFor({ timeout: 10000 })

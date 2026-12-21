@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { api } from '@/api/endpoints'
 import { encodeInk, INK_TOPIC, Ink, inkPackets } from '@/features/voice/ink'
-import { SCREEN_CAPTURE, senderEncodings } from '@/features/voice/screenShare'
+import { SCREEN_PROFILES, senderEncodings } from '@/features/voice/screenShare'
 import { StreamScene } from './StreamScene'
 
 /**
@@ -265,7 +265,7 @@ class DemoParticipant {
     if (enabled === this.isScreenShareEnabled) return
     // As long as a real picker takes, so the action button's "Starting" can be seen.
     await delay(500)
-    if (enabled) this.scene = startScene(this.isLocal ? SCREEN_CAPTURE : REMOTE_FRAME)
+    if (enabled) this.scene = startScene(this.isLocal ? SCREEN_PROFILES.smooth.capture : REMOTE_FRAME)
     else this.stopScene()
     this.room.emit(enabled ? RoomEvent.TrackPublished : RoomEvent.TrackUnpublished)
     // Someone else's screen is subscribed to as soon as it is published, as LiveKit does.

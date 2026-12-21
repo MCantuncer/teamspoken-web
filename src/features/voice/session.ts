@@ -23,17 +23,22 @@ import {
   noiseFilterSupported,
 } from './noiseFilter'
 import {
+  AUTO_START,
+  type AutoState,
+  autoMode,
+  changedShare,
   chooseCodec,
   describeEncoder,
   type EncoderAnswer,
   h264ContentTypes,
   h264Question,
   hardwareAnswer,
+  LOOK,
   LOW_LAYER_FRAME,
   type OutboundVideo,
   SCREEN_AUDIO_BITRATE,
-  SCREEN_CAPTURE,
   SCREEN_PROFILES,
+  type ScreenChoice,
   type ScreenCodec,
   type ScreenMode,
   type SentScreen,
@@ -88,8 +93,8 @@ export type VoiceSnapshot = {
   noiseEngine: NoiseEngine
   /** Whether my screen is shared. */
   screen: boolean
-  /** How my screen is sent: Smooth for games and video, Crisp for text and code. */
-  screenMode: ScreenMode
+  /** How my screen is sent: Smooth for games and video, Crisp for text and code, or Auto. */
+  screenChoice: ScreenChoice
   /** What of my screen is leaving this device right now, measured; null while nothing is. */
   sent: SentScreen | null
   /** How other people's screens are received here: Full, or Light for a slow line. */
@@ -217,6 +222,72 @@ async function askH264(): Promise<EncoderAnswer> {
   }
 }
 
+/** How long a capture gets to come in at its new size, and how often that is checked. */
+const RESIZE_WAIT_MS = 600
+const RESIZE_TICK_MS = 50
+
+/**
+ * Changes how large a live capture is, with the same screen and no new question. A browser that
+ * cannot keeps the capture it has: the layers are made from whatever size comes in. Waits for the
+ * new size, because the layers are scaled from it.
+ */
+async function resizeCapture(
+  media: MediaStreamTrack,
+  { width, height, frameRate }: { width: number; height: number; frameRate: number },
+) {
+  const before = media.getSettings()
+  // Already captured this way, as at the start of a share.
+  const asked = media.getConstraints?.()
+  const idealOf = (value: ConstrainULong | undefined) => (typeof value === 'object' ? value.ideal : value)
+  if (!asked || (idealOf(asked.width) === width && idealOf(asked.height) === height)) return
+  try {
+    await media.applyConstraints({ width: { ideal: width }, height: { ideal: height }, frameRate })
+  } catch {
+    return
+  }
+  // A screen that fits inside both sizes never changes: the wait then simply ends.
+  for (let waited = 0; waited < RESIZE_WAIT_MS; waited += RESIZE_TICK_MS) {
+    const now = media.getSettings()
+    if (now.width !== before.width || now.height !== before.height) return
+    await new Promise((resolve) => setTimeout(resolve, RESIZE_TICK_MS))
+  }
+}
+
+/** Looks at my own shared picture through a tiny copy of it, for Auto (`autoMode`). */
+class ScreenEye {
+  private readonly video = document.createElement('video')
+  private readonly context: CanvasRenderingContext2D | null
+  private last: Uint8ClampedArray | null = null
+
+  constructor(readonly media: MediaStreamTrack) {
+    const canvas = document.createElement('canvas')
+    canvas.width = LOOK.width
+    canvas.height = LOOK.height
+    this.context = canvas.getContext('2d', { willReadFrequently: true })
+    try {
+      this.video.muted = true
+      this.video.srcObject = new MediaStream([media])
+      void this.video.play().catch(() => {})
+    } catch {
+      // Nothing to look at (the demo call's drawn screen): Auto stays as it started.
+    }
+  }
+
+  /** How much changed since the last look (0 to 1), or null while there is nothing to compare. */
+  look(): number | null {
+    if (!this.context || this.video.readyState < 2) return null
+    this.context.drawImage(this.video, 0, 0, LOOK.width, LOOK.height)
+    const now = this.context.getImageData(0, 0, LOOK.width, LOOK.height).data
+    const changed = this.last && changedShare(this.last, now)
+    this.last = now
+    return changed
+  }
+
+  close() {
+    this.video.srcObject = null
+  }
+}
+
 /**
  * A volume the page can play: 0 to 1. Playback is an <audio> element, which takes no more than its
  * full volume (a higher value is an error, not a boost).
@@ -257,7 +328,7 @@ const IDLE: VoiceSnapshot = {
   noiseSuppression: true,
   noiseEngine: 'off',
   screen: false,
-  screenMode: 'smooth',
+  screenChoice: 'auto',
   sent: null,
   watchQuality: 'full',
   audioBlocked: false,
@@ -276,7 +347,7 @@ class VoiceSession {
   private snapshot: VoiceSnapshot = {
     ...IDLE,
     noiseSuppression: getSettings().noiseSuppression,
-    screenMode: getSettings().screenMode,
+    screenChoice: getSettings().screenChoice,
     watchQuality: getSettings().watchQuality,
   }
   private listeners = new Set<() => void>()
@@ -309,7 +380,12 @@ class VoiceSession {
   /** What the browser said about encoding H.264 on this device, kept for `screenStats()`. */
   private h264: EncoderAnswer = null
   private screenTimer: ReturnType<typeof setInterval> | undefined
-  /** The mode and source height the sender's parameters were last set for. */
+  /** What Auto makes of the shared picture so far, and how it looks at it. */
+  private auto: AutoState = AUTO_START
+  private screenEye: ScreenEye | null = null
+  /** A change of mode is on its way to the capture and the sender. */
+  private applyingScreen = false
+  /** The mode and source size the sender's parameters were last set for. */
   private screenApplied: { mode: ScreenMode; width: number; height: number; slow: boolean } | null = null
   /** The share's encoder is software and ran out of CPU: Smooth is held to 30 until it ends. */
   private slowEncoder = false
@@ -341,8 +417,8 @@ class VoiceSession {
 
   /** The state a call returns to when it ends: my own choices stay. */
   private idle(): VoiceSnapshot {
-    const { muted, deafened, noiseSuppression, screenMode, watchQuality } = this.snapshot
-    return { ...IDLE, muted, deafened, noiseSuppression, screenMode, watchQuality }
+    const { muted, deafened, noiseSuppression, screenChoice, watchQuality } = this.snapshot
+    return { ...IDLE, muted, deafened, noiseSuppression, screenChoice, watchQuality }
   }
 
   /** Re-reads what LiveKit knows: people, their mics and the screens being shared. */
@@ -895,8 +971,8 @@ class VoiceSession {
   }
 
   /**
-   * Starts or stops sharing my screen. The browser captures the same thing in both modes
-   * (screenShare.ts); the mode decides what is encoded from it, and can change while sharing.
+   * Starts or stops sharing my screen. The mode (screenShare.ts) decides how large it is captured
+   * and what is encoded from it, and can change while sharing.
    * Tab or system audio comes along where the browser offers it (Chrome and Edge).
    */
   async setScreen(enabled: boolean) {
@@ -908,7 +984,8 @@ class VoiceSession {
       this.sync()
       return
     }
-    const profile = SCREEN_PROFILES[this.snapshot.screenMode]
+    this.auto = AUTO_START
+    const profile = SCREEN_PROFILES[this.sendingMode()]
     const capture: ScreenShareCaptureOptions = {
       // What a tab or the system plays is music and film: no voice processing on it. Without
       // this call's own sound, where the browser can leave it out, so nobody hears an echo.
@@ -920,7 +997,7 @@ class VoiceSession {
         restrictOwnAudio: true,
       },
       selfBrowserSurface: 'exclude',
-      resolution: { ...SCREEN_CAPTURE },
+      resolution: { ...profile.capture },
       contentHint: profile.hint,
     }
     const publish: TrackPublishOptions = {
@@ -992,12 +1069,31 @@ class VoiceSession {
     return this.handheld.matches
   }
 
-  /** Smooth or Crisp: remembered on this device, and applied to a share that is already live. */
-  setScreenMode(mode: ScreenMode) {
-    if (mode === this.snapshot.screenMode) return
-    updateSettings({ screenMode: mode })
-    this.set({ screenMode: mode })
+  /** Auto, Smooth or Crisp: remembered on this device, and applied to a share already live. */
+  setScreenChoice(choice: ScreenChoice) {
+    if (choice === this.snapshot.screenChoice) return
+    // Auto goes on from the mode that is live, so choosing it changes nothing by itself.
+    this.auto = { mode: this.sendingMode(), against: 0 }
+    updateSettings({ screenChoice: choice })
+    this.set({ screenChoice: choice })
     void this.applyScreenMode()
+  }
+
+  /** The mode my screen is sent in: the one chosen, or Auto's. */
+  private sendingMode(): ScreenMode {
+    const { screenChoice } = this.snapshot
+    return screenChoice === 'auto' ? this.auto.mode : screenChoice
+  }
+
+  /** Auto's look at the shared picture, once a second (`autoMode`). */
+  private lookAtScreen(media: MediaStreamTrack) {
+    if (this.snapshot.screenChoice !== 'auto') return
+    if (this.screenEye?.media !== media) {
+      this.screenEye?.close()
+      this.screenEye = new ScreenEye(media)
+    }
+    const changed = this.screenEye.look()
+    if (changed !== null) this.auto = autoMode(this.auto, changed)
   }
 
   private screenTrack(): LocalVideoTrack | undefined {
@@ -1006,18 +1102,22 @@ class VoiceSession {
   }
 
   /**
-   * Puts the mode on the live share without a new capture or a new publish, so nobody watching
-   * sees a break: the encoder's hint, what gives way first, and each layer's size, rate and
-   * bitrate. LiveKit only switches layers on and off after this, it does not put these back.
+   * Puts the mode on the live share without a new pick of the screen or a new publish, so nobody
+   * watching sees a break: the size of the capture, the encoder's hint, what gives way first, and
+   * each layer's size, rate and bitrate. LiveKit only switches layers on and off after this, it
+   * does not put these back.
    */
   private async applyScreenMode() {
     const track = this.screenTrack()
-    if (!track) return
-    const mode = this.snapshot.screenMode
+    // One change at a time: what is asked for meanwhile, the next tick finds and applies.
+    if (!track || this.applyingScreen) return
+    this.applyingScreen = true
+    const mode = this.sendingMode()
     const profile = SCREEN_PROFILES[mode]
     const media = track.mediaStreamTrack
-    const { width = 0, height = 0 } = media.getSettings()
     try {
+      if (this.screenApplied?.mode !== mode) await resizeCapture(media, profile.capture)
+      const { width = 0, height = 0 } = media.getSettings()
       if ('contentHint' in media) media.contentHint = profile.hint
       await track.setDegradationPreference(profile.degradation)
       const sender = track.sender
@@ -1037,6 +1137,8 @@ class VoiceSession {
       this.screenApplied = { mode, width, height, slow }
     } catch {
       // The sender was busy with a change of LiveKit's own: the next tick tries again.
+    } finally {
+      this.applyingScreen = false
     }
   }
 
@@ -1050,6 +1152,8 @@ class VoiceSession {
       clearInterval(this.screenTimer)
       this.screenTimer = undefined
       this.screenApplied = null
+      this.screenEye?.close()
+      this.screenEye = null
       this.slowEncoder = false
       this.slowEncoderTicks = 0
       return
@@ -1061,10 +1165,11 @@ class VoiceSession {
   private async measureScreen() {
     const track = this.screenTrack()
     if (!track) return
+    this.lookAtScreen(track.mediaStreamTrack)
     const { width = 0, height = 0 } = track.mediaStreamTrack.getSettings()
     const applied = this.screenApplied
     if (
-      applied?.mode !== this.snapshot.screenMode ||
+      applied?.mode !== this.sendingMode() ||
       applied.width !== width ||
       applied.height !== height ||
       applied.slow !== this.slowEncoder
@@ -1116,8 +1221,9 @@ class VoiceSession {
     ])
     const { layers, ...share } = shareNumbers(...reads)
     const { width, height, frameRate } = track.mediaStreamTrack.getSettings()
-    const mode = this.snapshot.screenMode
+    const mode = this.sendingMode()
     return {
+      chosen: this.snapshot.screenChoice,
       mode,
       codecAskedFor: this.screenCodec,
       h264OnThisDevice: describeEncoder(this.h264),

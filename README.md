@@ -45,22 +45,29 @@ It exists only in `vite --mode demo`. A normal build drops the branch and the fi
 
 ## Screen share
 
-A shared screen is sent in one of two modes, chosen above your own stream and switchable while
-sharing (`src/features/voice/screenShare.ts` has the numbers, `session.ts` applies them):
+A shared screen is sent in one of two modes. Auto, the default, picks between them, and both can
+be chosen by hand above your own stream while sharing (`src/features/voice/screenShare.ts` has
+the numbers, `session.ts` applies them):
 
 | Mode   | For             | Sends                   | When the line or the machine cannot keep up |
 | ------ | --------------- | ----------------------- | ------------------------------------------- |
 | Smooth | games and video | up to 1080p60, 8 Mbit/s | the picture gets smaller, never choppy      |
-| Crisp  | text and code   | up to 1440p15, 4 Mbit/s | frames are dropped, never sharpness         |
+| Crisp  | text and code   | up to 1440p15, 5 Mbit/s | frames are dropped, never sharpness         |
 
-A size such as 1080p is a frame the picture fits inside, whichever way up: a wide screen (21:9,
-a 2560x1072 window) goes out as 1920x804 in Smooth and 1280x536 in its 720p layer. Each side of
+Auto looks at a 64x27 copy of the shared picture once a second. Nearly nothing changed four times
+in a row: it is text, a desktop or a slide, and goes out in Crisp. A good part changed twice in a
+row: it is a game or a video, and goes out in Smooth. It starts in Smooth.
+
+A size such as 1080p is a frame the picture fits inside, whichever way up: a 21:9 monitor
+(3440x1440) goes out as 1920x804 in Smooth and 1280x536 in its 720p layer. In Crisp it goes out
+pixel for pixel, up to 3840 wide, because its text is small to begin with. Each side of
 a layer is even, trimmed by a pixel or two where needed. Hardware H.264 encoders take only even
 sizes and many stop at 1920 wide; outside that the browser encodes in software without saying
 so, which on a real call held a 21:9 game at 18 frames a second.
 
-Both capture the same thing (up to 1440p at 60 frames a second), so changing mode needs no new
-pick of the screen and nobody watching sees a break. A 720p layer goes out as well while someone
+The capture follows the mode (2560x1440 at 60 frames a second in Smooth, 3840x1440 at 30 in
+Crisp), on the same live track: changing mode needs no new pick of the screen and nobody watching
+sees a break. A 720p layer goes out as well while someone
 needs it (a phone, a viewer on Light). A computer on Full is sent the top layer whatever size its
 window is: the 720p layer is not the same picture made smaller (in Smooth it has half the frames
 and a fifth of the bits), and a game watched in a window was choppy on it. A phone or tablet is
@@ -158,16 +165,16 @@ These console helpers work in production builds too: they only read this tab's o
 
 ## Scripts
 
-| Script                      | What it does                                               |
-| --------------------------- | ---------------------------------------------------------- |
-| `pnpm dev`                  | Vite dev server                                            |
-| `pnpm dev:demo`             | the same, with the demo call in place of a media server    |
+| Script                      | What it does                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| `pnpm dev`                  | Vite dev server                                                                       |
+| `pnpm dev:demo`             | the same, with the demo call in place of a media server                               |
 | `pnpm build`                | type check, production build, pre-rendered landing page, precompress, first-load size |
-| `pnpm typecheck`            | type check only                                            |
-| `pnpm test`                 | unit tests (`node --test`, the screen share arithmetic)    |
-| `pnpm lint` / `pnpm format` | Biome check / fix and format                               |
-| `pnpm preview`              | serve the build                                            |
-| `pnpm audit:layout`         | layout audit of every screen and state (see below)         |
+| `pnpm typecheck`            | type check only                                                                       |
+| `pnpm test`                 | unit tests (`node --test`, the screen share arithmetic)                               |
+| `pnpm lint` / `pnpm format` | Biome check / fix and format                                                          |
+| `pnpm preview`              | serve the build                                                                       |
+| `pnpm audit:layout`         | layout audit of every screen and state (see below)                                    |
 
 ## Layout audit
 
