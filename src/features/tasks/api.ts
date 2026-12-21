@@ -99,6 +99,34 @@ export type BulkPatch = Partial<
   Pick<ItemInput, 'statusId' | 'priority' | 'assigneeId' | 'sprintId' | 'points'>
 >
 
+/** A filter on a project's items; every part is optional and they all must match. */
+export type Filter = {
+  text?: string
+  /** Assignee ids; 'none' for items no one has. */
+  people?: string[]
+  priorities?: Priority[]
+  types?: ItemType[]
+  due?: 'overdue' | 'today' | 'week' | 'none'
+}
+
+/** One person's named filter on a project. */
+export type View = { id: string; projectId: string; name: string; filter: Filter; createdAt: string }
+
+/** The list's columns besides Item, which is always first. */
+export const COLUMNS = [
+  'flow',
+  'priority',
+  'points',
+  'assignee',
+  'due',
+  'sprint',
+  'reporter',
+  'updated',
+] as const
+export type Column = (typeof COLUMNS)[number]
+/** The columns someone sees, whether they are their own, and the project's default. */
+export type Layout = { columns: Column[]; own: boolean; projectDefault: Column[] }
+
 export type TaskEvent =
   | { type: 'project.created'; data: Project }
   | { type: 'project.updated'; data: Project }
@@ -135,6 +163,19 @@ export const tasksApi = {
   deleteItem: async (itemId: string) => {
     await request('DELETE', `/items/${id(itemId)}`)
   },
+  views: async (projectId: string) =>
+    (await request<{ views: View[] }>('GET', `/projects/${id(projectId)}/views`)).views,
+  createView: async (projectId: string, input: { name: string; filter: Filter }) =>
+    (await request<{ view: View }>('POST', `/projects/${id(projectId)}/views`, input)).view,
+  deleteView: async (viewId: string) => {
+    await request('DELETE', `/views/${id(viewId)}`)
+  },
+  columns: (projectId: string) => request<Layout>('GET', `/projects/${id(projectId)}/columns`),
+  saveColumns: (projectId: string, columns: Column[]) =>
+    request<Layout>('PUT', `/projects/${id(projectId)}/columns`, { columns }),
+  resetColumns: (projectId: string) => request<Layout>('DELETE', `/projects/${id(projectId)}/columns`),
+  saveDefaultColumns: (projectId: string, columns: Column[]) =>
+    request<Layout>('PUT', `/projects/${id(projectId)}/columns/default`, { columns }),
   sprints: (projectId: string) => request<Sprints>('GET', `/projects/${id(projectId)}/sprints`),
   createSprint: async (projectId: string) =>
     (await request<{ sprint: Sprint }>('POST', `/projects/${id(projectId)}/sprints`)).sprint,
@@ -171,6 +212,8 @@ export const taskKeys = {
   meetingTasks: (meetingId: string) => ['meeting-tasks', meetingId] as const,
   /** Due items: mine (`me`) or a channel's, for a range of days. */
   due: (scope: string, from: string, to: string) => ['due-items', scope, from, to] as const,
+  views: (projectId: string) => ['task-views', projectId] as const,
+  columns: (projectId: string) => ['task-columns', projectId] as const,
 }
 
 /** Items made from messages in a room, kept live by item events. */
@@ -200,6 +243,62 @@ export function useDueItems(channelId: string | 'me', from: string, to: string, 
     enabled,
     staleTime: 60_000,
   })
+}
+
+/** My saved views on a project. */
+export function useViews(projectId: string | undefined) {
+  return useQuery({
+    queryKey: taskKeys.views(projectId ?? ''),
+    queryFn: () => tasksApi.views(projectId ?? ''),
+    enabled: !!projectId,
+    staleTime: 5 * 60_000,
+  })
+}
+
+/** The list's columns as I see them on a project. */
+export function useColumns(projectId: string | undefined) {
+  return useQuery({
+    queryKey: taskKeys.columns(projectId ?? ''),
+    queryFn: () => tasksApi.columns(projectId ?? ''),
+    enabled: !!projectId,
+    staleTime: 5 * 60_000,
+  })
+}
+
+/** Saving and removing saved views; saving my columns, resetting them, the project's default. */
+export function useViewMutations(projectId: string) {
+  const client = useQueryClient()
+  const setViews = (change: (views: View[]) => View[]) =>
+    client.setQueryData<View[]>(taskKeys.views(projectId), (views) => change(views ?? []))
+  const setLayout = (layout: Layout) => client.setQueryData(taskKeys.columns(projectId), layout)
+  return {
+    createView: useMutation({
+      mutationFn: (input: { name: string; filter: Filter }) => tasksApi.createView(projectId, input),
+      onSuccess: (view) => setViews((views) => [...views, view]),
+    }),
+    deleteView: useMutation({
+      mutationFn: (view: View) => tasksApi.deleteView(view.id),
+      onSuccess: (_, view) => setViews((views) => views.filter((each) => each.id !== view.id)),
+    }),
+    saveColumns: useMutation({
+      mutationFn: (columns: Column[]) => tasksApi.saveColumns(projectId, columns),
+      onMutate: (columns) => {
+        const before = client.getQueryData<Layout>(taskKeys.columns(projectId))
+        if (before) setLayout({ ...before, columns, own: true })
+        return before
+      },
+      onSuccess: setLayout,
+      onError: (_, __, before) => before && setLayout(before),
+    }),
+    resetColumns: useMutation({
+      mutationFn: () => tasksApi.resetColumns(projectId),
+      onSuccess: setLayout,
+    }),
+    saveDefaultColumns: useMutation({
+      mutationFn: (columns: Column[]) => tasksApi.saveDefaultColumns(projectId, columns),
+      onSuccess: setLayout,
+    }),
+  }
 }
 
 export function useSprints(projectId: string | undefined) {

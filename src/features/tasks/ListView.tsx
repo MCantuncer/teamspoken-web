@@ -1,12 +1,15 @@
 import { Cancel01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
-import { type KeyboardEvent, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useState } from 'react'
 import type { Member } from '@/api/types'
 import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
-import type { BulkPatch, Item, ItemPatch, Project, Sprint } from './api'
+import type { BulkPatch, Column, Item, ItemPatch, Project, Sprint } from './api'
 import {
   assigneeOptions,
   BACKLOG,
+  dueOptions,
+  dueText,
+  NO_DUE,
   NO_ONE,
   pointOptions,
   pointsFrom,
@@ -15,10 +18,27 @@ import {
   sprintOptions,
   statusOptions,
 } from './fields'
-import { FlowMark, PRIORITY_NAMES, PriorityMark, TypeGlyph } from './marks'
+import { lightWords } from './filter'
+import { FlowMark, PRIORITY_NAMES, PriorityMark, since, TypeGlyph } from './marks'
 import { PickMenu } from './PickMenu'
 
-const columns = 'grid grid-cols-[32px_minmax(0,1fr)_220px_112px_40px_32px] items-center gap-4'
+const rowGrid = 'grid items-center gap-4'
+
+/** Each column's width and header, in the list. */
+export const COLUMN_SPECS: Record<Column, { width: string; header: string; name: string }> = {
+  flow: { width: '220px', header: 'Where in the flow', name: 'Where in the flow' },
+  priority: { width: '112px', header: 'Priority', name: 'Priority' },
+  points: { width: '40px', header: 'Pts', name: 'Story points' },
+  assignee: { width: '32px', header: '', name: 'Assignee' },
+  due: { width: '80px', header: 'Due', name: 'Due date' },
+  sprint: { width: '112px', header: 'Sprint', name: 'Sprint' },
+  reporter: { width: '32px', header: '', name: 'Reporter' },
+  updated: { width: '64px', header: 'Updated', name: 'Last updated' },
+}
+
+/** The grid's columns: the checkbox, Item, the chosen columns, then the columns button. */
+const template = (columns: Column[]) =>
+  ['32px', 'minmax(0,1fr)', ...columns.map((column) => COLUMN_SPECS[column].width), '32px'].join(' ')
 
 /** A cell that edits in place: quiet until hovered or focused, then a faint box. */
 const cell =
@@ -56,6 +76,9 @@ export function ListView({
   onPeek,
   onSave,
   onBulk,
+  columns,
+  text,
+  columnsMenu,
 }: {
   items: Item[]
   /** Every item of the project, for the limits a bulk move would pass. */
@@ -70,6 +93,12 @@ export function ListView({
   onPeek: (item: Item) => void
   onSave: (item: Item, patch: ItemPatch) => void
   onBulk: (items: Item[], patch: BulkPatch) => void
+  /** The chosen columns, in order. */
+  columns: Column[]
+  /** Searched words, lit in the titles. */
+  text?: string
+  /** The columns button, at the end of the header. */
+  columnsMenu: ReactNode
 }) {
   const [picked, setPicked] = useState<Set<string>>(() => new Set())
   const chosen = items.filter((item) => picked.has(item.id))
@@ -153,16 +182,23 @@ export function ListView({
     <div className="relative -mx-2 mt-4 flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto" data-item-list>
         <div
-          className={`${columns} h-9 shrink-0 border-b border-(--ts-line) px-4 text-[13px] text-(--ts-text-3)`}
-          aria-hidden
+          className={`${rowGrid} sticky top-0 z-20 h-10 shrink-0 border-b border-(--ts-line) bg-(--ts-surface-solid) px-4 text-[13px] text-(--ts-text-3)`}
+          style={{ gridTemplateColumns: template(columns) }}
         >
           <span />
-          <span>Item</span>
-          <span>Where in the flow</span>
-          <span>Priority</span>
-          <span>Pts</span>
-          <span />
+          <span aria-hidden>Item</span>
+          {columns.map((column) => (
+            <span key={column} aria-hidden className="truncate">
+              {COLUMN_SPECS[column].header}
+            </span>
+          ))}
+          <span className="flex justify-end">{columnsMenu}</span>
         </div>
+        {!items.length && (
+          <p className="px-4 py-6 text-[13px] leading-5 text-(--ts-text-2)">
+            No items match. Clear a filter to see more.
+          </p>
+        )}
         <ul className={`flex flex-col ${chosen.length ? 'pb-24' : 'pb-2'}`}>
           {items.map((item) => (
             <Row
@@ -171,6 +207,9 @@ export function ListView({
               project={project}
               members={members}
               memberMap={memberMap}
+              sprints={sprints}
+              columns={columns}
+              text={text}
               now={now}
               picked={picked.has(item.id)}
               onToggle={() => toggle(item)}
@@ -212,6 +251,9 @@ function Row({
   project,
   members,
   memberMap,
+  sprints,
+  columns,
+  text,
   now,
   picked,
   onToggle,
@@ -222,19 +264,22 @@ function Row({
   project: Project
   members: Member[]
   memberMap: Map<string, Member>
+  sprints: Sprint[]
+  columns: Column[]
+  text?: string
   now: Date
   picked: boolean
   onToggle: () => void
   onOpen: () => void
   onSave: (patch: ItemPatch) => void
 }) {
-  const assignee = item.assigneeId ? memberMap.get(item.assigneeId) : undefined
   const done = project.statuses.find((s) => s.id === item.statusId)?.category === 'done'
   return (
     <li
       data-item={item.key}
       data-picked={picked || undefined}
-      className={`${columns} relative min-h-14 border-b border-(--ts-line) px-4 transition-colors duration-150 hover:bg-white/[0.03] ${
+      style={{ gridTemplateColumns: template(columns) }}
+      className={`${rowGrid} relative min-h-14 border-b border-(--ts-line) px-4 transition-colors duration-150 hover:bg-white/[0.03] ${
         picked
           ? 'bg-(--ts-accent)/[0.05] shadow-[inset_2px_0_0_var(--ts-accent)] hover:bg-(--ts-accent)/[0.07]'
           : ''
@@ -269,53 +314,165 @@ function Row({
         <span
           className={`truncate text-[15px] leading-5 ${done ? 'text-(--ts-text-2)' : 'text-(--ts-text)'}`}
         >
-          {item.title}
+          {lightWords(item.title, text).map((part, index) =>
+            part.lit ? (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one title never move
+              <mark key={index} className="bg-transparent font-medium text-[#b6f5e4]">
+                {part.text}
+              </mark>
+            ) : (
+              part.text
+            ),
+          )}
         </span>
         <span className="ts-nums shrink-0 text-[12px] leading-5 text-(--ts-text-3)">{item.key}</span>
       </button>
-      <FlowMark item={item} project={project} now={now} />
-      <PickMenu
-        label={`Priority of ${item.key}: ${PRIORITY_NAMES[item.priority]}`}
-        value={item.priority}
-        options={priorityOptions()}
-        onPick={(priority) => onSave({ priority })}
-        className={`${cell} ${done ? 'text-(--ts-text-3)' : 'text-(--ts-text-2)'}`}
-      >
-        <PriorityMark priority={item.priority} />
-        {PRIORITY_NAMES[item.priority]}
-      </PickMenu>
-      <PickMenu
-        label={`Points of ${item.key}: ${item.points ?? 'none'}`}
-        value={pointsValue(item.points)}
-        options={pointOptions()}
-        onPick={(value) => onSave({ points: pointsFrom(value) })}
-        className={`${cell} justify-center`}
-      >
-        <span
-          className={`tabular-nums grid h-6 min-w-6 place-items-center rounded-md bg-white/[0.06] px-1.5 text-[12px] ${
-            item.points === null ? 'text-(--ts-text-3)' : 'text-(--ts-text-2)'
-          }`}
-        >
-          {item.points ?? '–'}
-        </span>
-      </PickMenu>
-      <PickMenu
-        label={`Assignee of ${item.key}: ${assignee?.nickname ?? 'no one'}`}
-        value={item.assigneeId ?? NO_ONE}
-        options={assigneeOptions(members)}
-        onPick={(id) => onSave({ assigneeId: id === NO_ONE ? null : id })}
-        className={`${cell} -mx-1 justify-center px-1`}
-        align="end"
-      >
-        {assignee ? (
-          <Face userId={assignee.id} name={assignee.nickname} size={24} />
-        ) : (
-          <span className="size-6 rounded-[5.3px] border border-dashed border-white/20" />
-        )}
-      </PickMenu>
+      {columns.map((column) => (
+        <Cell
+          key={column}
+          column={column}
+          item={item}
+          project={project}
+          members={members}
+          memberMap={memberMap}
+          sprints={sprints}
+          done={done}
+          now={now}
+          onSave={onSave}
+        />
+      ))}
+      <span />
     </li>
   )
 }
+
+/** One column's cell: priority, points, who, due and sprint edit in place. */
+function Cell({
+  column,
+  item,
+  project,
+  members,
+  memberMap,
+  sprints,
+  done,
+  now,
+  onSave,
+}: {
+  column: Column
+  item: Item
+  project: Project
+  members: Member[]
+  memberMap: Map<string, Member>
+  sprints: Sprint[]
+  done: boolean
+  now: Date
+  onSave: (patch: ItemPatch) => void
+}) {
+  const quiet = done ? 'text-(--ts-text-3)' : 'text-(--ts-text-2)'
+  switch (column) {
+    case 'flow':
+      return <FlowMark item={item} project={project} now={now} />
+    case 'priority':
+      return (
+        <PickMenu
+          label={`Priority of ${item.key}: ${PRIORITY_NAMES[item.priority]}`}
+          value={item.priority}
+          options={priorityOptions()}
+          onPick={(priority) => onSave({ priority })}
+          className={`${cell} ${quiet}`}
+        >
+          <PriorityMark priority={item.priority} />
+          {PRIORITY_NAMES[item.priority]}
+        </PickMenu>
+      )
+    case 'points':
+      return (
+        <PickMenu
+          label={`Points of ${item.key}: ${item.points ?? 'none'}`}
+          value={pointsValue(item.points)}
+          options={pointOptions()}
+          onPick={(value) => onSave({ points: pointsFrom(value) })}
+          className={`${cell} justify-center`}
+        >
+          <span
+            className={`tabular-nums grid h-6 min-w-6 place-items-center rounded-md bg-white/[0.06] px-1.5 text-[12px] ${
+              item.points === null ? 'text-(--ts-text-3)' : 'text-(--ts-text-2)'
+            }`}
+          >
+            {item.points ?? '–'}
+          </span>
+        </PickMenu>
+      )
+    case 'assignee': {
+      const assignee = item.assigneeId ? memberMap.get(item.assigneeId) : undefined
+      return (
+        <PickMenu
+          label={`Assignee of ${item.key}: ${assignee?.nickname ?? 'no one'}`}
+          value={item.assigneeId ?? NO_ONE}
+          options={assigneeOptions(members)}
+          onPick={(id) => onSave({ assigneeId: id === NO_ONE ? null : id })}
+          className={`${cell} -mx-1 justify-center px-1`}
+          align="end"
+        >
+          {assignee ? (
+            <Face userId={assignee.id} name={assignee.nickname} size={24} />
+          ) : (
+            <span className="size-6 rounded-[5.3px] border border-dashed border-white/20" />
+          )}
+        </PickMenu>
+      )
+    }
+    case 'due': {
+      const late = !done && item.dueOn !== null && item.dueOn < dayOf(now)
+      return (
+        <PickMenu
+          label={`Due date of ${item.key}: ${item.dueOn ?? 'none'}`}
+          value={item.dueOn ?? NO_DUE}
+          options={dueOptions()}
+          onPick={(value) => onSave({ dueOn: value === NO_DUE ? null : value })}
+          className={`${cell} tabular-nums ${late ? 'text-[#f5c26b]' : item.dueOn ? quiet : 'text-(--ts-text-3)'}`}
+        >
+          {item.dueOn ? dueText(item.dueOn) : '–'}
+        </PickMenu>
+      )
+    }
+    case 'sprint': {
+      const sprint = sprints.find((each) => each.id === item.sprintId)
+      return (
+        <PickMenu
+          label={`Sprint of ${item.key}: ${sprint?.name ?? 'Backlog'}`}
+          value={item.sprintId ?? BACKLOG}
+          options={sprintOptions(sprints)}
+          onPick={(value) => onSave({ sprintId: value === BACKLOG ? null : value })}
+          className={`${cell} ${sprint ? quiet : 'text-(--ts-text-3)'}`}
+        >
+          <span className="truncate">{sprint?.name ?? 'Backlog'}</span>
+        </PickMenu>
+      )
+    }
+    case 'reporter': {
+      const reporter = item.reporterId ? memberMap.get(item.reporterId) : undefined
+      return (
+        <span
+          className="relative z-10 flex justify-center"
+          title={reporter ? `Reported by ${reporter.nickname}` : undefined}
+        >
+          {reporter ? (
+            <Face userId={reporter.id} name={reporter.nickname} size={24} />
+          ) : (
+            <span className="sr-only">No reporter</span>
+          )}
+        </span>
+      )
+    }
+    case 'updated':
+      return <span className={`tabular-nums text-[13px] ${quiet}`}>{since(item.updatedAt, now)}</span>
+  }
+}
+
+/** YYYY-MM-DD of a local day. */
+const dayOf = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
 const barButton =
   'flex h-9 shrink-0 items-center gap-2 rounded-full px-3 text-[13px] text-(--ts-text-2) outline-none transition-colors duration-150 hover:bg-white/[0.06] hover:text-(--ts-text) focus-visible:ring-2 focus-visible:ring-(--ts-accent) active:bg-white/[0.1] data-[popup-open]:bg-white/[0.08] data-[popup-open]:text-(--ts-text)'

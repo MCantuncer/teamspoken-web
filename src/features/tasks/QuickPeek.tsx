@@ -9,6 +9,7 @@ import type { DialogController } from '@/lib/dialog'
 import type { Item, ItemPatch, Project } from './api'
 import {
   assigneeOptions,
+  dueOptions,
   NO_ONE,
   pointOptions,
   pointsFrom,
@@ -20,20 +21,6 @@ import { FlowMark, PRIORITY_NAMES, PriorityMark, TypeGlyph } from './marks'
 import { PickMenu } from './PickMenu'
 
 const dueWords = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
-
-const day = (offset: number) => {
-  const date = new Date()
-  date.setDate(date.getDate() + offset)
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-}
-
-const dueOptions = () => [
-  { value: day(0), label: 'Today' },
-  { value: day(1), label: 'Tomorrow' },
-  { value: day(7), label: 'In a week' },
-  { value: day(14), label: 'In two weeks' },
-  { value: 'none', label: 'No due date' },
-]
 
 const tile =
   'flex min-w-0 flex-1 flex-col gap-1.5 rounded-[12px] border border-(--ts-line) bg-white/[0.03] px-3 pt-2 pb-2.5 text-left outline-none transition-colors duration-150 hover:border-(--ts-line-lit) hover:bg-white/[0.05] focus-visible:ring-2 focus-visible:ring-(--ts-accent) active:bg-white/[0.08] data-[popup-open]:border-(--ts-accent)/50 data-[popup-open]:bg-(--ts-accent)/[0.06]'
