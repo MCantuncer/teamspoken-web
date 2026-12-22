@@ -24,7 +24,8 @@ import {
   useProjects,
   wayOf,
 } from './api'
-import { FlowMark, TypeGlyph } from './marks'
+import { StatusRing } from './fields'
+import { FlowMark, StatusIcon, TypeGlyph } from './marks'
 import { PickMenu } from './PickMenu'
 
 const itemPath = (item: Item) => `/c/${encodeURIComponent(item.channelId)}/tasks/${item.key}`
@@ -112,7 +113,6 @@ function ChainCard({
   item,
   project,
   members,
-  now,
   self = false,
   done = false,
 }: {
@@ -120,11 +120,11 @@ function ChainCard({
   item: Item
   project: Project | undefined
   members: Map<string, Member>
-  now: Date
   self?: boolean
   done?: boolean
 }) {
   const who = item.assigneeId ? members.get(item.assigneeId) : undefined
+  const status = project?.statuses.find((each) => each.id === item.statusId)
   const body = (
     <>
       <span className="text-[12px] leading-4 text-(--ts-text-3)">{label}</span>
@@ -134,7 +134,19 @@ function ChainCard({
         {item.title}
       </span>
       <span className="mt-auto flex min-w-0 items-center gap-2">
-        {project && <FlowMark item={item} project={project} now={now} showTime={false} />}
+        {/* The card is narrow: the status alone, its ring and name, without the flow's beads. */}
+        {status && (
+          <span className="flex min-w-0 items-center gap-2 text-[13px] leading-5 text-(--ts-text-2)">
+            {status.category === 'done' ? (
+              <span className="grid size-5 shrink-0 place-items-center text-(--ts-accent)">
+                <StatusIcon icon={status.icon} size={13} />
+              </span>
+            ) : (
+              <StatusRing icon={status.icon} />
+            )}
+            <span className="truncate">{status.name}</span>
+          </span>
+        )}
         {who && (
           <span className="ml-auto">
             <Face userId={who.id} name={who.nickname} size={20} />
@@ -161,32 +173,53 @@ function ChainCard({
 }
 
 /**
- * The link between two cards: one hairline from edge to edge ending in a small solid head, with
- * "blocks" set on the line. Amber while the blocker is open, quiet once it is done.
+ * The link between two cards, drawn as diagram tools draw one: a dot where it leaves, a hairline,
+ * a fine chevron where it lands, and "blocks" in a small tag on the line. Amber while the blocker
+ * is open, quiet once it is done.
  */
 function ChainArrow({ phone, open }: { phone: boolean; open: boolean }) {
-  const tone = open ? 'text-[#f5c26b]/70' : 'text-white/25'
-  if (phone)
-    return (
-      <span aria-hidden className={`relative mx-auto flex h-10 w-3 flex-col items-center ${tone}`}>
-        <span className="w-px flex-1 bg-current" />
-        <svg aria-hidden width="9" height="6" viewBox="0 0 9 6" className="shrink-0">
-          <path d="M0 0h9L4.5 6z" fill="currentColor" />
-        </svg>
-        <span className="absolute top-1/2 left-4 -translate-y-1/2 text-[12px] leading-4 text-(--ts-text-3)">
-          blocks
-        </span>
-      </span>
-    )
+  const tone = open ? 'text-[#f5c26b]/75' : 'text-white/30'
+  const tag = (
+    <span
+      className={`relative z-10 grid h-5 place-items-center rounded-full border bg-(--ts-surface) px-2 text-[11px] leading-none ${
+        open ? 'border-[#f5c26b]/30 text-[#f5c26b]' : 'border-(--ts-line) text-(--ts-text-3)'
+      }`}
+    >
+      blocks
+    </span>
+  )
   return (
-    <span aria-hidden className={`relative flex w-14 shrink-0 items-center self-center ${tone}`}>
-      <span className="h-px flex-1 bg-current" />
-      <svg aria-hidden width="6" height="9" viewBox="0 0 6 9" className="shrink-0">
-        <path d="M0 0l6 4.5L0 9z" fill="currentColor" />
+    <span
+      aria-hidden
+      className={`relative flex shrink-0 items-center justify-center self-center ${tone} ${
+        phone ? 'mx-auto my-2 h-14 w-16 flex-col' : 'mx-2 h-12 w-[92px]'
+      }`}
+    >
+      <svg
+        aria-hidden
+        className="absolute inset-0 size-full overflow-visible"
+        viewBox={phone ? '0 0 64 56' : '0 0 92 48'}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {phone ? (
+          <>
+            <circle cx="32" cy="2.5" r="2.5" fill="currentColor" stroke="none" />
+            <path d="M32 5v46.5" />
+            <path d="M28 47.5l4 4 4-4" />
+          </>
+        ) : (
+          <>
+            <circle cx="2.5" cy="24" r="2.5" fill="currentColor" stroke="none" />
+            <path d="M5 24h83.5" />
+            <path d="M84.5 20l4 4-4 4" />
+          </>
+        )}
       </svg>
-      <span className="absolute bottom-full left-1/2 mb-1.5 -translate-x-1/2 text-[12px] leading-4 text-(--ts-text-3)">
-        blocks
-      </span>
+      {tag}
     </span>
   )
 }
@@ -197,14 +230,12 @@ function Chain({
   project,
   linked,
   members,
-  now,
   phone,
 }: {
   item: Item
   project: Project
   linked: Linked[]
   members: Map<string, Member>
-  now: Date
   phone: boolean
 }) {
   const before = linked.filter((each) => each.way === 'blocked_by')
@@ -220,7 +251,6 @@ function Chain({
         item={first.other}
         project={first.project}
         members={members}
-        now={now}
         done={first.done}
       />
     )
@@ -235,7 +265,7 @@ function Chain({
       >
         {side(before, 'Blocks this')}
         {before.length > 0 && <ChainArrow phone={phone} open={before.some((each) => !each.done)} />}
-        <ChainCard label="This item" item={item} project={project} members={members} now={now} self />
+        <ChainCard label="This item" item={item} project={project} members={members} self />
         {after.length > 0 && <ChainArrow phone={phone} open={false} />}
         {side(after, 'Waits for this')}
       </div>
@@ -275,7 +305,7 @@ export function ItemLinks({
     )
   return (
     <>
-      <Chain item={item} project={project} linked={linked} members={members} now={now} phone={phone} />
+      <Chain item={item} project={project} linked={linked} members={members} phone={phone} />
       <LinkList item={item} items={items} linked={linked} members={members} now={now} />
     </>
   )
