@@ -174,31 +174,22 @@ function ChainCard({
 
 /**
  * The link between two cards, drawn as diagram tools draw one: a dot where it leaves, a hairline,
- * a fine chevron where it lands, and "blocks" in a small tag on the line. Amber while the blocker
- * is open, quiet once it is done.
+ * a fine chevron where it lands. The cards' own labels say which way it blocks. Amber while the
+ * blocker is open, quiet once it is done.
  */
 function ChainArrow({ phone, open }: { phone: boolean; open: boolean }) {
   const tone = open ? 'text-[#f5c26b]/75' : 'text-white/30'
-  const tag = (
-    <span
-      className={`relative z-10 grid h-5 place-items-center rounded-full border bg-(--ts-surface) px-2 text-[11px] leading-none ${
-        open ? 'border-[#f5c26b]/30 text-[#f5c26b]' : 'border-(--ts-line) text-(--ts-text-3)'
-      }`}
-    >
-      blocks
-    </span>
-  )
   return (
     <span
       aria-hidden
       className={`relative flex shrink-0 items-center justify-center self-center ${tone} ${
-        phone ? 'mx-auto my-2 h-14 w-16 flex-col' : 'mx-2 h-12 w-[92px]'
+        phone ? 'mx-auto my-2 h-10 w-16 flex-col' : 'mx-2 h-12 w-14'
       }`}
     >
       <svg
         aria-hidden
         className="absolute inset-0 size-full overflow-visible"
-        viewBox={phone ? '0 0 64 56' : '0 0 92 48'}
+        viewBox={phone ? '0 0 64 40' : '0 0 56 48'}
         fill="none"
         stroke="currentColor"
         strokeWidth="1.25"
@@ -208,18 +199,17 @@ function ChainArrow({ phone, open }: { phone: boolean; open: boolean }) {
         {phone ? (
           <>
             <circle cx="32" cy="2.5" r="2.5" fill="currentColor" stroke="none" />
-            <path d="M32 5v46.5" />
-            <path d="M28 47.5l4 4 4-4" />
+            <path d="M32 5v30.5" />
+            <path d="M28 31.5l4 4 4-4" />
           </>
         ) : (
           <>
             <circle cx="2.5" cy="24" r="2.5" fill="currentColor" stroke="none" />
-            <path d="M5 24h83.5" />
-            <path d="M84.5 20l4 4-4 4" />
+            <path d="M5 24h47.5" />
+            <path d="M48.5 20l4 4-4 4" />
           </>
         )}
       </svg>
-      {tag}
     </span>
   )
 }
