@@ -6,13 +6,21 @@ import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
 import { GlassDialog } from '@/components/liquid-glass/glass-dialog'
 import type { DialogController } from '@/lib/dialog'
-import { ITEM_TYPES, type ItemInput, type ItemType, type Project } from './api'
+import type { ItemInput, Project } from './api'
 import { PRIORITY_NAMES, PriorityMark, TYPE_NAMES, TypeGlyph } from './marks'
 import { PickMenu } from './PickMenu'
 import { parseLine } from './parse'
 
-/** The create button takes its item's type colour: a story mint, a task blue, a bug a soft red. */
-const TYPE_TINT: Record<ItemType, string> = {
+/** What the dialog makes; a sub-task is added on its item's page. */
+const CREATE_TYPES = ['story', 'task', 'bug', 'epic'] as const
+type CreateType = (typeof CREATE_TYPES)[number]
+
+/**
+ * The create button takes its item's type colour: a story mint, a task blue, a bug a soft red,
+ * an epic a soft violet.
+ */
+const TYPE_TINT: Record<CreateType, string> = {
+  epic: 'border-[#c4b5fd]/30 from-[#c4b5fd]/[0.22] to-[#c4b5fd]/[0.13] text-[#e4dcff]',
   story: 'border-(--ts-accent)/30 from-(--ts-accent)/[0.24] to-(--ts-accent)/[0.15] text-[#b6f5e4]',
   task: 'border-[#8ab4ff]/30 from-[#8ab4ff]/[0.22] to-[#8ab4ff]/[0.13] text-[#cfe0ff]',
   bug: 'border-[#ff8a73]/30 from-[#ff8a73]/[0.22] to-[#ff8a73]/[0.13] text-[#ffd2c8]',
@@ -87,7 +95,7 @@ function CreateForm({
   onDone: () => void
 }) {
   const [project, setProject] = useState(first)
-  const [type, setType] = useState<ItemType>('task')
+  const [type, setType] = useState<CreateType>('task')
   const [line, setLine] = useState(initial)
   const [another, setAnother] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -148,7 +156,7 @@ function CreateForm({
           /
         </span>
         <fieldset className="flex items-center gap-1" aria-label="Type">
-          {ITEM_TYPES.map((each) => (
+          {CREATE_TYPES.map((each) => (
             <label
               key={each}
               className={`flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[13px] transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-(--ts-accent) ${

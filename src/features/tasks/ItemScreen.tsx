@@ -22,14 +22,16 @@ import { Panel } from '@/components/Panel'
 import { ToolEmpty, ToolScreen } from '@/features/channel/ToolScreen'
 import { useIsPhone } from '@/lib/media'
 import {
-  ITEM_TYPES,
   type Item,
   type ItemInput,
+  isWork,
   type Project,
   useItem,
+  useItems,
   useProjects,
   useSprints,
   useTaskMutations,
+  WORK_TYPES,
 } from './api'
 import { FollowButton } from './FollowButton'
 import {
@@ -44,6 +46,7 @@ import {
   statusOptions,
 } from './fields'
 import { ItemActivity, ItemCommentBox } from './ItemActivity'
+import { EpicProgress, EpicTree, ParentLine, SubTasks } from './ItemFamily'
 import { FlowMark, PRIORITY_NAMES, PriorityMark, StatusIcon, TYPE_NAMES, TypeGlyph } from './marks'
 import { PickMenu } from './PickMenu'
 import { useCreateKey, useMinute } from './TasksScreen'
@@ -52,6 +55,7 @@ const quietButton =
   'grid size-10 shrink-0 cursor-pointer place-items-center rounded-full text-(--ts-text-2) outline-none hover:bg-white/[0.07] hover:text-(--ts-text) focus-visible:ring-2 focus-visible:ring-(--ts-accent)'
 const picker =
   'flex h-10 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-xl border border-(--ts-line) bg-white/[0.02] px-3 text-left text-[13px] text-(--ts-text) outline-none transition-colors hover:bg-white/[0.05] focus-visible:ring-2 focus-visible:ring-(--ts-accent) data-[popup-open]:bg-white/[0.05]'
+const NO_EPIC = 'none'
 const created = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
 function Chevron() {
@@ -84,6 +88,8 @@ export function ItemScreen({ channel }: { channel: MyChannel }) {
   const meId = useMe().data?.id
   const { data: item, isPending, isError } = useItem(channel.id, key)
   const project = useProjects(channel.id).data?.find((p) => p.id === item?.projectId)
+  const projectItems = useItems(project?.id).data ?? []
+  const memberMap = useMemberMap(channel.id)
   const { updateItem, deleteItem } = useTaskMutations()
   const [rename] = useState(() => createDialogController())
   const [confirmDelete] = useState(() => createConfirm())
@@ -123,7 +129,14 @@ export function ItemScreen({ channel }: { channel: MyChannel }) {
   const canDelete = item.reporterId === meId || canManage(channel.role)
 
   const details = (
-    <ItemDetails item={item} project={project} channelId={channel.id} onSave={save} phone={isPhone} />
+    <ItemDetails
+      item={item}
+      project={project}
+      items={projectItems}
+      channelId={channel.id}
+      onSave={save}
+      phone={isPhone}
+    />
   )
 
   return (
@@ -184,6 +197,7 @@ export function ItemScreen({ channel }: { channel: MyChannel }) {
       }
     >
       <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-2 pt-5 pb-2">
+        <ParentLine item={item} items={projectItems} />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-item-flow>
           <FlowMark item={item} project={project} now={now} />
           <span className="flex items-center gap-2 text-[13px] text-(--ts-text-2)">
@@ -191,11 +205,18 @@ export function ItemScreen({ channel }: { channel: MyChannel }) {
             {PRIORITY_NAMES[item.priority]}
           </span>
         </div>
+        {item.type === 'epic' && (
+          <>
+            <EpicProgress epic={item} project={project} items={projectItems} />
+            <EpicTree epic={item} project={project} items={projectItems} members={memberMap} now={now} />
+          </>
+        )}
         <Description
           key={`${item.id}-${item.updatedAt}`}
           item={item}
           onSave={(description) => save({ description })}
         />
+        <SubTasks item={item} project={project} items={projectItems} members={memberMap} now={now} />
         {isPhone && <div className="border-t border-(--ts-line) pt-5">{details}</div>}
         <ItemActivity item={item} channel={channel} now={now} />
       </div>
@@ -242,7 +263,7 @@ function Description({ item, onSave }: { item: Item; onSave: (description: strin
             event.currentTarget.blur()
           }
         }}
-        placeholder="What is it, and how do we know it is done?"
+        placeholder="What is it, and when is it done?"
         maxLength={20_000}
         rows={Math.min(16, Math.max(4, text.split('\n').length + 1))}
         className="w-full resize-none rounded-[14px] border border-transparent bg-transparent px-3 py-2.5 -mx-3 text-[15px] leading-6 text-(--ts-text) outline-none transition-colors placeholder:text-(--ts-text-3) hover:border-(--ts-line) focus:border-(--ts-accent)/40 focus:bg-(--ts-raised)"
@@ -254,12 +275,14 @@ function Description({ item, onSave }: { item: Item; onSave: (description: strin
 function ItemDetails({
   item,
   project,
+  items,
   channelId,
   onSave,
   phone,
 }: {
   item: Item
   project: Project
+  items: Item[]
   channelId: string
   onSave: (patch: Partial<ItemInput>) => void
   phone: boolean
@@ -271,6 +294,10 @@ function ItemDetails({
   const status = project.statuses.find((s) => s.id === item.statusId)
   const assignee = item.assigneeId ? memberMap.get(item.assigneeId) : undefined
   const reporter = item.reporterId ? memberMap.get(item.reporterId) : undefined
+  const epics = items.filter((each) => each.type === 'epic')
+  const epic = epics.find((each) => each.id === item.parentId)
+  // A sub-task keeps its type; the rest move between the work types and epic.
+  const types = item.type === 'subtask' ? [] : (['epic', ...WORK_TYPES] as const)
   return (
     <div className={`flex flex-col gap-5 ${phone ? '' : 'pt-1'}`} data-item-details>
       <Field label="Status">
@@ -303,23 +330,27 @@ function ItemDetails({
           <Chevron />
         </PickMenu>
       </Field>
-      <Field label="Points">
-        <PickMenu
-          label={`Points: ${item.points ?? 'none'}`}
-          value={pointsValue(item.points)}
-          options={pointOptions()}
-          onPick={(value) => onSave({ points: pointsFrom(value) })}
-          className={picker}
-        >
-          <span className="ts-nums grid h-6 min-w-6 place-items-center rounded-md bg-white/[0.06] px-[8px] text-[12px] text-(--ts-text-2)">
-            {item.points ?? '–'}
-          </span>
-          <span className={`truncate ${item.points === null ? 'text-(--ts-text-2)' : ''}`}>
-            {item.points === null ? 'No points' : `${item.points} ${item.points === 1 ? 'point' : 'points'}`}
-          </span>
-          <Chevron />
-        </PickMenu>
-      </Field>
+      {item.type !== 'epic' && (
+        <Field label="Points">
+          <PickMenu
+            label={`Points: ${item.points ?? 'none'}`}
+            value={pointsValue(item.points)}
+            options={pointOptions()}
+            onPick={(value) => onSave({ points: pointsFrom(value) })}
+            className={picker}
+          >
+            <span className="ts-nums grid h-6 min-w-6 place-items-center rounded-md bg-white/[0.06] px-[8px] text-[12px] text-(--ts-text-2)">
+              {item.points ?? '–'}
+            </span>
+            <span className={`truncate ${item.points === null ? 'text-(--ts-text-2)' : ''}`}>
+              {item.points === null
+                ? 'No points'
+                : `${item.points} ${item.points === 1 ? 'point' : 'points'}`}
+            </span>
+            <Chevron />
+          </PickMenu>
+        </Field>
+      )}
       <Field label="Assignee">
         <PickMenu
           label={`Assignee: ${assignee?.nickname ?? 'no one'}`}
@@ -339,25 +370,54 @@ function ItemDetails({
           <Chevron />
         </PickMenu>
       </Field>
-      <Field label="Sprint">
-        <PickMenu
-          label={`Sprint: ${sprint}`}
-          value={item.sprintId ?? BACKLOG}
-          options={sprintOptions(sprints)}
-          onPick={(value) => onSave({ sprintId: value === BACKLOG ? null : value })}
-          className={picker}
-        >
-          <span
-            className={`size-2 shrink-0 rounded-full ${
-              sprints.find((each) => each.id === item.sprintId)?.state === 'active'
-                ? 'bg-(--ts-accent)'
-                : 'border border-white/30'
-            }`}
-          />
-          <span className={`truncate ${item.sprintId ? '' : 'text-(--ts-text-2)'}`}>{sprint}</span>
-          <Chevron />
-        </PickMenu>
-      </Field>
+      {isWork(item.type) && (
+        <Field label="Epic">
+          <PickMenu
+            label={`Epic: ${epic?.title ?? 'none'}`}
+            value={item.parentId ?? NO_EPIC}
+            options={[
+              { value: NO_EPIC, label: 'No epic' },
+              ...epics.map((each) => ({
+                value: each.id,
+                label: each.title,
+                hint: each.key,
+                mark: <TypeGlyph type="epic" />,
+              })),
+            ]}
+            onPick={(value) => onSave({ parentId: value === NO_EPIC ? null : value })}
+            className={picker}
+          >
+            {epic ? (
+              <TypeGlyph type="epic" />
+            ) : (
+              <span className="size-4 shrink-0 rounded-[4px] border border-dashed border-white/20" />
+            )}
+            <span className={`truncate ${epic ? '' : 'text-(--ts-text-2)'}`}>{epic?.title ?? 'No epic'}</span>
+            <Chevron />
+          </PickMenu>
+        </Field>
+      )}
+      {isWork(item.type) && (
+        <Field label="Sprint">
+          <PickMenu
+            label={`Sprint: ${sprint}`}
+            value={item.sprintId ?? BACKLOG}
+            options={sprintOptions(sprints)}
+            onPick={(value) => onSave({ sprintId: value === BACKLOG ? null : value })}
+            className={picker}
+          >
+            <span
+              className={`size-2 shrink-0 rounded-full ${
+                sprints.find((each) => each.id === item.sprintId)?.state === 'active'
+                  ? 'bg-(--ts-accent)'
+                  : 'border border-white/30'
+              }`}
+            />
+            <span className={`truncate ${item.sprintId ? '' : 'text-(--ts-text-2)'}`}>{sprint}</span>
+            <Chevron />
+          </PickMenu>
+        </Field>
+      )}
       <Field label="Due">
         <span className="flex items-center gap-2">
           <input
@@ -381,21 +441,29 @@ function ItemDetails({
         </span>
       </Field>
       <Field label="Type">
-        <PickMenu
-          label={`Type: ${TYPE_NAMES[item.type]}`}
-          value={item.type}
-          options={ITEM_TYPES.map((each) => ({
-            value: each,
-            label: TYPE_NAMES[each],
-            mark: <TypeGlyph type={each} />,
-          }))}
-          onPick={(type) => onSave({ type })}
-          className={picker}
-        >
-          <TypeGlyph type={item.type} />
-          <span className="truncate">{TYPE_NAMES[item.type]}</span>
-          <Chevron />
-        </PickMenu>
+        {types.length ? (
+          <PickMenu
+            label={`Type: ${TYPE_NAMES[item.type]}`}
+            value={item.type}
+            options={types.map((each) => ({
+              value: each,
+              label: TYPE_NAMES[each],
+              mark: <TypeGlyph type={each} />,
+            }))}
+            // An epic sits under nothing, so it leaves its own epic.
+            onPick={(type) => onSave(type === 'epic' ? { type, parentId: null } : { type })}
+            className={picker}
+          >
+            <TypeGlyph type={item.type} />
+            <span className="truncate">{TYPE_NAMES[item.type]}</span>
+            <Chevron />
+          </PickMenu>
+        ) : (
+          <span className="flex h-10 items-center gap-2.5 px-3 text-[13px] text-(--ts-text-2)">
+            <TypeGlyph type={item.type} />
+            {TYPE_NAMES[item.type]}
+          </span>
+        )}
       </Field>
       <ItemSources item={item} />
       <p className="flex items-center gap-2 border-t border-(--ts-line) pt-4 text-[13px] leading-5 text-(--ts-text-3)">

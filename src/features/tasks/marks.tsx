@@ -1,10 +1,24 @@
-import { Bookmark02Icon, Bug01Icon, Target02Icon, Tick02Icon, ViewIcon } from '@hugeicons/core-free-icons'
+import {
+  Bookmark02Icon,
+  Bug01Icon,
+  Layers01Icon,
+  NodeMoveDownIcon,
+  Target02Icon,
+  Tick02Icon,
+  ViewIcon,
+} from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { STROKE } from '@/components/Icon'
 import type { Item, ItemType, Priority, Project, Status } from './api'
 
 /** Words for the marks, as people read them. */
-export const TYPE_NAMES: Record<ItemType, string> = { story: 'Story', task: 'Task', bug: 'Bug' }
+export const TYPE_NAMES: Record<ItemType, string> = {
+  epic: 'Epic',
+  story: 'Story',
+  task: 'Task',
+  bug: 'Bug',
+  subtask: 'Sub-task',
+}
 export const PRIORITY_NAMES: Record<Priority, string> = {
   low: 'Low',
   medium: 'Medium',
@@ -13,18 +27,23 @@ export const PRIORITY_NAMES: Record<Priority, string> = {
 }
 
 const TYPE_ICONS: Record<ItemType, IconSvgElement> = {
+  epic: Layers01Icon,
   story: Bookmark02Icon,
   task: Tick02Icon,
   bug: Bug01Icon,
+  subtask: NodeMoveDownIcon,
 }
 
-/** An item's type as a quiet line glyph; a bug is warm. */
+/** An epic is a soft violet, a bug warm; the rest stay quiet. */
+const TYPE_TONE: Partial<Record<ItemType, string>> = { epic: 'text-[#c4b5fd]', bug: 'text-[#f2a48f]' }
+
+/** An item's type as a quiet line glyph; a bug is warm, an epic violet. */
 export function TypeGlyph({ type, size = 16 }: { type: ItemType; size?: number }) {
   return (
     <span
       aria-hidden
       data-type={type}
-      className={`grid shrink-0 place-items-center ${type === 'bug' ? 'text-[#f2a48f]' : 'text-(--ts-text-3)'}`}
+      className={`grid shrink-0 place-items-center ${TYPE_TONE[type] ?? 'text-(--ts-text-3)'}`}
     >
       <HugeiconsIcon icon={TYPE_ICONS[type]} size={size} strokeWidth={STROKE} absoluteStrokeWidth />
     </span>

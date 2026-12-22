@@ -6,7 +6,13 @@ const PRIORITY_NAMES: Record<Priority, string> = {
   high: 'High',
   highest: 'Highest',
 }
-const TYPE_NAMES: Record<ItemType, string> = { story: 'Story', task: 'Task', bug: 'Bug' }
+const TYPE_NAMES: Record<ItemType, string> = {
+  epic: 'Epic',
+  story: 'Story',
+  task: 'Task',
+  bug: 'Bug',
+  subtask: 'Sub-task',
+}
 
 /** YYYY-MM-DD of a local day. */
 const dayValue = (date: Date) =>
@@ -19,6 +25,7 @@ export function isActive(filter: Filter) {
     filter.people?.length ||
     filter.priorities?.length ||
     filter.types?.length ||
+    filter.epics?.length ||
     filter.due
   )
 }
@@ -31,12 +38,21 @@ export function tidy(filter: Filter): Filter {
   if (filter.people?.length) out.people = filter.people
   if (filter.priorities?.length) out.priorities = filter.priorities
   if (filter.types?.length) out.types = filter.types
+  if (filter.epics?.length) out.epics = filter.epics
   if (filter.due) out.due = filter.due
   return out
 }
 
-/** Whether an item passes every part of a filter. Words match the title, key or description. */
-export function matches(item: Item, filter: Filter, today: Date) {
+/**
+ * Whether an item passes every part of a filter. Words match the title, key or description. An
+ * epic filter keeps the epic's work, and that work's sub-tasks: `epicOf` names an item's epic.
+ */
+export function matches(
+  item: Item,
+  filter: Filter,
+  today: Date,
+  epicOf: (item: Item) => string | null = (each) => each.parentId,
+) {
   const text = filter.text?.trim().toLowerCase()
   if (text) {
     const words = text.split(/\s+/)
@@ -49,6 +65,10 @@ export function matches(item: Item, filter: Filter, today: Date) {
   }
   if (filter.priorities?.length && !filter.priorities.includes(item.priority)) return false
   if (filter.types?.length && !filter.types.includes(item.type)) return false
+  if (filter.epics?.length) {
+    if (item.type === 'epic') return false
+    if (!filter.epics.includes(epicOf(item) ?? 'none')) return false
+  }
   if (filter.due) {
     const now = dayValue(today)
     const week = new Date(today)
@@ -82,13 +102,19 @@ export function priorityWords(priorities: Priority[]) {
 }
 
 /** The filter's parts in words, for the "3 of 28 match" line. */
-export function describe(filter: Filter, nameOf: (id: string) => string) {
+export function describe(
+  filter: Filter,
+  nameOf: (id: string) => string,
+  epicName: (id: string) => string = () => 'An epic',
+) {
   const parts: string[] = []
   if (filter.text?.trim()) parts.push(`“${filter.text.trim()}”`)
   if (filter.people?.length)
     parts.push(filter.people.map((id) => (id === 'none' ? 'No one' : nameOf(id))).join(', '))
   if (filter.priorities?.length) parts.push(priorityWords(filter.priorities))
   if (filter.types?.length) parts.push(filter.types.map((type) => TYPE_NAMES[type]).join(', '))
+  if (filter.epics?.length)
+    parts.push(filter.epics.map((id) => (id === 'none' ? 'No epic' : epicName(id))).join(', '))
   if (filter.due) parts.push(DUE_NAMES[filter.due])
   return parts
 }

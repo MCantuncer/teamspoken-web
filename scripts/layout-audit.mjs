@@ -751,6 +751,34 @@ async function main() {
         const { item: bracket } = await maya.get(`/channels/${weekend}/items/CUP-2`)
         await maya.patch(`/items/${bracket.id}`, { dueOn: day(2) })
       }
+      // Epics: Saturday tournament holds the server, sign-ups, the map pool and the voice bug;
+      // Stream night holds the overlay. Booking the server has three sub-tasks, one done.
+      {
+        const epic = async (title, keys) => {
+          const { item } = await maya.post(`/projects/${project.id}/items`, { type: 'epic', title })
+          for (const key of keys) {
+            const { item: child } = await maya.get(`/channels/${weekend}/items/${key}`)
+            await maya.patch(`/items/${child.id}`, { parentId: item.id })
+          }
+          return item
+        }
+        data.epicKey = (await epic('Saturday tournament', ['CUP-1', 'CUP-3', 'CUP-4', 'CUP-7'])).key
+        await epic('Stream night', ['CUP-5'])
+        const subtasks = [
+          ['Ask Leo for the EU box', data.leo, done],
+          ['Confirm the slot count with captains', alex, todo],
+          ['Share the server address in #general', null, todo],
+        ]
+        for (const [title, who, statusId] of subtasks) {
+          const { item } = await maya.post(`/projects/${project.id}/items`, {
+            type: 'subtask',
+            title,
+            parentId: firstItemId,
+            assigneeId: who ? who.user.id : null,
+          })
+          if (statusId !== todo) await maya.patch(`/items/${item.id}`, { statusId })
+        }
+      }
       // Alex's own saved view on the project.
       await alex.post(`/projects/${project.id}/views`, {
         name: 'Urgent bugs',
@@ -2080,6 +2108,62 @@ async function main() {
           await settle(page, 300)
         },
       })
+      // An epic's page: its points done, the bar by status and the tree, Book the server opened to
+      // show its sub-tasks (pressed).
+      await screen('task epic page', viewport, {
+        who: alex,
+        path: `${tasksPath}/${data.epicKey}`,
+        check: { headers, hover: phone ? [] : ['[data-family-row]', '[data-epic-tree] button'] },
+        shot: phone ? 'tasks-epic-phone.png' : 'tasks-epic.png',
+        setup: async (page) => {
+          await page.locator('[data-epic-tree]').waitFor({ timeout: 5000 })
+          await settle(page, 300)
+        },
+      })
+      await screen('task epic tree open (pressed)', viewport, {
+        who: alex,
+        path: `${tasksPath}/${data.epicKey}`,
+        shot: phone ? undefined : 'tasks-epic-open.png',
+        setup: async (page) => {
+          await page.locator('[data-epic-tree] button[aria-expanded]').first().click()
+          await page.locator('[data-epic-tree] li li').first().waitFor({ timeout: 5000 })
+          await settle(page, 300)
+        },
+      })
+      await screen('task epic picker (pressed)', viewport, {
+        who: alex,
+        path: `${tasksPath}/${firstItemKey}`,
+        shot: phone ? undefined : 'tasks-epic-picker.png',
+        setup: async (page) => {
+          await page.getByRole('button', { name: /^Epic:/ }).click()
+          await page.locator('[role=menu]').waitFor({ timeout: 5000 })
+          await settle(page, 300)
+          return '[role=menu]'
+        },
+      })
+      await screen('task sub-tasks', viewport, {
+        who: alex,
+        path: `${tasksPath}/${firstItemKey}`,
+        check: { hover: phone ? [] : ['[data-family-row]', '[data-item-parent]'] },
+        shot: phone ? 'tasks-subtasks-phone.png' : 'tasks-subtasks.png',
+        setup: async (page) => {
+          await page.locator('[data-subtasks]').scrollIntoViewIfNeeded()
+          await page.locator('[data-subtasks] input').fill('Test the server with ten players')
+          await settle(page, 300)
+        },
+      })
+      if (!phone)
+        await screen('tasks board lanes by epic (pressed)', viewport, {
+          who: alex,
+          path: `${tasksPath}?view=board`,
+          check: { headers, hover: ['[data-lane] h3 button', '[data-card]'] },
+          shot: 'tasks-board-lanes.png',
+          setup: async (page) => {
+            await page.getByRole('button', { name: 'Lanes by epic' }).click()
+            await page.locator('[data-lanes]').waitFor({ timeout: 5000 })
+            await settle(page, 300)
+          },
+        })
       // The item's conversation: the waiting strip (Maya's question to Alex, Leo's answered one),
       // Leo's note with its code block, a reply, and the box at the bottom.
       const openComments = async (page) => {
