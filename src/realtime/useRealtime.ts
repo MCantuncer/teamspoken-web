@@ -134,6 +134,8 @@ export function applyEvent(client: QueryClient, event: WsEvent, handlers: Realti
     case 'sprint.created':
     case 'sprint.updated':
     case 'sprint.deleted':
+    case 'link.created':
+    case 'link.deleted':
       applyTaskEvent(client, event)
       break
     case 'item.activity':

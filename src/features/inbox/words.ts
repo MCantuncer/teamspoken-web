@@ -92,6 +92,14 @@ function taskWords(item: InboxItem, actor: string) {
       return { ...words, action: ' mentioned you on ' }
     case 'task.answered':
       return { ...words, action: ' answered you on ' }
+    case 'task.ready':
+      return {
+        ...words,
+        action: ' finished what blocked ',
+        detail: [detail, item.data.from && `${item.data.from} is done, it can start`]
+          .filter(Boolean)
+          .join(', '),
+      }
     case 'task.moved':
       return {
         ...words,

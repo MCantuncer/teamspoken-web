@@ -42,6 +42,7 @@ const GROUPS: { name: string; icon: typeof Calendar03Icon; rows: Row[] }[] = [
       { kind: 'task.answered', name: 'Input answered', hint: 'what I asked' },
       { kind: 'task.commented', name: 'New comment', hint: 'items I follow' },
       { kind: 'task.moved', name: 'Item moved', hint: 'items I follow' },
+      { kind: 'task.ready', name: 'Ready to start', hint: 'nothing blocks my item' },
     ],
   },
 ]

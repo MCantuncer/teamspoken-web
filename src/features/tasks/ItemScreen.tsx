@@ -47,6 +47,7 @@ import {
 } from './fields'
 import { ItemActivity, ItemCommentBox } from './ItemActivity'
 import { EpicProgress, EpicTree, ParentLine, SubTasks } from './ItemFamily'
+import { ItemLinks } from './ItemLinks'
 import { FlowMark, PRIORITY_NAMES, PriorityMark, StatusIcon, TYPE_NAMES, TypeGlyph } from './marks'
 import { PickMenu } from './PickMenu'
 import { useCreateKey, useMinute } from './TasksScreen'
@@ -197,6 +198,15 @@ export function ItemScreen({ channel }: { channel: MyChannel }) {
       }
     >
       <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-2 pt-5 pb-2">
+        <ItemLinks
+          place="banner"
+          item={item}
+          project={project}
+          items={projectItems}
+          members={memberMap}
+          now={now}
+          phone={isPhone}
+        />
         <ParentLine item={item} items={projectItems} />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-item-flow>
           <FlowMark item={item} project={project} now={now} />
@@ -217,6 +227,15 @@ export function ItemScreen({ channel }: { channel: MyChannel }) {
           onSave={(description) => save({ description })}
         />
         <SubTasks item={item} project={project} items={projectItems} members={memberMap} now={now} />
+        <ItemLinks
+          place="body"
+          item={item}
+          project={project}
+          items={projectItems}
+          members={memberMap}
+          now={now}
+          phone={isPhone}
+        />
         {isPhone && <div className="border-t border-(--ts-line) pt-5">{details}</div>}
         <ItemActivity item={item} channel={channel} now={now} />
       </div>

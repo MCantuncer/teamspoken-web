@@ -19,7 +19,7 @@ import {
   statusOptions,
 } from './fields'
 import { lightWords } from './filter'
-import { FlowMark, PRIORITY_NAMES, PriorityMark, since, TypeGlyph } from './marks'
+import { FlowMark, PRIORITY_NAMES, PriorityMark, since, TypeGlyph, WaitingMark } from './marks'
 import { PickMenu } from './PickMenu'
 
 const rowGrid = 'grid items-center gap-4'
@@ -79,6 +79,7 @@ export function ListView({
   columns,
   text,
   columnsMenu,
+  waiting,
 }: {
   items: Item[]
   /** Every item of the project, for the limits a bulk move would pass. */
@@ -97,6 +98,8 @@ export function ListView({
   columns: Column[]
   /** Searched words, lit in the titles. */
   text?: string
+  /** Items that wait on an open blocker, with its key. */
+  waiting: Map<string, string>
   /** The columns button, at the end of the header. */
   columnsMenu: ReactNode
 }) {
@@ -161,6 +164,11 @@ export function ListView({
                       {item.key}
                     </span>
                   </span>
+                  {waiting.has(item.id) && (
+                    <span className="pl-[26px]">
+                      <WaitingMark on={waiting.get(item.id) ?? ''} />
+                    </span>
+                  )}
                   <span className="flex items-center gap-3 pl-[26px]">
                     <FlowMark item={item} project={project} now={now} />
                     <span className="ml-auto flex items-center gap-2">
@@ -212,6 +220,7 @@ export function ListView({
               text={text}
               now={now}
               picked={picked.has(item.id)}
+              waitingOn={waiting.get(item.id)}
               onToggle={() => toggle(item)}
               onOpen={() => onOpen(item)}
               onSave={(patch) => onSave(item, patch)}
@@ -256,6 +265,7 @@ function Row({
   text,
   now,
   picked,
+  waitingOn,
   onToggle,
   onOpen,
   onSave,
@@ -269,6 +279,7 @@ function Row({
   text?: string
   now: Date
   picked: boolean
+  waitingOn: string | undefined
   onToggle: () => void
   onOpen: () => void
   onSave: (patch: ItemPatch) => void
@@ -326,6 +337,7 @@ function Row({
           )}
         </span>
         <span className="ts-nums shrink-0 text-[12px] leading-5 text-(--ts-text-3)">{item.key}</span>
+        {waitingOn && <WaitingMark on={waitingOn} compact />}
       </button>
       {columns.map((column) => (
         <Cell
