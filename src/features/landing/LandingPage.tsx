@@ -359,7 +359,7 @@ function Stack({ names }: { names: string[] }) {
   return (
     <span className="ld-stack">
       {names.map((name) => (
-        <Tile key={name} name={name} size={20} />
+        <Tile key={name} name={name} size={22} />
       ))}
     </span>
   )
