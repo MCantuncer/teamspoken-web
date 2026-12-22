@@ -41,6 +41,8 @@ export type HistoryField =
   | 'due'
   | 'points'
   | 'sprint'
+  | 'parent'
+  | 'link'
 
 export type HistoryEntry = {
   id: string

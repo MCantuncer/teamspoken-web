@@ -11,6 +11,7 @@ export const INBOX_KINDS = [
   'task.answered',
   'task.commented',
   'task.moved',
+  'task.ready',
 ] as const
 
 /** The Following tab: news about items I follow. Everything else is for me ("For you"). */
@@ -36,6 +37,7 @@ export const DEFAULT_REACH: Record<InboxKind, Reach> = {
   'task.answered': { speik: true, browser: false },
   'task.commented': { speik: true, browser: false },
   'task.moved': { speik: true, browser: false },
+  'task.ready': { speik: true, browser: false },
 }
 
 /** Quiet hours: no browser alerts between `from` and `to` ("HH:MM", may cross midnight). */

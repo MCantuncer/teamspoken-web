@@ -146,6 +146,29 @@ export type TaskEvent =
   | { type: 'sprint.created'; data: Sprint }
   | { type: 'sprint.updated'; data: Sprint }
   | { type: 'sprint.deleted'; data: { id: string; channelId: string; projectId: string } }
+  | { type: 'link.created'; data: Link & { channelId: string } }
+  | { type: 'link.deleted'; data: Link & { channelId: string } }
+
+/** "CUP-2 blocks CUP-5": read from `fromId` to `toId`. */
+export type Link = {
+  id: string
+  fromId: string
+  toId: string
+  kind: 'blocks' | 'relates' | 'duplicates'
+  createdBy: string | null
+  createdAt: string
+}
+
+/** How a link reads from one of its items. */
+export const LINK_WAYS = ['blocked_by', 'blocks', 'relates', 'duplicates', 'duplicated_by'] as const
+export type LinkWay = (typeof LINK_WAYS)[number]
+
+export function wayOf(link: Link, itemId: string): LinkWay {
+  if (link.kind === 'relates') return 'relates'
+  const forward = link.fromId === itemId
+  if (link.kind === 'blocks') return forward ? 'blocks' : 'blocked_by'
+  return forward ? 'duplicates' : 'duplicated_by'
+}
 
 const id = encodeURIComponent
 
@@ -199,6 +222,15 @@ export const tasksApi = {
   deleteSprint: async (sprintId: string) => {
     await request('DELETE', `/sprints/${id(sprintId)}`)
   },
+  itemLinks: async (itemId: string) =>
+    await request<{ links: Link[]; items: Item[] }>('GET', `/items/${id(itemId)}/links`),
+  projectLinks: async (projectId: string) =>
+    (await request<{ links: Link[] }>('GET', `/projects/${id(projectId)}/links`)).links,
+  addLink: async (itemId: string, way: LinkWay, otherId: string) =>
+    await request<{ link: Link; item: Item }>('POST', `/items/${id(itemId)}/links`, { way, itemId: otherId }),
+  removeLink: async (linkId: string) => {
+    await request('DELETE', `/links/${id(linkId)}`)
+  },
   roomTasks: async (roomId: string) =>
     (await request<{ items: Item[] }>('GET', `/rooms/${id(roomId)}/tasks`)).items,
   meetingTasks: async (meetingId: string) =>
@@ -223,6 +255,49 @@ export const taskKeys = {
   due: (scope: string, from: string, to: string) => ['due-items', scope, from, to] as const,
   views: (projectId: string) => ['task-views', projectId] as const,
   columns: (projectId: string) => ['task-columns', projectId] as const,
+  itemLinks: (itemId: string) => ['item-links', itemId] as const,
+  projectLinks: (projectId: string) => ['project-links', projectId] as const,
+}
+
+/** An item's links, with the items at their other ends. */
+export function useItemLinks(itemId: string | undefined) {
+  return useQuery({
+    queryKey: taskKeys.itemLinks(itemId ?? ''),
+    queryFn: () => tasksApi.itemLinks(itemId ?? ''),
+    enabled: !!itemId,
+    staleTime: 60_000,
+  })
+}
+
+/** Every link touching a project's items: what waits on what, for rows and cards. */
+export function useProjectLinks(projectId: string | undefined) {
+  return useQuery({
+    queryKey: taskKeys.projectLinks(projectId ?? ''),
+    queryFn: () => tasksApi.projectLinks(projectId ?? ''),
+    enabled: !!projectId,
+    staleTime: 60_000,
+  })
+}
+
+/** Links change rarely: read them again wherever they show. */
+function linksChanged(client: QueryClient) {
+  void client.invalidateQueries({ queryKey: ['item-links'] })
+  void client.invalidateQueries({ queryKey: ['project-links'] })
+}
+
+export function useLinkMutations() {
+  const client = useQueryClient()
+  return {
+    addLink: useMutation({
+      mutationFn: (args: { item: Item; way: LinkWay; other: Item }) =>
+        tasksApi.addLink(args.item.id, args.way, args.other.id),
+      onSuccess: () => linksChanged(client),
+    }),
+    removeLink: useMutation({
+      mutationFn: (link: Link) => tasksApi.removeLink(link.id),
+      onSuccess: () => linksChanged(client),
+    }),
+  }
 }
 
 /** Items made from messages in a room, kept live by item events. */
@@ -426,6 +501,12 @@ export function applyTaskEvent(client: QueryClient, event: TaskEvent) {
       break
     case 'item.deleted':
       placeItem(client, null, event.data)
+      // Its links went with it.
+      linksChanged(client)
+      break
+    case 'link.created':
+    case 'link.deleted':
+      linksChanged(client)
       break
     case 'sprint.created':
     case 'sprint.updated':

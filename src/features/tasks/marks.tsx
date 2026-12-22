@@ -2,6 +2,7 @@ import {
   Bookmark02Icon,
   Bug01Icon,
   Layers01Icon,
+  Link01Icon,
   NodeMoveDownIcon,
   Target02Icon,
   Tick02Icon,
@@ -198,6 +199,24 @@ export function FlowMark({
         <span className="ts-nums shrink-0 text-[12px] leading-5 text-(--ts-text-3)">
           {since(item.statusAt, now)}
         </span>
+      )}
+    </span>
+  )
+}
+
+/** Waits on an open item: an amber link and its key, "Waiting on CUP-2". */
+export function WaitingMark({ on, compact = false }: { on: string; compact?: boolean }) {
+  return (
+    <span
+      className="flex shrink-0 items-center gap-1 text-[12px] leading-5 text-[#f5c26b]"
+      title={`Waiting on ${on}`}
+      data-waiting={on}
+    >
+      <HugeiconsIcon icon={Link01Icon} size={12} strokeWidth={STROKE} absoluteStrokeWidth aria-hidden />
+      {compact ? (
+        <span className="sr-only">Waiting on {on}</span>
+      ) : (
+        <span className="ts-nums">Waiting on {on}</span>
       )}
     </span>
   )

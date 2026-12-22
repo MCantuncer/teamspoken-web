@@ -601,6 +601,11 @@ function HistoryRow({
         return after ? `set ${after} ${after === '1' ? 'point' : 'points'}` : 'took the points off'
       case 'sprint':
         return after ? `put it in ${after}` : 'moved it to the backlog'
+      case 'parent':
+        return after ? `put it under ${after}` : `took it out of ${before}`
+      // "blocks CUP-5", "is blocked by CUP-2": said from this item.
+      case 'link':
+        return after ? `linked it: ${after}` : `took off the link: ${before}`
     }
   })()
   return (

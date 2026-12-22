@@ -432,7 +432,12 @@ export function measurePage(options) {
         if (!owner || pieces.has(owner) || owner.closest('.sr-only') || !seen(owner)) continue
         const range = document.createRange()
         range.selectNodeContents(owner)
-        const box = range.getBoundingClientRect()
+        let box = range.getBoundingClientRect()
+        // Text cut with an ellipsis ends where its own box ends, not where the whole text would.
+        if (getComputedStyle(owner).textOverflow === 'ellipsis') {
+          const own = intersect(box, owner.getBoundingClientRect())
+          box = { ...own, width: own.right - own.left, height: own.bottom - own.top }
+        }
         if (box.width > 0 && box.height > 0) pieces.set(owner, box)
       }
       const list = [...pieces]

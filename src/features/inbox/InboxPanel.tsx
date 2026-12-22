@@ -7,6 +7,7 @@ import {
   CheckmarkCircle02Icon,
   Clock01Icon,
   Comment01Icon,
+  Link01Icon,
   MessageQuestionIcon,
   Settings02Icon,
   TickDouble02Icon,
@@ -54,6 +55,7 @@ const kindIcon = {
   'task.answered': CheckmarkCircle02Icon,
   'task.commented': Comment01Icon,
   'task.moved': ArrowRight02Icon,
+  'task.ready': Link01Icon,
 } as const
 
 const TABS = [

@@ -779,6 +779,20 @@ async function main() {
           if (statusId !== todo) await maya.patch(`/items/${item.id}`, { statusId })
         }
       }
+      // Links: sign-ups (CUP-3, Alex's) wait on the bracket bug Maya is on and block the check-in
+      // page; they relate to replay links. The referee report duplicates the voice bug.
+      {
+        const byKey = async (key) => (await maya.get(`/channels/${weekend}/items/${key}`)).item
+        const [bracket, signUps, checkIn, replays, voice, referee] = await Promise.all(
+          ['CUP-2', 'CUP-3', 'CUP-8', 'CUP-10', 'CUP-7', 'CUP-11'].map(byKey),
+        )
+        const link = (item, way, other) => maya.post(`/items/${item.id}/links`, { way, itemId: other.id })
+        await link(signUps, 'blocked_by', bracket)
+        await link(signUps, 'blocks', checkIn)
+        await link(signUps, 'relates', replays)
+        await link(referee, 'duplicates', voice)
+        data.linkedKey = signUps.key
+      }
       // Alex's own saved view on the project.
       await alex.post(`/projects/${project.id}/views`, {
         name: 'Urgent bugs',
@@ -2091,8 +2105,14 @@ async function main() {
             )
             await page.locator('[data-item]').first().waitFor({ timeout: 5000 })
             await page.locator('[data-columns-open]').click()
-            await page.locator('[data-columns-menu]').getByRole('button', { name: /Due date/ }).click()
-            await page.locator('[data-columns-menu]').getByRole('button', { name: /Sprint/ }).click()
+            await page
+              .locator('[data-columns-menu]')
+              .getByRole('button', { name: /Due date/ })
+              .click()
+            await page
+              .locator('[data-columns-menu]')
+              .getByRole('button', { name: /Sprint/ })
+              .click()
             await page.keyboard.press('Escape')
             await settle(page, 400)
           },
@@ -2127,6 +2147,8 @@ async function main() {
         setup: async (page) => {
           await page.locator('[data-epic-tree] button[aria-expanded]').first().click()
           await page.locator('[data-epic-tree] li li').first().waitFor({ timeout: 5000 })
+          // Nothing cut in half at the bottom edge: the links under the tree in full.
+          await page.locator('[data-links]').scrollIntoViewIfNeeded()
           await settle(page, 300)
         },
       })
@@ -2164,6 +2186,36 @@ async function main() {
             await settle(page, 300)
           },
         })
+      // An item that waits: the banner, the chain from the bracket bug to the check-in page, the
+      // links; then L pressed with words typed to find the item to link.
+      await screen('task links', viewport, {
+        who: alex,
+        path: `${tasksPath}/${data.linkedKey}`,
+        check: {
+          headers,
+          hover: phone
+            ? []
+            : ['[data-waiting-banner] a', '[data-chain] a', '[data-link-row] a', '[data-link-row] button'],
+        },
+        shot: phone ? 'tasks-links-phone.png' : 'tasks-links.png',
+        setup: async (page) => {
+          await page.locator('[data-link-row]').first().waitFor({ timeout: 5000 })
+          await page.locator('[data-links]').scrollIntoViewIfNeeded()
+          await settle(page, 300)
+        },
+      })
+      await screen('task link an item (pressed)', viewport, {
+        who: alex,
+        path: `${tasksPath}/${data.linkedKey}`,
+        shot: phone ? undefined : 'tasks-link-form.png',
+        setup: async (page) => {
+          await page.locator('[data-link-row]').first().waitFor({ timeout: 5000 })
+          await page.keyboard.press('l')
+          await page.locator('[data-link-form] input').fill('rules')
+          await page.locator('[data-link-form]').scrollIntoViewIfNeeded()
+          await settle(page, 300)
+        },
+      })
       // The item's conversation: the waiting strip (Maya's question to Alex, Leo's answered one),
       // Leo's note with its code block, a reply, and the box at the bottom.
       const openComments = async (page) => {

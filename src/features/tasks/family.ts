@@ -1,4 +1,4 @@
-import type { Item, Status } from './api.ts'
+import type { Item, Link, Status } from './api.ts'
 
 /** The epic an item counts toward: its own for work, its parent's for a sub-task. */
 export function epicOf(item: Item, byId: Map<string, Item>): string | null {
@@ -57,4 +57,22 @@ export function subtaskCounts(items: Item[], statuses: Status[]) {
     counts.set(item.parentId, count)
   }
   return counts
+}
+
+/**
+ * What each item waits on: the key of its first blocker that is not done. A blocker outside the
+ * loaded items (another project) counts as open, named by `keyOf`.
+ */
+export function waitingOn(links: Link[], items: Item[], statuses: Status[], keyOf = (_id: string) => '') {
+  const byId = new Map(items.map((item) => [item.id, item]))
+  const doneIds = new Set(statuses.filter((each) => each.category === 'done').map((each) => each.id))
+  const waiting = new Map<string, string>()
+  for (const link of links) {
+    if (link.kind !== 'blocks' || waiting.has(link.toId)) continue
+    const blocker = byId.get(link.fromId)
+    if (blocker && doneIds.has(blocker.statusId)) continue
+    const key = blocker?.key ?? keyOf(link.fromId)
+    if (key) waiting.set(link.toId, key)
+  }
+  return waiting
 }

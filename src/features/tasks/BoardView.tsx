@@ -4,7 +4,7 @@ import type { Member } from '@/api/types'
 import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
 import type { Item, Project, Status } from './api'
-import { PriorityMark, StatusIcon, TypeGlyph } from './marks'
+import { PriorityMark, StatusIcon, TypeGlyph, WaitingMark } from './marks'
 import { PickMenu } from './PickMenu'
 import { pointsOf, rankBetween } from './sprint'
 
@@ -37,6 +37,7 @@ export function BoardView({
   laneOf,
   subtasks,
   parentKey,
+  waiting,
   onOpen,
   onMove,
   onLimit,
@@ -55,6 +56,8 @@ export function BoardView({
   subtasks: Map<string, { done: number; all: number }>
   /** A sub-task's parent key. */
   parentKey: (item: Item) => string | undefined
+  /** Items that wait on an open blocker, with its key. */
+  waiting: Map<string, string>
   onOpen: (item: Item) => void
   onMove: (item: Item, statusId: string, rank: number, epicId?: string | null) => void
   onLimit: (status: Status, limit: number | null) => void
@@ -126,6 +129,7 @@ export function BoardView({
                 phone={phone}
                 subtasks={subtasks.get(item.id)}
                 parentKey={parentKey(item)}
+                waitingOn={waiting.get(item.id)}
                 onOpen={() => onOpen(item)}
                 onDragStart={() => setDragging(item)}
                 onDragEnd={() => {
@@ -387,6 +391,7 @@ function Card({
   phone,
   subtasks,
   parentKey,
+  waitingOn,
   onOpen,
   onDragStart,
   onDragEnd,
@@ -398,6 +403,7 @@ function Card({
   phone: boolean
   subtasks: { done: number; all: number } | undefined
   parentKey: string | undefined
+  waitingOn: string | undefined
   onOpen: () => void
   onDragStart: () => void
   onDragEnd: () => void
@@ -425,6 +431,11 @@ function Card({
       >
         {item.title}
       </span>
+      {waitingOn && (
+        <span className="-mt-1">
+          <WaitingMark on={waitingOn} />
+        </span>
+      )}
       {parentKey && (
         <span className="ts-nums -mt-1 text-[12px] leading-4 text-(--ts-text-3)">
           Sub-task of {parentKey}

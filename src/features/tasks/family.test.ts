@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Item, Status } from './api.ts'
-import { epicOf, progressOf, subtaskCounts } from './family.ts'
+import type { Item, Link, Status } from './api.ts'
+import { epicOf, progressOf, subtaskCounts, waitingOn } from './family.ts'
 
 const statuses = [
   { id: 'todo', category: 'todo' },
@@ -42,4 +42,13 @@ test('an epic counts its work by points; sub-tasks count toward their parent onl
 test('work with no points is counted by items', () => {
   const items = [item('a', 'story', 'e', 'done'), item('b', 'story', 'e')]
   assert.equal(progressOf('e', items, statuses).share, 0.5)
+})
+
+test('an item waits on its first blocker that is not done', () => {
+  const items = [item('a', 'task', null, 'doing'), item('b', 'task', null, 'done'), item('c', 'task', null)]
+  const keyed = items.map((each) => ({ ...each, key: each.id.toUpperCase() }))
+  const link = (fromId: string, toId: string, kind: Link['kind'] = 'blocks') =>
+    ({ id: `${fromId}${toId}`, fromId, toId, kind }) as Link
+  const waiting = waitingOn([link('b', 'c'), link('a', 'c'), link('a', 'b', 'relates')], keyed, statuses)
+  assert.deepEqual([...waiting], [['c', 'A']])
 })

@@ -29,6 +29,7 @@ import {
   type Sprint,
   useColumns,
   useItems,
+  useProjectLinks,
   useProjects,
   useSprints,
   useTaskMutations,
@@ -39,7 +40,7 @@ import { ColumnsMenu } from './ColumnsMenu'
 import { CreateItemDialog } from './CreateItemDialog'
 import { FilterBar } from './FilterBar'
 import { FinishSprintDialog } from './FinishSprintDialog'
-import { epicOf, subtaskCounts } from './family'
+import { epicOf, subtaskCounts, waitingOn } from './family'
 import { isActive, matches } from './filter'
 import { ListView } from './ListView'
 import { PickMenu } from './PickMenu'
@@ -167,6 +168,11 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
     const at = new Date(`${today}T12:00`)
     return items.filter((item) => matches(item, filter, at, (each) => epicOf(each, byId)))
   }, [items, filter, today, byId])
+  const links = useProjectLinks(project?.id).data
+  const waiting = useMemo(
+    () => (project && links ? waitingOn(links, items, project.statuses) : new Map<string, string>()),
+    [links, items, project],
+  )
   const [lanes, setLanes] = useState(() => localStorage.getItem(LANES_KEY) === 'epic')
   const toggleLanes = () => {
     localStorage.setItem(LANES_KEY, lanes ? 'none' : 'epic')
@@ -438,6 +444,7 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
           epics={lanes ? boardEpics : null}
           laneOf={(item) => epicOf(item, byId)}
           subtasks={subtaskCounts(items, project.statuses)}
+          waiting={waiting}
           parentKey={(item) =>
             item.type === 'subtask' && item.parentId ? byId.get(item.parentId)?.key : undefined
           }
@@ -497,6 +504,7 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
         />
       ) : (
         <ListView
+          waiting={waiting}
           key={project.id}
           items={sorted}
           allItems={items}
