@@ -1,7 +1,6 @@
 import {
   Add01Icon,
   ArrowLeft02Icon,
-  ArrowRight01Icon,
   ArrowRight02Icon,
   Cancel01Icon,
   Copy01Icon,
@@ -161,19 +160,33 @@ function ChainCard({
   )
 }
 
-function ChainArrow({ phone }: { phone: boolean }) {
-  return (
-    <span
-      aria-hidden
-      className={`flex shrink-0 items-center justify-center gap-1 text-[12px] text-(--ts-text-3) ${phone ? 'h-6' : 'w-16 flex-col'}`}
-    >
-      <span className={`flex items-center text-(--ts-accent)/70 ${phone ? 'flex-col' : ''}`}>
-        <span className={phone ? 'h-2 w-px bg-current' : 'h-px w-8 bg-current'} />
-        <span className={`grid ${phone ? 'rotate-90' : ''}`}>
-          <Icon icon={ArrowRight01Icon} size={12} />
+/**
+ * The link between two cards: one hairline from edge to edge ending in a small solid head, with
+ * "blocks" set on the line. Amber while the blocker is open, quiet once it is done.
+ */
+function ChainArrow({ phone, open }: { phone: boolean; open: boolean }) {
+  const tone = open ? 'text-[#f5c26b]/70' : 'text-white/25'
+  if (phone)
+    return (
+      <span aria-hidden className={`relative mx-auto flex h-10 w-3 flex-col items-center ${tone}`}>
+        <span className="w-px flex-1 bg-current" />
+        <svg aria-hidden width="9" height="6" viewBox="0 0 9 6" className="shrink-0">
+          <path d="M0 0h9L4.5 6z" fill="currentColor" />
+        </svg>
+        <span className="absolute top-1/2 left-4 -translate-y-1/2 text-[12px] leading-4 text-(--ts-text-3)">
+          blocks
         </span>
       </span>
-      blocks
+    )
+  return (
+    <span aria-hidden className={`relative flex w-14 shrink-0 items-center self-center ${tone}`}>
+      <span className="h-px flex-1 bg-current" />
+      <svg aria-hidden width="6" height="9" viewBox="0 0 6 9" className="shrink-0">
+        <path d="M0 0l6 4.5L0 9z" fill="currentColor" />
+      </svg>
+      <span className="absolute bottom-full left-1/2 mb-1.5 -translate-x-1/2 text-[12px] leading-4 text-(--ts-text-3)">
+        blocks
+      </span>
     </span>
   )
 }
@@ -221,9 +234,9 @@ function Chain({
         className={`flex rounded-[16px] border border-(--ts-line) p-3 ${phone ? 'flex-col' : 'items-stretch'}`}
       >
         {side(before, 'Blocks this')}
-        {before.length > 0 && <ChainArrow phone={phone} />}
+        {before.length > 0 && <ChainArrow phone={phone} open={before.some((each) => !each.done)} />}
         <ChainCard label="This item" item={item} project={project} members={members} now={now} self />
-        {after.length > 0 && <ChainArrow phone={phone} />}
+        {after.length > 0 && <ChainArrow phone={phone} open={false} />}
         {side(after, 'Waits for this')}
       </div>
     </section>
