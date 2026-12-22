@@ -27,8 +27,18 @@ export function StatusRing({ icon, size = 20 }: { icon: string; size?: number })
  * The project's statuses. With `moving` (the items about to move), a status whose limit they would
  * pass says so: "over the limit of 4".
  */
-export function statusOptions(project: Project, items?: Item[], moving?: Item[]): PickOption<string>[] {
-  return project.statuses.map((status) => {
+export function statusOptions(
+  project: Project,
+  items?: Item[],
+  moving?: Item[],
+  /** The status the item is in: only the ones its flow allows from there are offered. */
+  from?: string,
+): PickOption<string>[] {
+  const allowed = from ? (project.statuses.find((each) => each.id === from)?.moves ?? []) : []
+  const statuses = allowed.length
+    ? project.statuses.filter((each) => each.id === from || allowed.includes(each.id))
+    : project.statuses
+  return statuses.map((status) => {
     let hint: string | undefined
     if (status.wipLimit !== null && items && moving) {
       const movingIds = new Set(moving.map((item) => item.id))

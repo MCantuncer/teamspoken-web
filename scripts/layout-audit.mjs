@@ -657,6 +657,7 @@ async function main() {
     let firstItemId = ''
     {
       const { project } = await maya.post(`/channels/${weekend}/projects`, { name: 'Tournament', key: 'CUP' })
+      data.cupProjectId = project.id
       const [todo, doing, review, done] = project.statuses.map((status) => status.id)
       const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
       const { sprint: one } = await maya.post(`/projects/${project.id}/sprints`)
@@ -2213,6 +2214,51 @@ async function main() {
           await page.keyboard.press('l')
           await page.locator('[data-link-form] input').fill('rules')
           await page.locator('[data-link-form]').scrollIntoViewIfNeeded()
+          await settle(page, 300)
+        },
+      })
+      // The project's own flow, as Maya (an admin) sees it: the path, the three parts, In review
+      // picked in the editor; then a new status added (In test) with a move, so the draft bar shows.
+      const flowPath = `${tasksPath}/projects/${data.cupProjectId}/flow`
+      const openFlow = async (page) => {
+        await page.locator('[data-flow-row]').first().waitFor({ timeout: 5000 })
+        await settle(page, 300)
+      }
+      await screen('task workflow', viewport, {
+        who: maya,
+        path: flowPath,
+        check: {
+          headers,
+          hover: phone ? [] : ['[data-flow-path] button', '[data-flow-row] button', '[data-flow-add]'],
+        },
+        shot: phone ? 'tasks-flow-phone.png' : 'tasks-flow.png',
+        setup: openFlow,
+      })
+      await screen('task workflow status picked', viewport, {
+        who: maya,
+        path: flowPath,
+        check: { headers, hover: phone ? [] : ['[data-flow-editor] label', '[data-flow-moves] button'] },
+        shot: phone ? undefined : 'tasks-flow-status.png',
+        setup: async (page) => {
+          await openFlow(page)
+          await page.locator('[data-flow-row="In review"] button[aria-pressed]').click()
+          await settle(page, 200)
+        },
+      })
+      await screen('task workflow draft (pressed)', viewport, {
+        who: maya,
+        path: flowPath,
+        check: { headers, hover: phone ? [] : ['[data-flow-draft] button'] },
+        shot: phone ? 'tasks-flow-draft-phone.png' : 'tasks-flow-draft.png',
+        setup: async (page) => {
+          await openFlow(page)
+          await page.locator('[data-flow-add]').click()
+          const name = page.locator('[data-flow-editor] input:not([type])').first()
+          await name.fill('In test')
+          await page.locator('[data-flow-editor] label[title="flask"]').click()
+          await page.getByRole('button', { name: 'Add a status it can move to' }).click()
+          await page.getByRole('menuitem', { name: 'Done' }).click()
+          await page.locator('[data-flow-draft]').scrollIntoViewIfNeeded()
           await settle(page, 300)
         },
       })

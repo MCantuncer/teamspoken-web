@@ -141,7 +141,7 @@ function Body({
         label={`Status: ${status?.name ?? ''}`}
         pick="status"
         value={item.statusId}
-        options={statusOptions(project)}
+        options={statusOptions(project, undefined, undefined, item.statusId)}
         onPick={(statusId) => onSave(item, { statusId })}
         className="-mx-2 -my-1 flex min-h-9 max-w-full items-center gap-2 self-start rounded-lg px-2 py-1 outline-none transition-colors duration-150 hover:bg-white/[0.05] focus-visible:ring-2 focus-visible:ring-(--ts-accent) active:bg-white/[0.08]"
       >

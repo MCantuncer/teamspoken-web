@@ -3,7 +3,7 @@ import { type DragEvent, type ReactNode, useState } from 'react'
 import type { Member } from '@/api/types'
 import { Face } from '@/components/Face'
 import { Icon } from '@/components/Icon'
-import type { Item, Project, Status } from './api'
+import { canMove, type Item, type Project, type Status } from './api'
 import { PriorityMark, StatusIcon, TypeGlyph, WaitingMark } from './marks'
 import { PickMenu } from './PickMenu'
 import { pointsOf, rankBetween } from './sprint'
@@ -96,8 +96,11 @@ export function BoardView({
     const others = dragging ? cards.filter((card) => card.id !== dragging.id) : cards
     const slot = drop?.statusId === status.id && drop.lane === lane ? drop.index : -1
     const done = status.category === 'done'
+    // The flow does not let the dragged card go here: the column dims and takes no drop.
+    const closed = !!dragging && !canMove(project, dragging.statusId, status.id)
     return {
       slot,
+      closed,
       body: (
         <ol
           className={`flex flex-col gap-2 px-2 pb-2 ${scroll ? 'min-h-0 flex-1 overflow-y-auto' : 'min-h-16 flex-1'}`}
@@ -108,7 +111,7 @@ export function BoardView({
               key={item.id}
               className="flex flex-col gap-2"
               onDragOver={(event) => {
-                if (!dragging) return
+                if (!dragging || closed) return
                 event.preventDefault()
                 event.stopPropagation()
                 const box = event.currentTarget.getBoundingClientRect()
@@ -149,7 +152,7 @@ export function BoardView({
         </ol>
       ),
       onDragOver: (event: DragEvent<HTMLElement>) => {
-        if (!dragging) return
+        if (!dragging || closed) return
         event.preventDefault()
         // Below the last card: the end of the column.
         if (
@@ -213,7 +216,7 @@ export function BoardView({
                     aria-label={`${status.name}, ${lane.epic?.title ?? 'No epic'}`}
                     onDragOver={cell.onDragOver}
                     onDrop={finish}
-                    className={`flex flex-col rounded-[14px] border pt-2 transition-colors ${
+                    className={`flex flex-col rounded-[14px] border pt-2 transition-[opacity,border-color,background-color] ${cell.closed ? 'opacity-40' : ''} ${
                       cell.slot >= 0
                         ? 'border-(--ts-accent)/25 bg-(--ts-accent)/[0.03]'
                         : 'border-transparent bg-white/[0.012]'
@@ -249,7 +252,8 @@ export function BoardView({
             data-column={status.name}
             onDragOver={cell.onDragOver}
             onDrop={finish}
-            className={`flex flex-col rounded-[16px] border transition-colors ${phone ? 'shrink-0' : 'min-h-0'} ${
+            data-closed={cell.closed || undefined}
+            className={`flex flex-col rounded-[16px] border transition-[opacity,border-color,background-color] ${cell.closed ? 'opacity-40' : ''} ${phone ? 'shrink-0' : 'min-h-0'} ${
               cell.slot >= 0
                 ? 'border-(--ts-accent)/25 bg-(--ts-accent)/[0.03]'
                 : 'border-(--ts-line) bg-white/[0.015]'
