@@ -316,23 +316,27 @@ function LinkList({
                     className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-[12px] px-2 outline-none transition-colors hover:bg-white/[0.03] focus-visible:ring-2 focus-visible:ring-(--ts-accent) focus-visible:ring-inset active:bg-white/[0.05]"
                   >
                     <span
-                      className={`flex w-[116px] shrink-0 items-center gap-2 text-[13px] ${
+                      title={WAY_NAMES[way]}
+                      className={`flex shrink-0 items-center gap-2 text-[13px] @[420px]:w-[116px] ${
                         open ? 'text-[#f5c26b]' : 'text-(--ts-text-3)'
                       }`}
                     >
                       <Icon icon={WAY_ICONS[way]} size={14} />
-                      {WAY_NAMES[way]}
+                      {/* On a narrow page the way shows as its arrow; the item gets the room. */}
+                      <span className="sr-only @[420px]:not-sr-only">{WAY_NAMES[way]}</span>
                     </span>
                     <TypeGlyph type={other.type} size={16} />
-                    <span
-                      className={`min-w-0 truncate text-[14px] leading-5 ${done ? 'text-(--ts-text-2)' : 'text-(--ts-text)'}`}
-                    >
-                      {other.title}
+                    <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                      <span
+                        className={`min-w-0 truncate text-[14px] leading-5 ${done ? 'text-(--ts-text-2)' : 'text-(--ts-text)'}`}
+                      >
+                        {other.title}
+                      </span>
+                      <span className="ts-nums hidden shrink-0 text-[12px] leading-5 text-(--ts-text-3) @[420px]:inline">
+                        {other.key}
+                      </span>
                     </span>
-                    <span className="ts-nums hidden shrink-0 text-[12px] leading-5 text-(--ts-text-3) @[420px]:inline">
-                      {other.key}
-                    </span>
-                    <span className="ml-auto hidden w-[208px] shrink-0 @[640px]:flex">
+                    <span className="hidden w-[208px] shrink-0 @[640px]:flex">
                       {project && <FlowMark item={other} project={project} now={now} />}
                     </span>
                     <span className="grid w-6 shrink-0 place-items-center">
