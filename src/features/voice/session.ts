@@ -471,6 +471,12 @@ class VoiceSession {
     this.modelRuledOut = null
     this.set({ ...this.idle(), status: 'connecting', channelId, roomId })
     const settings = getSettings()
+    // From the click too, while the page only leans in: the browser may start its video encoders to
+    // answer, and doing that as the call connects held up the ring that opens onto it.
+    void askH264().then((answer) => {
+      this.h264 = answer
+      this.screenCodec = chooseCodec(answer)
+    })
     // From the click: the model loads while the call connects, so the mic can open on it.
     if (this.modelWanted()) void this.loadFilter()
     const lk = await loadLiveKit()
@@ -500,10 +506,6 @@ class VoiceSession {
       if (this.modelWanted()) await this.filterWithin(NOISE_MODEL_WAIT_MS)
       if (superseded()) throw new Error('Voice join was cancelled')
       this.set({ status: 'connected' })
-      void askH264().then((answer) => {
-        this.h264 = answer
-        this.screenCodec = chooseCodec(answer)
-      })
       // Ready before the first line someone draws.
       void loadInk()
       this.startLevels()

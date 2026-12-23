@@ -1,6 +1,7 @@
 import { drawDom } from './dom-snapshot'
 import { clamp, getGlassEngine, surfaceColorOf } from './engine'
 import { GATHER, leanPage, warmLean, type PageLean } from './glass-gather'
+import { pacedClock } from './glass-pace'
 import { COVER_ZONE, defaultStyle, duration, makeParticles, newFront, particleAt, rimLumps, waveFront, type Palette, type Rect, type RGB, type WaveStyle, type WaveType } from './glass-wave-model'
 import { WaveRenderer, type DotBuffer } from './glass-wave-renderer'
 
@@ -653,7 +654,8 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
 
   /** waiting: the work runs · snap: it is done, the lean goes all the way in · turn: the browser is swapping the pages · run: the wave crosses. */
   let phase: 'waiting' | 'snap' | 'turn' | 'run' = 'waiting'
-  const began = performance.now()
+  const clock = pacedClock(performance.now())
+  const began = clock.now
   let readyAt = 0
   let snapFrom = 0
   let runAt = 0
@@ -698,7 +700,9 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
     if (phase === 'run') leave()
   }
   const run = () => {
-    runAt = performance.now()
+    // (The browser swapped the pages: no frame was drawn meanwhile, and the wave has not left yet.)
+    clock.fresh()
+    runAt = clock.now
     breakFrom = now.gather
     phase = 'run'
   }
@@ -769,7 +773,7 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
   // (The page is given the time it takes to lean in, however soon the work is done.)
   Promise.all([work, wait(S.gather)]).then(after).then(
     () => {
-      readyAt = performance.now()
+      readyAt = clock.now
       snapFrom = now.gather
       phase = 'snap'
     },
@@ -782,7 +786,7 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
 
   engine.drive(() => {
     if (!playing) return false
-    const time = performance.now()
+    const time = clock.frame(performance.now())
     let { gather, haze } = now
     if (phase === 'waiting' || phase === 'snap') {
       // (Over the beat as well: the page must not stand still while the blow waits.)
