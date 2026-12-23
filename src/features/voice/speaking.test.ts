@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  AHEAD_MS,
+  EarlyRing,
   SPEAKING_HOLD_MS,
   SPEAKING_LEVEL,
   SpeakingGate,
   STILL_SPEAKING_LEVEL,
-  voiceLevel,
+  soundsVoiced,
 } from './speaking.ts'
 
 test('the first loud reading lights the ring', () => {
@@ -36,12 +38,88 @@ test('the soft tail of a word keeps it on, but cannot start it again', () => {
   assert.equal(gate.hear(STILL_SPEAKING_LEVEL, 1500), false)
 })
 
-test('the level is read from a received voice and from my own mic', () => {
-  assert.equal(voiceLevel([{ type: 'codec' }, { type: 'inbound-rtp', audioLevel: 0.4 }]), 0.4)
-  assert.equal(voiceLevel([{ type: 'outbound-rtp' }, { type: 'media-source', audioLevel: 0 }]), 0)
+const RATE = 48_000
+const sound = (at: (second: number, index: number) => number) =>
+  Float32Array.from({ length: 1024 }, (_, index) => at(index / RATE, index))
+/** Noise that is the same on every run. */
+const noise = (index: number) => {
+  const x = Math.sin(index * 127.1 + 311.7) * 43758.5453
+  return (x - Math.floor(x)) * 2 - 1
+}
+const voice = (pitch: number) => (t: number) =>
+  0.2 * Math.sin(2 * Math.PI * pitch * t) + 0.1 * Math.sin(4 * Math.PI * pitch * t + 1)
+
+test('voices, low and high, sound voiced', () => {
+  for (const pitch of [100, 130, 200, 300])
+    assert.equal(soundsVoiced(sound(voice(pitch)), RATE), true, `${pitch} Hz`)
 })
 
-test('a browser that does not measure it says so', () => {
-  assert.equal(voiceLevel([{ type: 'inbound-rtp' }]), undefined)
-  assert.equal(voiceLevel([]), undefined)
+test('noise, a click and silence do not', () => {
+  assert.equal(
+    soundsVoiced(
+      sound((_, i) => 0.2 * noise(i)),
+      RATE,
+    ),
+    false,
+  )
+  assert.equal(
+    soundsVoiced(
+      sound((t, i) => 0.5 * noise(i) * Math.exp(-t * 400)),
+      RATE,
+    ),
+    false,
+  )
+  assert.equal(
+    soundsVoiced(
+      sound(() => 0),
+      RATE,
+    ),
+    false,
+  )
+})
+
+test('my ring lights before the filter and stays when the filter agrees', () => {
+  const ring = new EarlyRing()
+  assert.equal(
+    ring.hear(0.2, () => true, false, 0),
+    true,
+  )
+  assert.equal(
+    ring.hear(0, () => false, false, 100),
+    true,
+  )
+  assert.equal(
+    ring.hear(0.2, () => true, true, 120),
+    true,
+  )
+  assert.equal(
+    ring.hear(0, () => false, false, 700),
+    false,
+  )
+})
+
+test('a sound the filter takes out ends the ring until the mic has been quiet', () => {
+  const ring = new EarlyRing()
+  ring.hear(0.2, () => true, false, 0)
+  assert.equal(
+    ring.hear(0.2, () => true, false, AHEAD_MS),
+    false,
+  )
+  assert.equal(
+    ring.hear(0.2, () => true, false, AHEAD_MS + 500),
+    false,
+  )
+  ring.hear(0, () => false, false, 1000)
+  assert.equal(
+    ring.hear(0.2, () => true, false, 1100),
+    true,
+  )
+})
+
+test('a key press never lights my ring', () => {
+  const ring = new EarlyRing()
+  assert.equal(
+    ring.hear(0.9, () => false, false, 0),
+    false,
+  )
 })

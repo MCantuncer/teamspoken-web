@@ -50,8 +50,9 @@ import {
   type WatchQuality,
   watchRequest,
 } from './screenShare'
-import { SpeakingGate, voiceLevel } from './speaking'
+import { EarlyRing, SpeakingGate } from './speaking'
 import type { Stat } from './streamNumbers'
+import { VoiceEars } from './voiceEars'
 
 export type VoiceStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting'
 
@@ -153,8 +154,10 @@ const loadInk = () => {
 
 const VOLUMES_KEY = 'teamspoken.volumes'
 const STREAM_VOLUMES_KEY = 'teamspoken.streamVolumes'
-/** How often the speaking rings read the audio levels, and how much they smooth them. */
+/** How often the speaking rings take a new size, and how softly they come down from a loud one. */
 const LEVEL_TICK_MS = 50
+/** What the mic before the noise filter is listened to as: no person's identity. */
+const RAW_MIC = ' raw mic'
 const LEVEL_SMOOTHING_MS = 80
 /** Every face shown for a person (see `Face`), where their speaking ring reads their level. */
 const facesOf = (identity: string) =>
@@ -373,9 +376,11 @@ class VoiceSession {
   private noiseLoad: NoiseFilterLoad | null = null
   private levels = new Map<string, number>()
   private gates = new Map<string, SpeakingGate>()
-  /** Who LiveKit's server says is speaking: late, so only for what this browser cannot measure. */
+  /** Who LiveKit's server says is speaking: late, so only for what this browser cannot hear. */
   private reported: ReadonlySet<string> = new Set()
-  private levelTimer: ReturnType<typeof setInterval> | undefined
+  private levelFrame: number | undefined
+  private ears = new VoiceEars()
+  private early = new EarlyRing()
   /** How far each person's screen sound has come up (0 to 1), while it fades in. */
   private streamFades = new Map<string, { level: number; stop: () => void }>()
   private lk: LiveKit | null = null
@@ -470,6 +475,7 @@ class VoiceSession {
     await this.leave()
     this.modelRuledOut = null
     this.set({ ...this.idle(), status: 'connecting', channelId, roomId })
+    this.ears.open()
     const settings = getSettings()
     // From the click: the model loads while the call connects, so the mic can open on it.
     if (this.modelWanted()) void this.loadFilter()
@@ -512,6 +518,7 @@ class VoiceSession {
     } catch (error) {
       if (!superseded()) {
         this.room = null
+        this.ears.close()
         await room.disconnect()
       }
       // A failed connect also fires Disconnected (which already went idle): still say why.
@@ -533,6 +540,7 @@ class VoiceSession {
       if (filter && filter !== running) void filter.destroy()
     })
     this.stopLevels()
+    this.ears.close()
     this.watchScreen(false)
     for (const fade of this.streamFades.values()) fade.stop()
     this.streamFades.clear()
@@ -589,7 +597,7 @@ class VoiceSession {
       .on(RoomEvent.ParticipantNameChanged, this.sync)
       .on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
         this.reported = new Set(speakers.map((speaker) => speaker.identity))
-        // In a hidden tab nothing is measured, and a call popped out of it still shows its rings.
+        // In a hidden tab nobody is listened to, and a call popped out of it still shows its rings.
         if (document.hidden) this.setSpeaking(this.reported)
       })
       .on(RoomEvent.Reconnecting, () => this.set({ status: 'reconnecting' }))
@@ -611,67 +619,78 @@ class VoiceSession {
   }
 
   /**
-   * Follows every voice in the call: who is speaking (speaking.ts), and each person's audio level
-   * (0–1, ~80 ms smoothing), written to a CSS variable on their faces (`[data-face]`), so the
-   * speaking rings breathe without a React render. Under reduced motion the ring is a static on,
-   * so the level stays at 1.
+   * Follows every voice in the call, every frame: who is speaking (speaking.ts), so a ring lights
+   * in the frame its voice is heard. The rings' size (0–1) follows more slowly, `LEVEL_TICK_MS`
+   * apart: up at once, down softly. It is written to a CSS variable on the person's faces
+   * (`[data-face]`), so the rings breathe without a React render. Under reduced motion the ring is
+   * a static on, so the level stays at 1.
    *
    * Not on the document: a style change there restyles the whole page and makes every piece of
    * glass read its colours and draw again (the glass engine watches the root's style for theme
    * changes), 20 times a second for as long as the call lasts. That kept the graphics card busy
-   * beside a game. A hidden tab shows no rings, so it skips the work.
+   * beside a game. A hidden tab shows no rings and gets no frames, so the work stops there.
    */
   private startLevels() {
     this.stopLevels()
-    let reading = false
-    this.levelTimer = setInterval(async () => {
+    let sizedAt = 0
+    const frame = (now: number) => {
       const room = this.room
-      if (!room || document.hidden || reading) return
-      reading = true
+      if (!room) return
+      this.levelFrame = requestAnimationFrame(frame)
       const people = [room.localParticipant, ...room.remoteParticipants.values()]
-      const measured = await Promise.all(people.map((participant) => this.measureVoice(participant)))
-      reading = false
-      if (this.room !== room || document.hidden) return
-      const now = performance.now()
+      const heard = new Map(people.map((person) => [person.identity, this.hearVoice(person)]))
+      const raw = this.rawMic()
+      this.ears.keep(new Set([...heard.keys(), ...(raw ? [RAW_MIC] : [])]))
       const speaking = new Set<string>()
-      const still = reducedMotion()
-      const blend = 1 - Math.exp(-LEVEL_TICK_MS / LEVEL_SMOOTHING_MS)
-      people.forEach((participant, index) => {
-        const { identity } = participant
-        const heard = measured[index]
-        if (heard === undefined ? this.reported.has(identity) : this.gateOf(identity).hear(heard, now))
+      for (const [identity, level] of heard)
+        if (level === undefined ? this.reported.has(identity) : this.gateOf(identity).hear(level, now))
           speaking.add(identity)
-        // Speech sits low on both scales: lift it so normal talk reads. The browser gives the peak
-        // of the sound, LiveKit something near its average, which needs more.
-        const target = Math.min(
-          1,
-          heard === undefined ? Math.sqrt(participant.audioLevel) * 1.4 : Math.sqrt(heard),
-        )
-        const previous = this.levels.get(identity) ?? 0
-        const level = previous + (target - previous) * blend
-        this.levels.set(identity, level)
-        const name = levelVar(identity)
-        const value = still ? '1' : level.toFixed(2)
-        for (const face of facesOf(identity))
-          if (face.style.getPropertyValue(name) !== value) face.style.setProperty(name, value)
-      })
+      const me = room.localParticipant.identity
+      const level = raw ? this.ears.level(RAW_MIC, raw) : undefined
+      if (level !== undefined && this.early.hear(level, this.ears.voiced, speaking.has(me), now))
+        speaking.add(me)
+      const started = [...speaking].some((identity) => !this.snapshot.speaking.has(identity))
+      if (started || now - sizedAt >= LEVEL_TICK_MS) {
+        this.sizeRings(people, heard, now - sizedAt)
+        sizedAt = now
+      }
       this.setSpeaking(speaking)
-    }, LEVEL_TICK_MS)
+    }
+    this.levelFrame = requestAnimationFrame(frame)
   }
 
-  /** How loud a person's voice is right now (0 to 1). Undefined where the browser does not say. */
-  private async measureVoice(participant: Participant): Promise<number | undefined> {
+  private sizeRings(people: Participant[], heard: ReadonlyMap<string, number | undefined>, passed: number) {
+    const still = reducedMotion()
+    const fall = Math.exp(-passed / LEVEL_SMOOTHING_MS)
+    for (const { identity, audioLevel } of people) {
+      const loud = heard.get(identity)
+      // Speech sits low on both scales: lift it so normal talk reads. Heard here it is the peak of
+      // the sound, LiveKit gives something near its average, which needs more.
+      const target = Math.min(1, loud === undefined ? Math.sqrt(audioLevel) * 1.4 : Math.sqrt(loud))
+      const level = Math.max(target, target + ((this.levels.get(identity) ?? 0) - target) * fall)
+      this.levels.set(identity, level)
+      const name = levelVar(identity)
+      const value = still ? '1' : level.toFixed(2)
+      for (const face of facesOf(identity))
+        if (face.style.getPropertyValue(name) !== value) face.style.setProperty(name, value)
+    }
+  }
+
+  /** How loud a person's voice is right now (0 to 1). Undefined where it can't be heard here. */
+  private hearVoice(participant: Participant): number | undefined {
     const source = this.lk?.Track.Source.Microphone
     const mic = source && participant.getTrackPublication(source)
     if (!mic?.audioTrack) return undefined
-    if (mic.isMuted) return 0
-    try {
-      const stats = await mic.audioTrack.getRTCStatsReport()
-      return stats && voiceLevel(stats.values())
-    } catch {
-      // The track went away while it was being read.
-      return undefined
-    }
+    // My own mic is heard after the noise filter, as everyone else hears it.
+    return mic.isMuted ? 0 : this.ears.level(participant.identity, mic.audioTrack.mediaStreamTrack)
+  }
+
+  /** My open mic before the noise filter, while the filter is on it. */
+  private rawMic(): MediaStreamTrack | null {
+    const mic = this.micTrack()
+    if (!mic || mic.isMuted) return null
+    const filter = mic.getProcessor()
+    return filter instanceof NoiseFilter ? filter.input : null
   }
 
   private gateOf(identity: string) {
@@ -683,7 +702,7 @@ class VoiceSession {
     return gate
   }
 
-  /** Read 20 times a second, told to React only when someone starts or stops. */
+  /** Listened for every frame, told to React only when someone starts or stops. */
   private setSpeaking(speaking: ReadonlySet<string>) {
     const before = this.snapshot.speaking
     if (before.size === speaking.size && [...speaking].every((identity) => before.has(identity))) return
@@ -691,11 +710,12 @@ class VoiceSession {
   }
 
   private stopLevels() {
-    clearInterval(this.levelTimer)
+    if (this.levelFrame !== undefined) cancelAnimationFrame(this.levelFrame)
     for (const identity of this.levels.keys())
       for (const face of facesOf(identity)) face.style.removeProperty(levelVar(identity))
     this.levels.clear()
     this.gates.clear()
+    this.early = new EarlyRing()
     this.reported = new Set()
   }
 
