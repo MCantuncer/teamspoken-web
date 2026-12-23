@@ -1,11 +1,17 @@
 import {
   Bookmark02Icon,
   Bug01Icon,
+  Cancel01Icon,
+  InboxIcon,
   Layers01Icon,
   Link01Icon,
   NodeMoveDownIcon,
+  PauseIcon,
+  Rocket01Icon,
   Target02Icon,
+  TestTube01Icon,
   Tick02Icon,
+  UserIcon,
   ViewIcon,
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
@@ -109,6 +115,12 @@ const STATUS_ICONS: Record<string, IconSvgElement> = {
   target: Target02Icon,
   eye: ViewIcon,
   check: Tick02Icon,
+  flask: TestTube01Icon,
+  inbox: InboxIcon,
+  user: UserIcon,
+  rocket: Rocket01Icon,
+  pause: PauseIcon,
+  cross: Cancel01Icon,
 }
 
 /** A status's own icon: To do a target, In progress a pulse, In review an eye, Done a check. */

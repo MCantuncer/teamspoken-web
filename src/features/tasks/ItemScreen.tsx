@@ -323,7 +323,7 @@ function ItemDetails({
         <PickMenu
           label={`Status: ${status?.name ?? ''}`}
           value={item.statusId}
-          options={statusOptions(project)}
+          options={statusOptions(project, undefined, undefined, item.statusId)}
           onPick={(statusId) => onSave({ statusId })}
           className={picker}
         >

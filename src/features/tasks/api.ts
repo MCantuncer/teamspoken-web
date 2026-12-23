@@ -18,6 +18,33 @@ export type Status = {
   icon: string
   /** Most items in it at once. */
   wipLimit: number | null
+  /** The statuses items may move to from here; none for any status. */
+  moves: string[]
+}
+
+/** The marks a status may wear. */
+export const STATUS_ICONS = [
+  'target',
+  'pulse',
+  'eye',
+  'check',
+  'flask',
+  'inbox',
+  'user',
+  'rocket',
+  'pause',
+  'cross',
+] as const
+
+/** A flow as the builder holds it: `ref` is a status's id, or a new one's own name for it. */
+export type FlowStatus = Omit<Status, 'id'> & { ref: string }
+export type FlowDraft = { statuses: FlowStatus[]; moveItems: Record<string, string> }
+
+/** Whether an item may go from one status straight to another. */
+export const canMove = (project: Project, fromId: string, toId: string) => {
+  if (fromId === toId) return true
+  const moves = project.statuses.find((each) => each.id === fromId)?.moves ?? []
+  return !moves.length || moves.includes(toId)
 }
 
 export type Sprint = {
@@ -242,6 +269,18 @@ export const tasksApi = {
       .items,
   setLimit: async (statusId: string, wipLimit: number | null) =>
     (await request<{ project: Project }>('PATCH', `/statuses/${id(statusId)}`, { wipLimit })).project,
+  saveFlow: async (projectId: string, draft: FlowDraft) =>
+    await request<{ project: Project; moved: number }>('PUT', `/projects/${id(projectId)}/flow`, {
+      statuses: draft.statuses.map(({ ref, name, category, icon, wipLimit, moves }) => ({
+        ref,
+        name,
+        category,
+        icon,
+        wipLimit,
+        moves,
+      })),
+      moveItems: draft.moveItems,
+    }),
 }
 
 export const taskKeys = {
@@ -624,6 +663,14 @@ export function useTaskMutations() {
       mutationFn: (args: { statusId: string; wipLimit: number | null }) =>
         tasksApi.setLimit(args.statusId, args.wipLimit),
       onSuccess: (project) => placeProject(client, project),
+    }),
+    saveFlow: useMutation({
+      mutationFn: (args: { projectId: string; draft: FlowDraft }) =>
+        tasksApi.saveFlow(args.projectId, args.draft),
+      onSuccess: ({ project, moved }) => {
+        placeProject(client, project)
+        if (moved) void client.invalidateQueries({ queryKey: taskKeys.items(project.id) })
+      },
     }),
   }
 }

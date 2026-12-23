@@ -13,6 +13,7 @@ import { ToolRoute } from '@/features/channel/ToolScreen'
 import { YourDay } from '@/features/day/YourDay'
 import { ChannelIndex, ChannelLayout, HomeRedirect, RoomRoute } from '@/features/room/routes'
 import { AppShell } from '@/features/shell/AppShell'
+import { FlowScreen } from '@/features/tasks/FlowScreen'
 import { ItemScreen } from '@/features/tasks/ItemScreen'
 import { TasksScreen } from '@/features/tasks/TasksScreen'
 import { RouteError } from './RouteError'
@@ -57,6 +58,10 @@ export const router = createBrowserRouter([
               {
                 path: 'tasks',
                 element: <ToolRoute tool="tasks" render={(channel) => <TasksScreen channel={channel} />} />,
+              },
+              {
+                path: 'tasks/projects/:projectId/flow',
+                element: <ToolRoute tool="tasks" render={(channel) => <FlowScreen channel={channel} />} />,
               },
               {
                 path: 'tasks/:key',

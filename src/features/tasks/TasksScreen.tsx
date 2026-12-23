@@ -5,6 +5,7 @@ import {
   Layers01Icon,
   PencilEdit02Icon,
   PlusSignIcon,
+  WorkflowSquare03Icon,
 } from '@hugeicons/core-free-icons'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
@@ -293,6 +294,11 @@ export function TasksScreen({ channel }: { channel: MyChannel }) {
                 setEditing(project)
                 void projectDialog.open()
               },
+            },
+            {
+              label: 'Workflow',
+              icon: WorkflowSquare03Icon,
+              onSelect: () => navigate(`/c/${channel.id}/tasks/projects/${project.id}/flow`),
             },
             { label: 'New project', icon: PlusSignIcon, onSelect: openNewProject },
             null,
