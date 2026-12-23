@@ -43,6 +43,8 @@ export const noiseFilterSupported = () =>
 export class NoiseFilter implements TrackProcessor<Track.Kind.Audio, AudioProcessorOptions> {
   name = NOISE_FILTER_NAME
   processedTrack?: MediaStreamTrack
+  /** The mic as it comes in, before the filter. */
+  input: MediaStreamTrack | null = null
 
   private context: AudioContext | null = null
   private worklet: DeepFilterNetAudioWorkletHandle | null = null
@@ -107,6 +109,7 @@ export class NoiseFilter implements TrackProcessor<Track.Kind.Audio, AudioProces
   private listenTo(track: MediaStreamTrack) {
     const { context, worklet } = this
     if (!context || !worklet) throw new Error('The noise filter is not ready')
+    this.input = track
     this.source?.disconnect()
     this.source = context.createMediaStreamSource(new MediaStream([track]))
     this.source.connect(worklet.node)
@@ -116,6 +119,7 @@ export class NoiseFilter implements TrackProcessor<Track.Kind.Audio, AudioProces
 
   destroy = async () => {
     this.destroyed = true
+    this.input = null
     this.source?.disconnect()
     this.source = null
     this.worklet?.dispose()
