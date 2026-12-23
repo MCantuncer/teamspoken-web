@@ -6,10 +6,12 @@ import {
   Cancel01Icon,
   Delete02Icon,
   DragDropVerticalIcon,
+  HierarchySquare01Icon,
   InformationCircleIcon,
+  LeftToRightListBulletIcon,
 } from '@hugeicons/core-free-icons'
 import { type DragEvent, type KeyboardEvent, type ReactNode, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { canManage } from '@/api/queries'
 import type { MyChannel } from '@/api/types'
 import { fieldClass } from '@/components/Dialog'
@@ -28,6 +30,7 @@ import {
   useProjects,
   useTaskMutations,
 } from './api'
+import { type Arrow, FlowGraph } from './FlowGraph'
 import { StatusRing } from './fields'
 import { changesOf, draftFrom, freshName, MAX_STATUSES, ordered, problemOf, removeStatus } from './flow'
 import { StatusIcon } from './marks'
@@ -51,7 +54,7 @@ const picker =
   'flex h-10 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-xl border border-(--ts-line) bg-white/[0.02] px-3 text-left text-[13px] text-(--ts-text) outline-none transition-colors hover:bg-white/[0.05] focus-visible:ring-2 focus-visible:ring-(--ts-accent) active:bg-white/[0.08] data-[popup-open]:bg-white/[0.05] disabled:cursor-default disabled:opacity-60'
 
 /** A status's name as a small chip in its part's tint. */
-function Chip({
+export function Chip({
   status,
   size = 'md',
 }: {
@@ -127,7 +130,14 @@ export function FlowScreen({ channel }: { channel: MyChannel }) {
   const items = useItems(project?.id).data ?? []
   const { saveFlow } = useTaskMutations()
   const { draft, set, discard } = useDraft(project)
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelectedRef] = useState<string | null>(null)
+  const [arrow, setArrow] = useState<Arrow | null>(null)
+  const [params, setParams] = useSearchParams()
+  const graph = params.get('view') === 'graph'
+  const setSelected = (ref: string | null) => {
+    setSelectedRef(ref)
+    setArrow(null)
+  }
   const admin = canManage(channel.role)
   const back = () => navigate(`/c/${channel.id}/tasks?project=${projectId}`)
   const counts = useMemo(() => {
@@ -193,20 +203,45 @@ export function FlowScreen({ channel }: { channel: MyChannel }) {
       },
     )
 
-  const editor = current && (
-    <StatusEditor
-      key={current.ref}
-      status={current}
+  const connect = ({ from, to }: Arrow) => {
+    const status = draft.statuses.find((each) => each.ref === from)
+    if (!status) return
+    if (!status.moves.includes(to)) update(from, { moves: [...status.moves, to] })
+    setSelectedRef(from)
+    setArrow({ from, to })
+  }
+  const shownArrow =
+    arrow && draft.statuses.some((each) => each.ref === arrow.from && each.moves.includes(arrow.to))
+      ? arrow
+      : null
+  const editor = shownArrow ? (
+    <ArrowEditor
+      arrow={shownArrow}
       draft={draft}
-      count={counts.get(current.ref) ?? 0}
-      known={project.statuses.some((each) => each.id === current.ref)}
       admin={admin}
-      onChange={(patch) => update(current.ref, patch)}
-      onRemove={(itemsTo) => {
-        set(removeStatus(draft, current.ref, itemsTo))
-        setSelected(null)
+      onRemove={() => {
+        const status = draft.statuses.find((each) => each.ref === shownArrow.from)
+        if (status) update(status.ref, { moves: status.moves.filter((to) => to !== shownArrow.to) })
+        setSelected(shownArrow.from)
       }}
+      onOpen={setSelected}
     />
+  ) : (
+    current && (
+      <StatusEditor
+        key={current.ref}
+        status={current}
+        draft={draft}
+        count={counts.get(current.ref) ?? 0}
+        known={project.statuses.some((each) => each.id === current.ref)}
+        admin={admin}
+        onChange={(patch) => update(current.ref, patch)}
+        onRemove={(itemsTo) => {
+          set(removeStatus(draft, current.ref, itemsTo))
+          setSelected(null)
+        }}
+      />
+    )
   )
 
   return (
@@ -217,41 +252,108 @@ export function FlowScreen({ channel }: { channel: MyChannel }) {
       title="Workflow"
       subtitle={`${project.name} / Settings`}
       actions={
-        <button
-          type="button"
-          aria-label="Back to the project"
-          title="Back (Esc)"
-          onClick={back}
-          className={roundButton}
-        >
-          <Icon icon={isPhone ? ArrowLeft01Icon : Cancel01Icon} />
-        </button>
+        <>
+          <fieldset
+            className="m-0 flex items-center gap-0.5 rounded-full border border-(--ts-line) p-1"
+            aria-label="Show as"
+          >
+            {(
+              [
+                ['list', 'List', LeftToRightListBulletIcon],
+                ['graph', 'Graph', HierarchySquare01Icon],
+              ] as const
+            ).map(([value, label, icon]) => {
+              const on = (value === 'graph') === graph
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={on}
+                  aria-label={isPhone ? label : undefined}
+                  onClick={() =>
+                    setParams(
+                      (prev) => {
+                        const next = new URLSearchParams(prev)
+                        if (value === 'graph') next.set('view', 'graph')
+                        else next.delete('view')
+                        return next
+                      },
+                      { replace: true },
+                    )
+                  }
+                  className={`flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-(--ts-accent) active:bg-white/[0.12] ${
+                    on
+                      ? 'bg-white/[0.09] text-(--ts-text)'
+                      : 'text-(--ts-text-2) hover:bg-white/[0.04] hover:text-(--ts-text)'
+                  }`}
+                  data-flow-view={value}
+                >
+                  <Icon icon={icon} size={14} />
+                  {!isPhone && label}
+                </button>
+              )
+            })}
+          </fieldset>
+          <button
+            type="button"
+            aria-label="Back to the project"
+            title="Back (Esc)"
+            onClick={back}
+            className={roundButton}
+          >
+            <Icon icon={isPhone ? ArrowLeft01Icon : Cancel01Icon} />
+          </button>
+        </>
       }
       aside={
-        <Panel as="aside" name="flow-status" label="Status" className="col-[4] overflow-y-auto">
+        <Panel
+          as="aside"
+          name="flow-status"
+          label={shownArrow ? 'Arrow' : 'Status'}
+          className="col-[4] overflow-y-auto"
+        >
           {editor}
         </Panel>
       }
     >
       <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-2 pt-5 pb-2" data-flow-builder>
-        <FlowPath draft={draft} selected={current?.ref} onSelect={setSelected} />
-        {(['todo', 'doing', 'done'] as const).map((category) => (
-          <FlowPart
-            key={category}
-            category={category}
+        {graph ? (
+          <FlowGraph
             draft={draft}
             counts={counts}
             selected={current?.ref}
+            arrow={shownArrow}
             admin={admin}
             onSelect={setSelected}
-            onReorder={(statuses) => set({ ...draft, statuses })}
+            onSelectArrow={(next) => {
+              setSelectedRef(next.from)
+              setArrow(next)
+            }}
+            onConnect={connect}
+            onAdd={add}
           />
-        ))}
-        {admin && draft.statuses.length < MAX_STATUSES && (
-          <button type="button" onClick={add} className={`${quiet} -mt-3 self-start pl-3`} data-flow-add>
-            <Icon icon={Add01Icon} size={16} />
-            Add status
-          </button>
+        ) : (
+          <>
+            <FlowPath draft={draft} selected={current?.ref} onSelect={setSelected} />
+            {(['todo', 'doing', 'done'] as const).map((category) => (
+              <FlowPart
+                key={category}
+                category={category}
+                draft={draft}
+                counts={counts}
+                selected={current?.ref}
+                admin={admin}
+                onSelect={setSelected}
+                onReorder={(statuses) => set({ ...draft, statuses })}
+              />
+            ))}
+            {admin && draft.statuses.length < MAX_STATUSES && (
+              <button type="button" onClick={add} className={`${quiet} -mt-3 self-start pl-3`} data-flow-add>
+                <Icon icon={Add01Icon} size={16} />
+                Add status
+              </button>
+            )}
+          </>
         )}
         {isPhone && current && <div className="border-t border-(--ts-line) pt-5">{editor}</div>}
       </div>
@@ -268,8 +370,7 @@ export function FlowScreen({ channel }: { channel: MyChannel }) {
                 <span className="min-w-0 text-[#f5c26b]">{problem}</span>
               ) : (
                 <span className="line-clamp-2 min-w-0 text-(--ts-text-2)">
-                  <span className="font-medium text-(--ts-text)">Draft</span> · {changes.length}{' '}
-                  {changes.length === 1 ? 'change' : 'changes'}: {changes.join(', ')}
+                  <span className="font-medium text-(--ts-text)">Draft</span> · {changes.join(', ')}
                 </span>
               )}
             </span>
@@ -668,6 +769,74 @@ function StatusEditor({
         {known
           ? `${count} ${count === 1 ? 'item is' : 'items are'} here now. Renaming keeps them.`
           : 'New. It is made when the workflow is published.'}
+      </p>
+    </div>
+  )
+}
+
+/** A picked arrow: which way it goes, and taking it away. */
+function ArrowEditor({
+  arrow,
+  draft,
+  admin,
+  onRemove,
+  onOpen,
+}: {
+  arrow: Arrow
+  draft: FlowDraft
+  admin: boolean
+  onRemove: () => void
+  onOpen: (ref: string) => void
+}) {
+  const from = draft.statuses.find((each) => each.ref === arrow.from)
+  const to = draft.statuses.find((each) => each.ref === arrow.to)
+  if (!from || !to) return null
+  const others = from.moves.length - 1
+  return (
+    <div className="flex flex-col gap-5 pt-1" data-flow-arrow-editor>
+      <h2 className="text-[17px] leading-6 font-semibold">Arrow</h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => onOpen(from.ref)}
+          className="cursor-pointer rounded-[10px] outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent)"
+        >
+          <Chip status={from} />
+        </button>
+        <span aria-hidden className="grid text-(--ts-text-3)">
+          <Icon icon={ArrowRight01Icon} size={14} />
+        </span>
+        <button
+          type="button"
+          onClick={() => onOpen(to.ref)}
+          className="cursor-pointer rounded-[10px] outline-none focus-visible:ring-2 focus-visible:ring-(--ts-accent)"
+        >
+          <Chip status={to} />
+        </button>
+      </div>
+      <p className="text-[13px] leading-5 text-(--ts-text-2)">
+        Items in {from.name} can move to {to.name}
+        {others > 0
+          ? `, and to ${others} other ${others === 1 ? 'status' : 'statuses'}.`
+          : ', and only there.'}
+      </p>
+      {admin && (
+        <button
+          type="button"
+          onClick={onRemove}
+          className={`${quiet} self-start pl-3 text-[#ff8a73] hover:text-[#ffb3a3]`}
+        >
+          <Icon icon={Delete02Icon} size={14} />
+          Remove arrow
+        </button>
+      )}
+      <p className="flex items-start gap-2 border-t border-(--ts-line) pt-4 text-[13px] leading-5 text-(--ts-text-3)">
+        <span className="mt-0.5 grid shrink-0">
+          <Icon icon={InformationCircleIcon} size={14} />
+        </span>
+        {others > 0
+          ? `Without it, ${from.name} still moves to the others.`
+          : `Without it, ${from.name} moves to any status again.`}
       </p>
     </div>
   )

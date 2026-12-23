@@ -36,6 +36,10 @@ test('a draft says what it changes', () => {
   ])
   assert.equal(problemOf(cut), 'New items start in the first status: keep a To do one')
   assert.equal(problemOf(draft), undefined)
+  const arrows = draftFrom(project)
+  arrows.statuses[0]?.moves.push('b', 'd')
+  if (arrows.statuses[1]) arrows.statuses[1].moves = []
+  assert.deepEqual(changesOf(project, arrows), ['2 arrows added', '1 arrow taken away'])
 })
 
 test('taking a status out drops the moves to it and sends its items on', () => {
