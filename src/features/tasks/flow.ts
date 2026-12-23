@@ -42,6 +42,8 @@ export function changesOf(project: Project, draft: FlowDraft): string[] {
   const before = new Map(project.statuses.map((each) => [each.id, each]))
   const after = new Set(draft.statuses.map((each) => each.ref))
   const changes: string[] = []
+  let added = 0
+  let taken = 0
   for (const status of draft.statuses) {
     const old = before.get(status.ref)
     if (!old) {
@@ -49,14 +51,13 @@ export function changesOf(project: Project, draft: FlowDraft): string[] {
       continue
     }
     if (old.name !== status.name) changes.push(`${old.name} renamed ${status.name}`)
-    else if (
-      old.category !== status.category ||
-      old.icon !== status.icon ||
-      old.wipLimit !== status.wipLimit ||
-      [...old.moves].sort().join() !== [...status.moves].sort().join()
-    )
+    else if (old.category !== status.category || old.icon !== status.icon || old.wipLimit !== status.wipLimit)
       changes.push(`${status.name} changed`)
+    added += status.moves.filter((to) => !old.moves.includes(to)).length
+    taken += old.moves.filter((to) => after.has(to) && !status.moves.includes(to)).length
   }
+  if (added) changes.push(`${added} ${added === 1 ? 'arrow' : 'arrows'} added`)
+  if (taken) changes.push(`${taken} ${taken === 1 ? 'arrow' : 'arrows'} taken away`)
   for (const old of project.statuses) if (!after.has(old.id)) changes.push(`${old.name} taken out`)
   const kept = draft.statuses.filter((each) => before.has(each.ref)).map((each) => each.ref)
   const was = project.statuses.filter((each) => after.has(each.id)).map((each) => each.id)

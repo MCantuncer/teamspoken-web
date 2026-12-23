@@ -283,13 +283,24 @@ async function audit(
           const scroller = (() => {
             for (let node = el.parentElement; node; node = node.parentElement) {
               const s = getComputedStyle(node)
-              if (/auto|scroll/.test(s.overflowY) && node.scrollHeight > node.clientHeight + 1) return node
+              if (
+                (/auto|scroll/.test(s.overflowY) && node.scrollHeight > node.clientHeight + 1) ||
+                (/auto|scroll/.test(s.overflowX) && node.scrollWidth > node.clientWidth + 1)
+              )
+                return node
             }
             return null
           })()
+          // Sideways too: a map that pans (the workflow graph) has cards past its right edge.
           if (scroller) {
             const view = scroller.getBoundingClientRect()
-            if (box.top < view.top - 0.5 || box.bottom > view.bottom + 0.5) continue
+            if (
+              box.top < view.top - 0.5 ||
+              box.bottom > view.bottom + 0.5 ||
+              box.left < view.left - 0.5 ||
+              box.right > view.right + 0.5
+            )
+              continue
           }
           el.focus({ preventScroll: true })
           if (document.activeElement !== el || !el.matches(':focus-visible')) continue
@@ -2262,6 +2273,51 @@ async function main() {
           await settle(page, 300)
         },
       })
+      // The same flow as a graph: first as it is (every status moves anywhere), then with arrows
+      // drawn by dragging from each card's dot, and one arrow picked beside it.
+      const drawArrow = async (page, from, to) => {
+        const handle = page.locator(`[data-flow-node="${from}"] [data-flow-handle]`)
+        const card = page.locator(`[data-flow-node="${to}"] button[aria-pressed]`)
+        const a = await handle.boundingBox()
+        const b = await card.boundingBox()
+        await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
+        await page.mouse.down()
+        await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2 + 10, { steps: 4 })
+        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 })
+        await page.mouse.up()
+      }
+      const openGraph = async (page) => {
+        await page.locator('[data-flow-node]').first().waitFor({ timeout: 5000 })
+        await settle(page, 300)
+      }
+      await screen('task workflow graph', viewport, {
+        who: maya,
+        path: `${flowPath}?view=graph`,
+        check: {
+          headers,
+          hover: phone ? [] : ['[data-flow-node] button', '[data-flow-tools] button', '[data-flow-view]'],
+        },
+        shot: phone ? 'tasks-flow-graph-phone.png' : 'tasks-flow-graph.png',
+        setup: openGraph,
+      })
+      if (!phone)
+        await screen('task workflow graph drawn (pressed)', viewport, {
+          who: maya,
+          path: `${flowPath}?view=graph`,
+          check: { headers, hover: ['[data-flow-arrow-editor] button'] },
+          shot: 'tasks-flow-graph-drawn.png',
+          setup: async (page) => {
+            await openGraph(page)
+            await drawArrow(page, 'To do', 'In progress')
+            await drawArrow(page, 'In progress', 'In review')
+            await drawArrow(page, 'In review', 'Done')
+            await drawArrow(page, 'In review', 'In progress')
+            await drawArrow(page, 'Done', 'To do')
+            await page.locator('[data-flow-arrow-editor]').waitFor({ timeout: 5000 })
+            await page.locator('[data-flow-draft]').waitFor({ timeout: 5000 })
+            await settle(page, 300)
+          },
+        })
       // The item's conversation: the waiting strip (Maya's question to Alex, Leo's answered one),
       // Leo's note with its code block, a reply, and the box at the bottom.
       const openComments = async (page) => {
