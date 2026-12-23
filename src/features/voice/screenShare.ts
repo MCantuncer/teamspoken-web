@@ -175,6 +175,15 @@ export function standardLines(width: number, height: number): number {
   return nearest
 }
 
+/**
+ * What a share is published with, in bits a second. LiveKit tells the browser to open at 90% of
+ * the two together, before anything is known about the line. Opened at the modes' full 9.5 Mbit/s,
+ * a line that carries less was flooded in the first second: people watching got 2 to 6 frames a
+ * second, then a frozen picture for up to 5 seconds, then a slow climb. From here the browser
+ * finds what the line takes in a second or two, up to the mode's own limits.
+ */
+export const SCREEN_OPENING = { top: 2_400_000, low: 1_600_000 } as const
+
 /** Shared tab or system audio is music and film, not speech: stereo, at a music bitrate. */
 export const SCREEN_AUDIO_BITRATE = 128_000
 

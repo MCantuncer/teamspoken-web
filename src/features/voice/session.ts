@@ -37,6 +37,7 @@ import {
   LOW_LAYER_FRAME,
   type OutboundVideo,
   SCREEN_AUDIO_BITRATE,
+  SCREEN_OPENING,
   SCREEN_PROFILES,
   type ScreenChoice,
   type ScreenCodec,
@@ -1059,14 +1060,15 @@ class VoiceSession {
     }
     const publish: TrackPublishOptions = {
       videoCodec: this.screenCodec,
-      screenShareEncoding: { maxBitrate: profile.top.maxBitrate, maxFramerate: profile.top.maxFramerate },
+      // Bitrates to open with, not to stay at: `applyScreenMode` below sets the mode's own.
+      screenShareEncoding: { maxBitrate: SCREEN_OPENING.top, maxFramerate: profile.top.maxFramerate },
       // One fallback and no more: a viewer on Full asks for the top by a name that only a share
       // of two layers leaves free (see `applyWatchQuality`).
       screenShareSimulcastLayers: [
         new lk.VideoPreset(
           LOW_LAYER_FRAME.width,
           LOW_LAYER_FRAME.height,
-          profile.low.maxBitrate,
+          SCREEN_OPENING.low,
           profile.low.maxFramerate,
         ),
       ],
